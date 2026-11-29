@@ -11,10 +11,12 @@ const JITTER_MS = 1_000;
 /**
  * Whether Clerk refused the call for its rate limit (429). Clerk allows 5
  * sign-ins and 5 sign-ups every 10 s from one IP address, and a venue's
- * Wi-Fi or a mobile network can put many guests behind one.
+ * Wi-Fi or a mobile network can put many guests behind one. Takes a call's
+ * result error too, which is null or undefined after a success: Clerk's
+ * type guard throws a TypeError for those.
  */
 export function isRateLimited(error: unknown): boolean {
-  return isClerkAPIResponseError(error) && error.status === 429;
+  return !!error && isClerkAPIResponseError(error) && error.status === 429;
 }
 
 /**
