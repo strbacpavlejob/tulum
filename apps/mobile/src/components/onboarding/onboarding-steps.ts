@@ -1,3 +1,4 @@
+import type { ImageSource } from "expo-image";
 import { LookingForGender } from "@/types/user";
 
 export const FIRST_NAME_MAX_LENGTH = 50;
@@ -29,6 +30,23 @@ export const STEP_IDS = [
 ] as const;
 
 export const TOTAL_STEPS = STEP_IDS.length;
+
+// The capybara above each step's question. require() gives an asset number on
+// native and { uri, width, height } on web.
+export const STEP_MASCOTS: Record<
+  (typeof STEP_IDS)[number],
+  number | ImageSource
+> = {
+  name: require("@/assets/images/onboarding/name-tag.webp"),
+  birthday: require("@/assets/images/onboarding/birthday.webp"),
+  gender: require("@/assets/images/onboarding/identify-as.webp"),
+  lookingForGender: require("@/assets/images/onboarding/in-love.webp"),
+  photo: require("@/assets/images/onboarding/selfie.webp"),
+};
+
+export const STEP_MASCOT_MAX_HEIGHT = 180;
+// Below this the mascot is a speck, so it's left out.
+export const STEP_MASCOT_MIN_HEIGHT = 64;
 
 export const STEP_CONTENT_STYLE = {
   paddingHorizontal: 20,

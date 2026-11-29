@@ -26,6 +26,7 @@ import { SafeAreaView, useSafeAreaFrame } from "react-native-safe-area-context";
 import LoadingIndicator from "@/components/loading-indicator";
 import BirthdayInput from "@/components/birthday-input";
 import { differenceInYears, format, subYears } from "date-fns";
+import { Image } from "expo-image";
 import { CardOption } from "@/components/onboarding/card-option";
 import { PhotoPickerStep } from "@/components/onboarding/photo-picker-step";
 import {
@@ -34,6 +35,9 @@ import {
   LOOKING_FOR_GENDER_OPTIONS,
   TOTAL_STEPS,
   STEP_CONTENT_STYLE,
+  STEP_MASCOTS,
+  STEP_MASCOT_MAX_HEIGHT,
+  STEP_MASCOT_MIN_HEIGHT,
 } from "@/components/onboarding/onboarding-steps";
 
 // ─── Constants ────────────────────────────────────────────────────────────────
@@ -131,6 +135,8 @@ export default function OnboardingScreen() {
   const [step, setStep] = useState(0);
   const [submitting, setSubmitting] = useState(false);
   const [submitError, setSubmitError] = useState<string | null>(null);
+  // Height of the room the step leaves for its mascot.
+  const [mascotRoom, setMascotRoom] = useState(0);
 
   // Form state
   const [firstName, setFirstName] = useState("");
@@ -302,11 +308,14 @@ export default function OnboardingScreen() {
                 setBirthday(new Date(year, month - 1, day, 12));
               }}
             />
-            {birthday === null && (
-              <Text className="mt-4 text-center text-[13px] text-light-colorMuted dark:text-dark-colorMuted">
-                {t("onboardingBirthdayHint")}
-              </Text>
-            )}
+            {/* Hidden rather than removed once a date is picked: the room it
+                leaves would go to the mascot and move the wheel mid-scroll. */}
+            <Text
+              className="mt-4 text-center text-[13px] text-light-colorMuted dark:text-dark-colorMuted"
+              style={{ opacity: birthday === null ? 1 : 0 }}
+            >
+              {t("onboardingBirthdayHint")}
+            </Text>
           </View>
         );
 
@@ -403,7 +412,7 @@ export default function OnboardingScreen() {
         keyboardVerticalOffset={screenTop}
       >
         {/* ── Header ──────────────────────────────────────────────────── */}
-        <View className="px-5 pt-3 pb-2">
+        <View className="px-5 pt-3">
           {/* Back button + progress bar, clear of the language flag */}
           <View className="flex-row items-center gap-4 mb-4 pr-10">
             {canGoBack ? (
@@ -434,35 +443,63 @@ export default function OnboardingScreen() {
               {step + 1}/{TOTAL_STEPS}
             </Text>
           </View>
-
-          {/* Step title */}
-          <Text className="text-[26px] font-extrabold tracking-[-0.3px] text-light-colorStrong dark:text-dark-colorStrong">
-            {steps[step].title}
-          </Text>
-          {steps[step].subtitle && (
-            <Text className="mt-1 text-[15px] text-light-colorMuted dark:text-dark-colorMuted">
-              {steps[step].subtitle}
-            </Text>
-          )}
         </View>
 
-        {/* ── Step content ─────────────────────────────────────────────── */}
-        {/* The birthday wheel's lists scroll themselves and can't sit inside a
-            vertical ScrollView; the wheel always fits the screen. */}
-        {steps[step].id === "birthday" ? (
-          <View className="flex-1" style={STEP_CONTENT_STYLE}>
-            {renderStepContent()}
-          </View>
-        ) : (
-          <ScrollView
-            className="flex-1"
-            contentContainerStyle={STEP_CONTENT_STYLE}
-            keyboardShouldPersistTaps="handled"
-            showsVerticalScrollIndicator={false}
+        <View style={{ flex: 1 }}>
+          {/* ── Mascot ─────────────────────────────────────────────────── */}
+          {/* Gets the room the question and its answer leave, so on a short
+              screen or above the keyboard it shrinks before they do. */}
+          <View
+            className="px-5"
+            style={{
+              flexGrow: 1,
+              flexBasis: 0,
+              minHeight: 0,
+              maxHeight: STEP_MASCOT_MAX_HEIGHT,
+            }}
+            onLayout={(e) => setMascotRoom(e.nativeEvent.layout.height)}
           >
-            {renderStepContent()}
-          </ScrollView>
-        )}
+            {mascotRoom >= STEP_MASCOT_MIN_HEIGHT && (
+              <Image
+                source={STEP_MASCOTS[steps[step].id]}
+                style={{ flex: 1 }}
+                contentFit="contain"
+                transition={200}
+                // Decorative: an empty alt on web, so screen readers skip it.
+                accessibilityLabel=""
+              />
+            )}
+          </View>
+
+          {/* Step title */}
+          <View className="px-5 pt-2 pb-2">
+            <Text className="text-[26px] font-extrabold tracking-[-0.3px] text-light-colorStrong dark:text-dark-colorStrong">
+              {steps[step].title}
+            </Text>
+            {steps[step].subtitle && (
+              <Text className="mt-1 text-[15px] text-light-colorMuted dark:text-dark-colorMuted">
+                {steps[step].subtitle}
+              </Text>
+            )}
+          </View>
+
+          {/* ── Step content ───────────────────────────────────────────── */}
+          {/* The birthday wheel's lists scroll themselves and can't sit inside
+              a vertical ScrollView; the wheel always fits the screen. */}
+          {steps[step].id === "birthday" ? (
+            <View style={STEP_CONTENT_STYLE}>{renderStepContent()}</View>
+          ) : (
+            // Only as tall as its content, and scrolls when that doesn't fit.
+            <ScrollView
+              style={{ flexGrow: 0 }}
+              contentContainerStyle={STEP_CONTENT_STYLE}
+              keyboardShouldPersistTaps="handled"
+              showsVerticalScrollIndicator={false}
+            >
+              {renderStepContent()}
+            </ScrollView>
+          )}
+        </View>
 
         {/* ── Continue button ───────────────────────────────────────────── */}
         <View className="border-t border-light-border px-5 pb-4 pt-3 dark:border-dark-border">
