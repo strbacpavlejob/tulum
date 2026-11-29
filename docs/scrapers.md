@@ -56,7 +56,17 @@ pictures the run saved are stored in R2 ([below](#pictures-from-sources)).
 - Each source's categories map to `bar`, `club`, `restaurant`, `tavern`,
   `cafe` or `event_venue` (`venueTypeMapping`). EventZeka calls most venues
   just "venue": a club night makes its venue a club, and otherwise words in the
-  name decide ("Jazz bar …" is a bar).
+  name decide ("Jazz bar …" is a bar). The name also narrows EventZeka's broad
+  categories: a kafana or konoba it files as a bar, restaurant or club is a
+  tavern, a café it files with the restaurants is a café, and a billiard, jazz
+  or sports "klub" is not a nightclub.
+- A scrape never retypes a venue the database already has: the duplicate
+  checker drops it before saving. A wrong type stays until it is fixed by hand.
+  On 29 November 2026, 173 of the 643 imported venues had one (the Instagram
+  scraper's were all "bar", GoOut's old rows were bars or restaurants, and
+  EventZeka's were mostly `event_venue`);
+  `apps/api/supabase/data-fixes/20261129_venue_types.sql` fixes them and says
+  how each type was chosen. It has not been applied yet.
 - A venue without a position is never put at the city centre. EventZeka
   venues with a street address are placed by Nominatim (`GeocoderService`,
   1 request/s, building-level results only); the rest are skipped.

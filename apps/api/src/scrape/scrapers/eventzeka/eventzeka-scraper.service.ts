@@ -68,10 +68,16 @@ const SECOND_READ_PAUSE_FETCH_DELAYS = 30;
  * words.
  */
 const VENUE_TYPE_NAME_WORDS: [RegExp, VenueTypeEnum][] = [
-  // A jazz or blues club is a bar with a stage, not a nightclub.
-  [/ (jazz|blues) (club|klub|bar) /, VenueTypeEnum.BAR],
-  [/ (club|klub|nightclub|disco|diskoteka) /, VenueTypeEnum.CLUB],
-  [/ (kafana|kafane) /, VenueTypeEnum.TAVERN],
+  // A jazz or blues club is a bar with a stage, not a nightclub, and a
+  // billiard club is a bar with tables.
+  [/ (jazz|blues|bilijar|biljar|billiard) (club|klub|bar) /, VenueTypeEnum.BAR],
+  // Nor is a sports club.
+  [
+    / (tennis|teniski|veslacki|rowing|sportski|sports|padel|sahovski|chess) (club|klub) /,
+    VenueTypeEnum.EVENT_VENUE,
+  ],
+  [/ (club|klub|nightclub|disco|diskoteka|splav) /, VenueTypeEnum.CLUB],
+  [/ (kafana|kafane|konoba) /, VenueTypeEnum.TAVERN],
   [/ (bar|pub|pab|pivnica|pivara|pivo|speakeasy) /, VenueTypeEnum.BAR],
   [
     / (restoran|restaurant|bistro|trattoria|pizzeria) /,
@@ -79,6 +85,22 @@ const VENUE_TYPE_NAME_WORDS: [RegExp, VenueTypeEnum][] = [
   ],
   [/ (cafe|caffe|kafe|kafic|coffee) /, VenueTypeEnum.CAFE],
 ];
+
+/**
+ * The site's categories are broad: it has no taverns, files cafés with
+ * restaurants, and calls a billiard, jazz or sports club, or a bar with
+ * dancing, a club. A name that says which of these a venue is wins over the
+ * category it narrows.
+ */
+const NAME_NARROWS_CATEGORY: Partial<Record<VenueTypeEnum, VenueTypeEnum[]>> = {
+  [VenueTypeEnum.BAR]: [VenueTypeEnum.TAVERN],
+  [VenueTypeEnum.RESTAURANT]: [VenueTypeEnum.TAVERN, VenueTypeEnum.CAFE],
+  [VenueTypeEnum.CLUB]: [
+    VenueTypeEnum.TAVERN,
+    VenueTypeEnum.BAR,
+    VenueTypeEnum.EVENT_VENUE,
+  ],
+};
 
 interface EventTimes {
   startDate: Date;
@@ -622,7 +644,9 @@ export class EventZekaScraperService implements Scraper<
   /**
    * The venue's own category (from its page, else its events'). The site
    * calls most venues just "venue": then a club night at it makes it a club,
-   * and otherwise its name may say what it is ("Jazz bar Sinatra").
+   * and otherwise its name may say what it is ("Jazz bar Sinatra"). A name
+   * also narrows a broad category (NAME_NARROWS_CATEGORY): a kafana the site
+   * files as a bar is a tavern.
    */
   private venueTypeOf(
     name: string,
@@ -632,20 +656,22 @@ export class EventZekaScraperService implements Scraper<
     const types = buildVenueTypeMap(this.config.venues.venueTypeMapping);
     const generic = types.get('venue') ?? VenueTypeEnum.EVENT_VENUE;
 
-    const own = (pageCategory ?? event?.venueCategory)?.toLowerCase();
-    const ownType = own && own !== 'venue' ? types.get(own) : undefined;
-    if (ownType) return ownType;
-
-    const eventCategory = event?.category?.toLowerCase();
-    const eventType = eventCategory ? types.get(eventCategory) : undefined;
-    if (eventType && eventType !== generic) return eventType;
-
     const words = ` ${normalizeText(name)} `;
     const named = VENUE_TYPE_NAME_WORDS.find(([pattern]) =>
       pattern.test(words),
-    );
+    )?.[1];
+    const narrowed = (type: VenueTypeEnum) =>
+      named && NAME_NARROWS_CATEGORY[type]?.includes(named) ? named : type;
 
-    return named?.[1] ?? generic;
+    const own = (pageCategory ?? event?.venueCategory)?.toLowerCase();
+    const ownType = own && own !== 'venue' ? types.get(own) : undefined;
+    if (ownType) return narrowed(ownType);
+
+    const eventCategory = event?.category?.toLowerCase();
+    const eventType = eventCategory ? types.get(eventCategory) : undefined;
+    if (eventType && eventType !== generic) return narrowed(eventType);
+
+    return named ?? generic;
   }
 
   /** The announcement's caption, or who plays and the price without one. */

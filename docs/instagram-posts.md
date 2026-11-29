@@ -32,9 +32,11 @@ so an event is promoted once: in a story or in a post. The code is in
   the clubs for Friday, after Thursday's scrape, and the taverns for
   Saturday, their busiest night.
 - Taverns have had a post and a group of their own since 29 November 2026,
-  when the database had 3 tavern venues and no events at any of them. Until
-  the scrapers bring tavern events, Saturday's runs find too few and post
-  nothing (the log says "too few to post"), and no story shows a tavern.
+  when the database had 3 tavern venues and no events at any of them: most
+  kafanas were typed "bar". `apps/api/supabase/data-fixes/20261129_venue_types.sql`
+  makes 16 venues taverns, two of them with events ([scrapers](scrapers.md#venue-types-and-positions)).
+  While there are fewer than 3 tavern events in its window, Saturday's run
+  posts nothing (the log says "too few to post").
 - The cron runs at 18:05 Belgrade time and again every hour until 21:05. A
   day's post goes out once: the runs after it find it recorded and stop.
 - `INSTAGRAM_POSTS_SCHEDULE` changes the days, e.g. `mon:week,fri:clubs`
