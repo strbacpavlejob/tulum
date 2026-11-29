@@ -5,7 +5,7 @@ import { retryOnRateLimit } from "@/lib/clerk-retry";
 import i18n from "@/lib/i18n";
 import { savePendingJoin } from "@/lib/pending-join";
 import { completeMissingSignUpFields } from "@/lib/sign-up-fields";
-import { useClerk } from "@clerk/expo";
+import { getClerkInstance, useClerk } from "@clerk/expo";
 import { type Href, useLocalSearchParams, useRouter } from "expo-router";
 import { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
@@ -41,7 +41,16 @@ export default function SsoCallbackScreen() {
     if (join) savePendingJoin(join, src);
   }, [join, src]);
 
+  // In a browser, useClerk() gives @clerk/react's wrapper, whose
+  // handleRedirectCallback drops navigate() below and doesn't wait for
+  // Clerk: the guest was sent to CONTINUE_SIGN_UP itself and saw "This
+  // screen does not exist". clerk-js (getClerkInstance) takes both, once it
+  // has loaded. The native app finishes SSO sign-ups in sign-in instead.
+  const clerkReady = Platform.OS !== "web" || clerk.loaded;
+
   useEffect(() => {
+    if (!clerkReady) return;
+    const instance = Platform.OS === "web" ? getClerkInstance() : clerk;
     let cancelled = false;
     let navigated = false;
 
@@ -50,13 +59,13 @@ export default function SsoCallbackScreen() {
       navigated = true;
       if (to.includes(CONTINUE_SIGN_UP)) {
         const sessionId = await completeMissingSignUpFields(
-          clerk.client?.signUp,
+          instance.client?.signUp,
         );
         if (!sessionId) {
           setError(i18n.t("authSsoSignInFailed"));
           return;
         }
-        await clerk.setActive({ session: sessionId });
+        await instance.setActive({ session: sessionId });
         router.replace("/onboarding");
         return;
       }
@@ -69,7 +78,7 @@ export default function SsoCallbackScreen() {
       try {
         await retryOnRateLimit(
           () =>
-            clerk.handleRedirectCallback(
+            instance.handleRedirectCallback(
               {
                 signInUrl: "/sign-in",
                 signUpUrl: "/sign-in",
@@ -100,7 +109,7 @@ export default function SsoCallbackScreen() {
     return () => {
       cancelled = true;
     };
-  }, [clerk, router]);
+  }, [clerk, clerkReady, router]);
 
   return (
     <SafeAreaView
