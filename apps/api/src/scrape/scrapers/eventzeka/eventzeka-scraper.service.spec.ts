@@ -593,19 +593,11 @@ describe('EventZekaScraperService', () => {
       ]);
     });
 
-    it('types a generic "venue" by the words in its name', async () => {
-      const named: [id: string, name: string, category?: string][] = [
-        ['k17kafana', 'Kafana Bajka Official'],
-        ['k17sinatra', 'Jazz bar Sinatra'],
-        ['k17gypsy', 'Gypsy Jazz club'],
-        ['k17fest', 'Klub Fest'],
-        ['k17bistro', 'Bistro Mali Pijac'],
-        ['k17pivo', 'Bluz i Pivo'],
-        ['k17loza', 'Dc Loza'],
-        // A specific category on the page wins over the name.
-        ['k17levo', 'Teatar Levo Bar', 'culture'],
-        ['k17petra', 'Petra 45', 'bar'],
-      ];
+    /* The types of the venues the directory lists, each with its name and
+     * the category on its page. */
+    async function venueTypes(
+      named: [id: string, name: string, category?: string][],
+    ) {
       const pages = new Map<string, Answer | Answer[]>([
         [dayUrl('2026-11-21'), flightPage()],
         [dayUrl('2026-11-22'), flightPage()],
@@ -625,7 +617,24 @@ describe('EventZekaScraperService', () => {
 
       const { venues } = await scraper.scrape();
 
-      expect(venues.map((venue) => [venue.name, venue.venueType])).toEqual([
+      return venues.map((venue) => [venue.name, venue.venueType]);
+    }
+
+    it('types a generic "venue" by the words in its name', async () => {
+      await expect(
+        venueTypes([
+          ['k17kafana', 'Kafana Bajka Official'],
+          ['k17sinatra', 'Jazz bar Sinatra'],
+          ['k17gypsy', 'Gypsy Jazz club'],
+          ['k17fest', 'Klub Fest'],
+          ['k17bistro', 'Bistro Mali Pijac'],
+          ['k17pivo', 'Bluz i Pivo'],
+          ['k17loza', 'Dc Loza'],
+          // A specific category on the page wins over the name.
+          ['k17levo', 'Teatar Levo Bar', 'culture'],
+          ['k17petra', 'Petra 45', 'bar'],
+        ]),
+      ).resolves.toEqual([
         ['Kafana Bajka Official', VenueTypeEnum.TAVERN],
         ['Jazz bar Sinatra', VenueTypeEnum.BAR],
         ['Gypsy Jazz club', VenueTypeEnum.BAR],
@@ -635,6 +644,36 @@ describe('EventZekaScraperService', () => {
         ['Dc Loza', VenueTypeEnum.EVENT_VENUE],
         ['Teatar Levo Bar', VenueTypeEnum.EVENT_VENUE],
         ['Petra 45', VenueTypeEnum.BAR],
+      ]);
+    });
+
+    it('lets a name narrow a broad category, and tells nightclubs from other clubs', async () => {
+      await expect(
+        venueTypes([
+          // The site has no taverns and files cafés with restaurants.
+          ['k17kuca', 'Kafana Druga Kuća', 'bar'],
+          ['k17drip', 'DRIP Specialty Coffee', 'restaurant/cafe'],
+          ['k17grad', 'Bistro Grad', 'restaurant/cafe'],
+          // It calls every "klub" a club.
+          ['k17mezz', 'Bilijar klub Mezz', 'club'],
+          ['k17nassau', 'Nassau Bar', 'club'],
+          ['k17veslo', 'Veslački klub Beograd', 'club'],
+          ['k17tenis', 'Tennis Club Senjak'],
+          ['k17remiks', 'Remiks Night Club', 'club'],
+          ['k17jaram', 'Splav Jaram'],
+          ['k17akustik', 'Konoba Akustik Premium'],
+        ]),
+      ).resolves.toEqual([
+        ['Kafana Druga Kuća', VenueTypeEnum.TAVERN],
+        ['DRIP Specialty Coffee', VenueTypeEnum.CAFE],
+        ['Bistro Grad', VenueTypeEnum.RESTAURANT],
+        ['Bilijar klub Mezz', VenueTypeEnum.BAR],
+        ['Nassau Bar', VenueTypeEnum.BAR],
+        ['Veslački klub Beograd', VenueTypeEnum.EVENT_VENUE],
+        ['Tennis Club Senjak', VenueTypeEnum.EVENT_VENUE],
+        ['Remiks Night Club', VenueTypeEnum.CLUB],
+        ['Splav Jaram', VenueTypeEnum.CLUB],
+        ['Konoba Akustik Premium', VenueTypeEnum.TAVERN],
       ]);
     });
 

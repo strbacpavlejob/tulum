@@ -22,17 +22,26 @@ so an event is promoted once: in a story or in a post. The code is in
 | Monday         | This week in Belgrade: every group, in turns  | all below              |
 | Tuesday        | Concerts & culture                            | `event_venue`          |
 | Wednesday      | Restaurants & cafés                           | `restaurant`, `cafe`   |
-| Thursday       | Bars & taverns                                | `bar`, `tavern`        |
+| Thursday       | Bars                                          | `bar`                  |
 | Friday         | Clubs & nightlife                             | `club`                 |
+| Saturday       | Taverns                                       | `tavern`               |
 
 - The scrapers run on Monday and Thursday mornings, and Monday's brings in
   most of the week's events: on a Wednesday only 18 of the next week's events
   were known (25 November 2026). So the week's post waits for Monday evening,
-  and the clubs for Friday, after Thursday's scrape.
+  the clubs for Friday, after Thursday's scrape, and the taverns for
+  Saturday, their busiest night.
+- Taverns have had a post and a group of their own since 29 November 2026,
+  when the database had 3 tavern venues and no events at any of them: most
+  kafanas were typed "bar". `apps/api/supabase/data-fixes/20261129_venue_types.sql`
+  makes 16 venues taverns, two of them with events ([scrapers](scrapers.md#venue-types-and-positions)).
+  While there are fewer than 3 tavern events in its window, Saturday's run
+  posts nothing (the log says "too few to post").
 - The cron runs at 18:05 Belgrade time and again every hour until 21:05. A
   day's post goes out once: the runs after it find it recorded and stop.
 - `INSTAGRAM_POSTS_SCHEDULE` changes the days, e.g. `mon:week,fri:clubs`
-  (kinds: `week`, `bars`, `clubs`, `food`, `culture`); `off` stops the posts.
+  (kinds: `week`, `bars`, `taverns`, `clubs`, `food`, `culture`); `off`
+  stops the posts.
 
 ### Which events
 
@@ -70,11 +79,11 @@ so an event is promoted once: in a story or in a post. The code is in
   type, and an event's slide shows its venue's: a martini for bars, a beer
   for taverns, a disco ball for clubs, a knife and fork for restaurants, a
   latte for cafés and headphones for event venues. A post's cover shows its
-  first venue type's (the bars' cover has the martini). The week's cover
-  (the ticket) and the closing slide (the phone) have the landing page's
-  (`apps/host/public/images/mascots`). They are 720-px WebPs with
-  transparency, named `mascot-<venue type>.webp` and listed in
-  `MASCOT_FILES` (`instagram-slides.ts`).
+  first venue type's (the bars' cover has the martini, the taverns' the
+  beer). The week's cover (the ticket) and the closing slide (the phone)
+  have the landing page's (`apps/host/public/images/mascots`). They are
+  720-px WebPs with transparency, named `mascot-<venue type>.webp` and
+  listed in `MASCOT_FILES` (`instagram-slides.ts`).
 - Event pictures are the stored 500×375 copies, shown at 840×630, so they are
   a little soft, and posters are cropped to 4:3 as they were at import.
 - The slides are stored in R2 under `instagram-posts/<date>-<kind>-<run>/`
@@ -88,7 +97,7 @@ lists and on the venues' own posts ([why](#where-the-caption-style-comes-from)):
 
 - An ask in capitals to send or save the post, with the heading under it,
   so the feed shows both before "more": "SEND THIS TO YOUR CREW 👯",
-  "Bars & taverns in Belgrade this week 🍸 26 – 29 Nov". Three asks take
+  "Bars in Belgrade this week 🍸 26 – 29 Nov". Three asks take
   turns by day.
 - A line per event with the venue's Instagram tagged. Each venue is also
   tagged on its slide. Meta's docs don't say whether a carousel's slides
@@ -200,12 +209,12 @@ Looked at on 27 November 2026 through Apify:
 - **How many:** two or three, at random each run (`INSTAGRAM_STORIES_EVENTS`:
   `2-3`, or one number such as `3`; at most 10).
 - **Picked at random, for variety:** never two events at one venue or with
-  one title; each pick from a group (bars, clubs, food, culture) the run
-  hasn't shown yet when there is one, and at a venue the last day's stories
-  didn't show when there is one. A pick takes a group at random, then a
-  venue in it, then one of its events, so the bars, which have most of the
-  events, don't fill the stories, and a venue with ten events has the
-  chance of one with a single event.
+  one title; each pick from a group (bars, taverns, clubs, food, culture)
+  the run hasn't shown yet when there is one, and at a venue the last day's
+  stories didn't show when there is one. A pick takes a group at random,
+  then a venue in it, then one of its events, so the bars, which have most
+  of the events, don't fill the stories, and a venue with ten events has
+  the chance of one with a single event.
 - **Supply:** a weekend has about 140 eligible events in 48 hours; weekdays
   before Monday's scrape have 7 to 11 (26 November 2026). Nine stories a day
   use the weekday ones up within a day or so, and the stories then skip

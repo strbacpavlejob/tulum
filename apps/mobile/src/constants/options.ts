@@ -317,12 +317,12 @@ export const VENUE_TYPES: {
   labelKey: string;
   value: VenueType;
 }[] = [
-  { emoji: "🍺", labelKey: "bar", value: "bar" },
-  { emoji: "🕺", labelKey: "club", value: "club" },
+  { emoji: "🍸", labelKey: "bar", value: "bar" },
+  { emoji: "🪩", labelKey: "club", value: "club" },
   { emoji: "🍽️", labelKey: "restaurant", value: "restaurant" },
-  { emoji: "🏮", labelKey: "tavern", value: "tavern" },
+  { emoji: "🍺", labelKey: "tavern", value: "tavern" },
   { emoji: "☕", labelKey: "cafe", value: "cafe" },
-  { emoji: "🎉", labelKey: "eventVenue", value: "event_venue" },
+  { emoji: "🤘", labelKey: "eventVenue", value: "event_venue" },
 ];
 
 export const venueOptions = VENUE_TYPES.map(({ labelKey, value }) => ({

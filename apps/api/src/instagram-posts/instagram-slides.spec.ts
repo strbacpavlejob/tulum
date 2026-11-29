@@ -38,7 +38,7 @@ describe('renderSlide', () => {
           kind: 'week',
           dateRange: '30 Nov – 6 Dec',
           eventCount: 8,
-          groups: ['clubs', 'bars', 'culture', 'food'],
+          groups: ['clubs', 'bars', 'taverns', 'culture', 'food'],
         },
         { number: 1, total: 3 },
       ),
@@ -71,7 +71,7 @@ describe('renderSlide', () => {
 
   it.each<[VenueType, EventGroup]>([
     ['bar', 'bars'],
-    ['tavern', 'bars'],
+    ['tavern', 'taverns'],
     ['club', 'clubs'],
     ['restaurant', 'food'],
     ['cafe', 'food'],
@@ -109,7 +109,7 @@ describe('renderSlide', () => {
     30_000,
   );
 
-  it.each<EventGroup>(['bars', 'clubs', 'food', 'culture'])(
+  it.each<EventGroup>(['bars', 'taverns', 'clubs', 'food', 'culture'])(
     "draws the %s post's cover",
     async (kind) => {
       await expectInstagramJpeg(
