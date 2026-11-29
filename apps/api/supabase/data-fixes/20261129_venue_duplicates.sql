@@ -6,10 +6,10 @@
 -- Why: the four scrapers stored some places more than once: the Instagram import once by display name
 -- and again by handle ("Kuglaš" and "kuglasbg"), and GoOut, Guest List and EventZeka each under the name
 -- they use ("Hype" and "HYPE", "Sloboda" and "Sloboda Disco Club"). Events then go to one copy or the
--- other, and the copies at 0,0 or abroad ("blndr.bg" in Israel, "20_44.nightclub" in Ecuador) put pins
+-- other, and the copies at 0,0 or abroad ("shako.bg" in Nigeria, "20_44.nightclub" in Ecuador) put pins
 -- far from Belgrade.
 --
--- What it does: 24 rows in 22 groups are merged into one row each. For every group it moves the events
+-- What it does: 22 rows in 20 groups are merged into one row each. For every group it moves the events
 -- of the other rows to the kept row, gives the kept row what only another copy had (a real point or
 -- address, a phone, the Instagram handle EventZeka knows it by, a picture, the name Guest List uses),
 -- deletes the other rows, and then deletes their venue_contacts rows that no venue uses any more.
@@ -62,9 +62,9 @@
 --     Kafana Druga Kuca Gaucosi, Kaldrma Bar / Gastro Bar Kaldrma, KC Elektropionir / Anti Shop
 --     Elektropionir, Remiks Night Club / Hype (both Karađorđeva 46), Brankow Club / The Bank (both
 --     Crnogorska 12), Backdoor 5 / Passengers Bar (Simina 5), After / Vibe / Backstage (Makedonska 4).
---   - Organizers and other rows that aren't venues (GUŽVA®, HajdeDa Events®, PUB QUIZ HOUSE, the venue
---     without a name, ...): not changed by this file. BLNDR and ФОМО are among them; their two copies
---     are merged here all the same.
+--   - Organizers and other accounts the Instagram import stored as venues (GUŽVA®, HajdeDa Events®, the
+--     venue without a name, BLNDR and ФОМО with their second rows, ...): 20261129_non_venue_rows.sql
+--     deletes them. The two files share no row, so they can run in either order.
 --
 -- 20261129_venue_types.sql retyped 10 of the rows deleted here: Freestyler Belgrade Nightclub,
 -- NACIONALNA KLASA, Tradicija Restaurant & Events, Tradicija, klub20_44, Lasta Splav, Money Belgrade
@@ -74,13 +74,13 @@
 --
 -- Checks: every row must still have the name it had on 29 November, and every value this file
 -- replaces must still be the one read then; otherwise it raises an error and changes nothing. Every
--- table in public is counted before and after: venues must lose exactly 24 rows and venue_contacts 14,
+-- table in public is counted before and after: venues must lose exactly 22 rows and venue_contacts 12,
 -- and every other table, events included, must keep its count. Run twice, the second run stops at the
 -- first check.
 --
 -- Expected: the notices "moved N events" (3 on 29 November: Guest List's past events at Freestyler
--- Winterstage and The Bank, which a scrape's cleanup may delete before this runs), "deleted 24 venues"
--- and "deleted 14 venue contacts".
+-- Winterstage and The Bank, which a scrape's cleanup may delete before this runs), "deleted 22 venues"
+-- and "deleted 12 venue contacts".
 --
 -- Before you run it, save the output of step 1: it is what step 4 needs to undo the fix.
 
@@ -91,8 +91,6 @@ SELECT json_build_object(
     '33e6a75e-1786-446c-82af-d789b69d4904', 'ebee6b14-edb5-4442-89b4-e2623ce0ef28',
     '8684b4e7-9ef5-4b87-8e2b-51ce0dd7c04d', '128cc9ff-c858-4227-bfad-6ccce624cbb7',
     'fad07057-9ccd-43d2-be44-f2b2d1e8d890', '4c1b075a-7c65-4256-8a33-34d0d8c1c17b',
-    '7639b090-f61c-416c-922f-0499ffff821a', 'e66f4202-a941-43e6-882d-e6bb60ab185d',
-    '881ff049-e5fc-43fb-abcc-994754681d3c', '528b74d4-5f47-4a02-9ebb-1d926d39e09e',
     '480219aa-d386-45c1-bd60-8b87dd938d5b', 'b6ef0edf-977d-4fed-954f-d8dff9dc0b44',
     '14112d9f-bdbf-4e46-8452-cb499489bbbf', '7d92793f-22f1-4850-9e70-3227f53dd472',
     '726b1907-6491-4260-896c-3d46c76fc45d', 'e09f7b53-c2da-438a-915f-62452654be71',
@@ -113,7 +111,6 @@ SELECT json_build_object(
     '1f88486d-6318-45a4-9666-7616636f6740', 'c34f0200-01ea-43d0-9a2b-9f2e53f608c0')),
   'venue_contacts', (SELECT json_agg(c ORDER BY c.id) FROM public.venue_contacts c WHERE c.id IN (
     'df4f10e6-48e7-4bfd-813e-64bf7b9806a7', 'ef36d52a-35ac-4fc8-8063-4474e9d1d370',
-    'b3ac03f3-b7bc-4421-ac56-4efca125a184', '0e504b51-28c4-48e4-88e9-237a41a4480a',
     '4cda4ed4-a280-40f4-a894-4319d1eb6a8f', '5c56f146-a6dc-46a7-8ac0-c7110dce0eef',
     '8c9b236a-3dac-4f76-94d2-8955fef2c82f', 'd73dea62-0872-4813-a4c7-d931e9b292f3',
     '03e73a49-7af8-4682-a992-c4fe32ea788e', '28286785-5b33-44ed-9f9f-e2a0a3f291c1',
@@ -123,8 +120,7 @@ SELECT json_build_object(
                                                'updated_at', e.updated_at) ORDER BY e.id)
              FROM public.events e WHERE e.venue_id IN (
     'ebee6b14-edb5-4442-89b4-e2623ce0ef28', '128cc9ff-c858-4227-bfad-6ccce624cbb7',
-    '4c1b075a-7c65-4256-8a33-34d0d8c1c17b', 'e66f4202-a941-43e6-882d-e6bb60ab185d',
-    '528b74d4-5f47-4a02-9ebb-1d926d39e09e', 'b6ef0edf-977d-4fed-954f-d8dff9dc0b44',
+    '4c1b075a-7c65-4256-8a33-34d0d8c1c17b', 'b6ef0edf-977d-4fed-954f-d8dff9dc0b44',
     '7d92793f-22f1-4850-9e70-3227f53dd472', 'e09f7b53-c2da-438a-915f-62452654be71',
     'adb5fcd8-75fa-40d4-b30e-a199d2902fc2', '61d77915-3a97-4db9-bcb3-b4ec5ee72743',
     '5fa597c5-1d5d-4762-a68b-c17460b9fa65', 'db6b7d72-0c25-4ba8-a354-8b9b6b9028b5',
@@ -161,12 +157,6 @@ INSERT INTO venue_merge (keep_id, keep_name, drop_id, drop_name) VALUES
   -- Same Instagram account (angrymonkbelgrade); the kept row has the phone and takes the address.
   ('fad07057-9ccd-43d2-be44-f2b2d1e8d890', 'Angry Monk',
    '4c1b075a-7c65-4256-8a33-34d0d8c1c17b', 'Angry Monk Belgrade'),
-  -- Same account (blndr.bg), an organizer at Open Air Corner; the copy was placed in Israel.
-  ('7639b090-f61c-416c-922f-0499ffff821a', 'BLNDR',
-   'e66f4202-a941-43e6-882d-e6bb60ab185d', 'blndr.bg'),
-  -- Same account (fomo__fomo), an organizer; the copy was placed in Spain.
-  ('881ff049-e5fc-43fb-abcc-994754681d3c', 'ФОМО',
-   '528b74d4-5f47-4a02-9ebb-1d926d39e09e', 'fomo__fomo'),
   -- Same account (jasta_bar); the kept row has the 3 events and the address.
   ('480219aa-d386-45c1-bd60-8b87dd938d5b', 'JAŠTA',
    'b6ef0edf-977d-4fed-954f-d8dff9dc0b44', 'jasta_bar'),
@@ -254,7 +244,7 @@ BEGIN
      FOR UPDATE;
 
   IF NOT EXISTS (SELECT 1 FROM public.venues v JOIN venue_merge m ON m.drop_id = v.id) THEN
-    RAISE EXCEPTION 'nothing to do: none of the 24 copies exists any more';
+    RAISE EXCEPTION 'nothing to do: none of the 22 copies exists any more';
   END IF;
 
   -- Every row as it was on 29 November.
@@ -379,7 +369,7 @@ BEGIN
    WHERE v.id = m.drop_id AND v.name = m.drop_name
      AND NOT EXISTS (SELECT 1 FROM public.events e WHERE e.venue_id = v.id);
   GET DIAGNOSTICS n = ROW_COUNT;
-  IF n <> 24 THEN RAISE EXCEPTION 'deleted % copies, expected 24; nothing done', n; END IF;
+  IF n <> 22 THEN RAISE EXCEPTION 'deleted % copies, expected 22; nothing done', n; END IF;
 
   -- 4. The names the copies had, now free (venues_name_unique).
   UPDATE public.venues v
@@ -399,26 +389,26 @@ BEGIN
    WHERE c.id = ANY (old_contacts)
      AND NOT EXISTS (SELECT 1 FROM public.venues v WHERE v.contact_id = c.id);
   GET DIAGNOSTICS n = ROW_COUNT;
-  IF n <> 14 THEN RAISE EXCEPTION 'deleted % contacts, expected 14; nothing done', n; END IF;
+  IF n <> 12 THEN RAISE EXCEPTION 'deleted % contacts, expected 12; nothing done', n; END IF;
 
   -- Only venues and venue_contacts changed size, by exactly that much.
   FOR tbl IN SELECT tablename FROM pg_tables WHERE schemaname = 'public' ORDER BY 1 LOOP
     EXECUTE format('SELECT count(*) FROM public.%I', tbl) INTO n;
     counts_after := counts_after || jsonb_build_object(tbl, n);
     expected := coalesce((counts_before ->> tbl)::bigint, 0)
-                - CASE tbl WHEN 'venues' THEN 24 WHEN 'venue_contacts' THEN 14 ELSE 0 END;
+                - CASE tbl WHEN 'venues' THEN 22 WHEN 'venue_contacts' THEN 12 ELSE 0 END;
     IF n <> expected THEN
       RAISE EXCEPTION 'table % has % rows, expected %; nothing done', tbl, n, expected;
     END IF;
   END LOOP;
 
   RAISE NOTICE 'moved % events', moved;
-  RAISE NOTICE 'deleted 24 venues';
-  RAISE NOTICE 'deleted 14 venue contacts';
+  RAISE NOTICE 'deleted 22 venues';
+  RAISE NOTICE 'deleted 12 venue contacts';
   RAISE NOTICE 'row counts after: %', counts_after;
 END $$;
 
--- The kept rows: 22, with their events and Instagram handle. If the block above raised an error,
+-- The kept rows: 20, with their events and Instagram handle. If the block above raised an error,
 -- this fails too and nothing is changed.
 SELECT v.name, v.scraper, c.instagram_handle, c.phone_number, v.latitude, v.longitude, v.address,
        (SELECT count(*) FROM public.events e WHERE e.venue_id = v.id) AS events
