@@ -160,11 +160,12 @@ describe('hasStoryTitle', () => {
 });
 
 describe('pickStoryEvents', () => {
-  const groups = ['bars', 'clubs', 'food', 'culture'] as const;
+  const groups = ['bars', 'taverns', 'clubs', 'food', 'culture'] as const;
   const events = [
     ...Array.from({ length: 8 }, (_, i) =>
       event({ id: `bar-${i}`, venueId: `bar-venue-${i % 3}` }),
     ),
+    event({ id: 'kafana', group: 'taverns' }),
     event({ id: 'club', group: 'clubs' }),
     event({ id: 'dinner', group: 'food' }),
     event({ id: 'gig', group: 'culture' }),
@@ -172,7 +173,7 @@ describe('pickStoryEvents', () => {
 
   it('takes each event from a group the run has not shown yet', () => {
     for (let seed = 1; seed <= 20; seed++) {
-      const picks = pickStoryEvents(events, 4, { random: seeded(seed) });
+      const picks = pickStoryEvents(events, 5, { random: seeded(seed) });
       expect(new Set(picks.map((e) => e.group))).toEqual(new Set(groups));
     }
   });

@@ -13,7 +13,7 @@ import {
 /** Posts are planned in Belgrade time: their days, weeks and event times. */
 export const POST_TIME_ZONE = 'Europe/Belgrade';
 
-export type EventGroup = 'bars' | 'clubs' | 'food' | 'culture';
+export type EventGroup = 'bars' | 'taverns' | 'clubs' | 'food' | 'culture';
 
 /** A post shows one group's events, or with 'week' every group's. */
 export type PostKind = 'week' | EventGroup;
@@ -21,6 +21,7 @@ export type PostKind = 'week' | EventGroup;
 export const POST_KINDS: readonly PostKind[] = [
   'week',
   'bars',
+  'taverns',
   'clubs',
   'food',
   'culture',
@@ -37,7 +38,8 @@ export type VenueType =
 
 /** The venue types each group shows; a group's cover shows its first. */
 export const GROUP_VENUE_TYPES: Record<EventGroup, readonly VenueType[]> = {
-  bars: ['bar', 'tavern'],
+  bars: ['bar'],
+  taverns: ['tavern'],
   clubs: ['club'],
   food: ['restaurant', 'cafe'],
   culture: ['event_venue'],
@@ -47,20 +49,23 @@ export const GROUP_VENUE_TYPES: Record<EventGroup, readonly VenueType[]> = {
 export const GROUP_ORDER: readonly EventGroup[] = [
   'clubs',
   'bars',
+  'taverns',
   'culture',
   'food',
 ];
 
 export const GROUP_LABELS: Record<EventGroup, string> = {
-  bars: 'Bars & taverns',
+  bars: 'Bars',
+  taverns: 'Taverns',
   clubs: 'Clubs & nightlife',
   food: 'Restaurants & cafés',
   culture: 'Concerts & culture',
 };
 
-/** The groups' names on the week's cover, where four have to fit a row. */
+/** The groups' names on the week's cover, where five have to fit a row. */
 export const GROUP_SHORT_LABELS: Record<EventGroup, string> = {
   bars: 'Bars',
+  taverns: 'Taverns',
   clubs: 'Clubs',
   food: 'Food',
   culture: 'Culture',
@@ -68,6 +73,7 @@ export const GROUP_SHORT_LABELS: Record<EventGroup, string> = {
 
 const GROUP_EMOJI: Record<EventGroup, string> = {
   bars: '🍸',
+  taverns: '🍺',
   clubs: '🪩',
   food: '🍽️',
   culture: '🎟️',
@@ -78,10 +84,11 @@ const GROUP_EMOJI: Record<EventGroup, string> = {
  * INSTAGRAM_POSTS_SCHEDULE says otherwise. The scrapers run on Monday and
  * Thursday mornings and Monday's brings in most of the week's events, so the
  * week's post goes out on Monday evening; the clubs wait for Friday, when
- * Thursday's scrape has added the weekend's nights.
+ * Thursday's scrape has added the weekend's nights, and the taverns for
+ * Saturday, their busiest night.
  */
 export const DEFAULT_SCHEDULE =
-  'mon:week,tue:culture,wed:food,thu:bars,fri:clubs';
+  'mon:week,tue:culture,wed:food,thu:bars,fri:clubs,sat:taverns';
 
 const WEEKDAYS = ['sun', 'mon', 'tue', 'wed', 'thu', 'fri', 'sat'];
 
@@ -376,6 +383,7 @@ const COMMON_HASHTAGS = ['#beograd', '#belgrade', '#tulumapp'];
 const HASHTAGS: Record<PostKind, string[]> = {
   week: ['#beogradnocu', '#gdeizaci'],
   bars: ['#beogradnocu', '#belgradebars'],
+  taverns: ['#beogradnocu', '#kafana'],
   clubs: ['#beogradnocu', '#belgradenightlife'],
   food: ['#belgradefood', '#beogradrestorani'],
   culture: ['#livemusic', '#koncert'],

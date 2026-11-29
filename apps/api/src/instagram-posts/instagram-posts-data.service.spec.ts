@@ -104,7 +104,7 @@ describe('InstagramPostsDataService', () => {
       expect.objectContaining({
         id: 'e1',
         venueType: 'tavern',
-        group: 'bars',
+        group: 'taverns',
         instagramHandle: 'kptm.bar',
         guestCount: 0,
       }),

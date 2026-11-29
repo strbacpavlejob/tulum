@@ -45,6 +45,7 @@ describe('parseSchedule', () => {
       [3, 'food'],
       [4, 'bars'],
       [5, 'clubs'],
+      [6, 'taverns'],
     ]);
     expect(invalid).toEqual([]);
   });
@@ -118,7 +119,7 @@ describe('postWindow', () => {
 describe('venue types', () => {
   it('puts each venue type in its post', () => {
     expect(groupOfVenueType('bar')).toBe('bars');
-    expect(groupOfVenueType('tavern')).toBe('bars');
+    expect(groupOfVenueType('tavern')).toBe('taverns');
     expect(groupOfVenueType('club')).toBe('clubs');
     expect(groupOfVenueType('restaurant')).toBe('food');
     expect(groupOfVenueType('cafe')).toBe('food');
@@ -183,13 +184,15 @@ describe('pickEvents', () => {
         event({ id: `bar-${n}`, group: 'bars' }),
       ),
       event({ id: 'club-1', group: 'clubs' }),
+      event({ id: 'tavern-1', group: 'taverns' }),
       event({ id: 'culture-1', group: 'culture' }),
       event({ id: 'food-1', group: 'food' }),
       event({ id: 'food-2', group: 'food' }),
     ];
-    const groups = pickEvents(events, 'week', 6).map((e) => e.group);
+    const groups = pickEvents(events, 'week', 7).map((e) => e.group);
     expect(groups.filter((g) => g === 'bars')).toHaveLength(2);
     expect(groups.filter((g) => g === 'clubs')).toHaveLength(1);
+    expect(groups.filter((g) => g === 'taverns')).toHaveLength(1);
     expect(groups.filter((g) => g === 'culture')).toHaveLength(1);
     expect(groups.filter((g) => g === 'food')).toHaveLength(2);
   });
@@ -221,7 +224,7 @@ describe('buildCaption', () => {
     expect(caption).toBe(
       [
         'SEND THIS TO YOUR GROUP CHAT 💬',
-        'Bars & taverns in Belgrade this week 🍸 26 – 29 Nov',
+        'Bars in Belgrade this week 🍸 26 – 29 Nov',
         '',
         '🍸 Fri 27 Nov · Jazz Night at @kptm.bar',
         '🍸 Sat 28 Nov · Quiz at Bar Central',
@@ -233,6 +236,26 @@ describe('buildCaption', () => {
         '#beograd #belgrade #tulumapp #beogradnocu #belgradebars',
       ].join('\n'),
     );
+  });
+
+  it('gives the taverns their own heading, emoji and hashtags', () => {
+    const caption = buildCaption(
+      'taverns',
+      [
+        event({
+          id: 'a',
+          title: 'Tamburaši',
+          group: 'taverns',
+          instagramHandle: 'kafana.question.mark',
+        }),
+      ],
+      window,
+    );
+    expect(caption).toContain('Taverns in Belgrade this week 🍺 26 – 29 Nov');
+    expect(caption).toContain(
+      '🍺 Fri 27 Nov · Tamburaši at @kafana.question.mark',
+    );
+    expect(caption).toContain('#beogradnocu #kafana');
   });
 
   it('opens with another ask each day', () => {

@@ -22,6 +22,7 @@ import {
 // Monday 30 November, 18:05 in Belgrade: the week's post is due.
 const MONDAY = new Date('2026-11-30T17:05:00Z');
 const SATURDAY = new Date('2026-12-05T17:05:00Z');
+const SUNDAY = new Date('2026-12-06T17:05:00Z');
 const BUCKET = 'https://img.tulum-app.com/';
 const RECORD_KEY = 'instagram-posts:published:2026-11-30:week';
 
@@ -314,9 +315,9 @@ describe('InstagramPostsService', () => {
   });
 
   it('posts nothing on a day without a post, or without a token', async () => {
-    const saturday = setup();
+    const sunday = setup();
     await expect(
-      saturday.service.publishScheduledPost(SATURDAY),
+      sunday.service.publishScheduledPost(SUNDAY),
     ).resolves.toMatchObject({ kind: null, outcome: 'nothing-scheduled' });
 
     const noToken = setup({ instagramConfigured: false });
@@ -403,6 +404,7 @@ describe('InstagramPostsService', () => {
         wed: 'food',
         thu: 'bars',
         fri: 'clubs',
+        sat: 'taverns',
       },
       configured: { instagram: true, r2: true },
       record: null,

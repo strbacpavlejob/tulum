@@ -77,6 +77,7 @@ const NIGHT_BACKGROUND = `linear-gradient(160deg, ${NIGHT} 0%, #2a1170 52%, ${BR
 
 const GROUP_COLORS: Record<EventGroup, { background: string; text: string }> = {
   bars: { background: '#ff7a59', text: WHITE },
+  taverns: { background: '#34d399', text: '#022c22' },
   clubs: { background: VIOLET, text: WHITE },
   food: { background: '#ffb627', text: '#2b1600' },
   culture: { background: '#ec4899', text: WHITE },
@@ -128,6 +129,9 @@ const ICONS = {
   arrow: '<path d="M5 12h14"/><path d="m12 5 7 7-7 7"/>',
   // martini
   bars: '<path d="M8 22h8"/><path d="M12 11v11"/><path d="m19 3-7 8-7-8Z"/>',
+  // beer
+  taverns:
+    '<path d="M17 11h1a3 3 0 0 1 0 6h-1"/><path d="M9 12v6"/><path d="M13 12v6"/><path d="M14 7.5c-1 0-1.44.5-3 .5s-2-.5-3-.5-1.72.5-2.5.5a2.5 2.5 0 0 1 0-5c.78 0 1.57.5 2.5.5S9.44 2 11 2s2 1.5 3 1.5 1.72-.5 2.5-.5a2.5 2.5 0 0 1 0 5c-.78 0-1.5-.5-2.5-.5Z"/><path d="M5 8v12a2 2 0 0 0 2 2h8a2 2 0 0 0 2-2V8"/>',
   // disc-3
   clubs:
     '<circle cx="12" cy="12" r="10"/><path d="M6 12c0-1.7.7-3.2 1.8-4.2"/><circle cx="12" cy="12" r="2"/><path d="M18 12c0 1.7-.7 3.2-1.8 4.2"/>',
@@ -321,10 +325,11 @@ function coverSlide(
         },
         swipePill(`${slide.eventCount} picks`, BRAND, WHITE),
       ),
+      // Smaller pills than the other slides', so that five fit a row.
       box(
-        { display: 'flex', gap: 16, flexWrap: 'wrap' },
+        { display: 'flex', gap: 12, flexWrap: 'wrap' },
         ...slide.groups.map((group) =>
-          chip(group, GROUP_SHORT_LABELS[group], 36),
+          chip(group, GROUP_SHORT_LABELS[group], 30, '12px 22px'),
         ),
       ),
     );
@@ -710,14 +715,19 @@ function dateChip(text: string, fontSize: number): SlideNode {
 }
 
 /* A group's pill: its colour, icon and name. */
-function chip(group: EventGroup, label: string, fontSize: number): SlideNode {
+function chip(
+  group: EventGroup,
+  label: string,
+  fontSize: number,
+  padding = '14px 30px',
+): SlideNode {
   const colors = GROUP_COLORS[group];
   return box(
     {
       display: 'flex',
       alignItems: 'center',
       gap: 14,
-      padding: '14px 30px',
+      padding,
       borderRadius: 999,
       backgroundColor: colors.background,
       color: colors.text,
