@@ -27,8 +27,8 @@
 -- explicitly; venues.contact_id -> venue_contacts.id is ON DELETE SET NULL, so the contacts are deleted
 -- after the venues, as VenuesService.deleteVenueContact does. Each of these rows has its own contact.
 --
--- They can't come back: the Instagram import no longer creates venues, and the weekly Instagram posts
--- scrape reads the handles of guest_list venues only.
+-- They can't come back: the Instagram import no longer creates venues, and the Instagram posts scrape
+-- (source 3, left out of the scheduled scrapes) reads the handles of guest_list venues only.
 --
 -- Not deleted here: EventZeka's PUB QUIZ HOUSE, Hotbeats Ofc, Sinkopa Drum n Bass, Belgrade Kitchen
 -- Party and Esthetic Joys Embassy / EJE. EventZeka reads its whole venue directory on every run, so it
