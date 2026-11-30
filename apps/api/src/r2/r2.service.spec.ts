@@ -1,5 +1,6 @@
 import {
   DeleteObjectCommand,
+  GetObjectCommand,
   ListObjectsV2Command,
   PutObjectCommand,
   type ListObjectsV2CommandOutput,
@@ -197,5 +198,87 @@ describe('R2Service public URLs (moving off r2.dev)', () => {
       ContentType: 'image/webp',
       CacheControl: 'public, max-age=86400',
     });
+  });
+});
+
+describe('R2Service listing and reading (social videos)', () => {
+  const savedBucket = process.env.R2_BUCKET_NAME;
+
+  beforeEach(() => {
+    process.env.R2_BUCKET_NAME = 'tulum-test';
+  });
+
+  afterEach(() => {
+    process.env.R2_BUCKET_NAME = savedBucket;
+  });
+
+  it('lists every object under a prefix, page by page, with its ETag', async () => {
+    const pages: Page[] = [
+      {
+        Contents: [
+          {
+            Key: 'social-media/assets/music/a.mp3',
+            Size: 10,
+            ETag: '"abc"',
+            LastModified: new Date('2026-11-30T10:00:00Z'),
+          },
+        ],
+        IsTruncated: true,
+        NextContinuationToken: 'next',
+      },
+      {
+        Contents: [{ Key: 'social-media/assets/music/b.mp3' }],
+        IsTruncated: false,
+      },
+    ];
+    const service = new R2Service();
+    const send = jest.fn((command: object) =>
+      Promise.resolve(
+        command instanceof ListObjectsV2Command ? (pages.shift() ?? {}) : {},
+      ),
+    );
+    Object.assign(service, { client: { send } });
+
+    await expect(service.listObjects('social-media/assets/')).resolves.toEqual([
+      {
+        key: 'social-media/assets/music/a.mp3',
+        size: 10,
+        etag: 'abc',
+        lastModified: new Date('2026-11-30T10:00:00Z'),
+      },
+      {
+        key: 'social-media/assets/music/b.mp3',
+        size: 0,
+        etag: null,
+        lastModified: null,
+      },
+    ]);
+    expect(send).toHaveBeenCalledTimes(2);
+  });
+
+  it("reads an object's bytes, and null for one that isn't there", async () => {
+    const service = new R2Service();
+    const send = jest.fn((command: object) => {
+      if (
+        command instanceof GetObjectCommand &&
+        command.input.Key === 'missing.json'
+      ) {
+        return Promise.reject(
+          Object.assign(new Error('gone'), { name: 'NoSuchKey' }),
+        );
+      }
+      return Promise.resolve({
+        Body: {
+          transformToByteArray: () =>
+            Promise.resolve(new Uint8Array([123, 125])),
+        },
+      });
+    });
+    Object.assign(service, { client: { send } });
+
+    await expect(service.getObject('library.json')).resolves.toEqual(
+      Buffer.from('{}'),
+    );
+    await expect(service.getObject('missing.json')).resolves.toBeNull();
   });
 });

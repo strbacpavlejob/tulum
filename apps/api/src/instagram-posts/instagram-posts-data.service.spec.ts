@@ -122,4 +122,28 @@ describe('InstagramPostsDataService', () => {
 
     expect(events.map((event) => event.id)).toEqual(['kept']);
   });
+
+  it("keeps the event's tags and whether the picture is its own", async () => {
+    const { service } = setup([
+      row('own', 'club', { tags: ['Techno', 'Live'] }),
+      row('venue-picture', 'club', {
+        picture_url: null,
+        tags: null,
+        venues: {
+          id: 'venue-x',
+          name: 'Venue x',
+          venue_type: 'club',
+          picture_url: 'https://img.tulum-app.com/venue-images/x.webp',
+          venue_contacts: null,
+        },
+      }),
+    ]);
+
+    const events = await service.fetchEvents(FROM, UNTIL);
+
+    expect(events.map((e) => [e.id, e.tags, e.ownPicture])).toEqual([
+      ['own', ['Techno', 'Live'], true],
+      ['venue-picture', [], false],
+    ]);
+  });
 });

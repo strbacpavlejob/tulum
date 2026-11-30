@@ -7,10 +7,12 @@ the counts are what main already has, so only differences are regressions.
 
 | App           | Command (from the app folder)                          | Baseline (18 Nov 2026)                    |
 | ------------- | ------------------------------------------------------ | ----------------------------------------- |
-| `apps/api`    | `./node_modules/.bin/jest`                             | 68 suites, 798 tests, all pass (26 Nov)   |
+| `apps/api`    | `./node_modules/.bin/jest`                             | 79 suites, 970 tests, all pass (30 Nov)   |
 |               | `./node_modules/.bin/tsc --noEmit -p tsconfig.json`    | 0 errors (specs included)                 |
 |               | `./node_modules/.bin/eslint "src/**/*.ts" "test/**/*.ts"` | about 245 errors, mostly `no-unsafe-*` on mocks in specs |
 |               | `./node_modules/.bin/nest build`                       | passes                                    |
+|               | `pnpm video:typecheck` (the Remotion composition and its scripts) | 0 errors (30 Nov)               |
+|               | `pnpm video:sample` (renders a video from fixtures, about 3 minutes) | passes (30 Nov)             |
 | `apps/mobile` | `./node_modules/.bin/tsc --noEmit -p tsconfig.json`    | 69 errors (svg props in `illustrations/hands.tsx`, untyped store selectors) |
 |               | `./node_modules/.bin/eslint .` (or `pnpm lint`)        | about 43 errors, 27 warnings, mostly React Compiler rules (`react-hooks/refs`, `set-state-in-effect`) |
 | `apps/host`   | `./node_modules/.bin/tsc --noEmit -p tsconfig.json`    | 0 errors                                  |

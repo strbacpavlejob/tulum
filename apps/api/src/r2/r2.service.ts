@@ -1,12 +1,20 @@
 import { Injectable, Logger } from '@nestjs/common';
 import {
   DeleteObjectCommand,
+  GetObjectCommand,
   ListObjectsV2Command,
   PutObjectCommand,
   S3Client,
 } from '@aws-sdk/client-s3';
 import axios from 'axios';
 import sharp from 'sharp';
+
+export interface StoredObjectInfo {
+  key: string;
+  size: number;
+  etag: string | null;
+  lastModified: Date | null;
+}
 
 // Browsers keep an image for a day. Most keys are unique per upload; the few
 // that are overwritten (a venue's instagram-profile.webp) can be a day stale.
@@ -113,6 +121,49 @@ export class R2Service {
         : undefined;
     } while (continuationToken);
     return deleted;
+  }
+
+  /** Every object under prefix, with its size, ETag and last change. */
+  async listObjects(prefix: string): Promise<StoredObjectInfo[]> {
+    if (!this.bucket) throw new Error('R2_BUCKET_NAME is not set');
+    const objects: StoredObjectInfo[] = [];
+    let continuationToken: string | undefined;
+    do {
+      const page = await this.client.send(
+        new ListObjectsV2Command({
+          Bucket: this.bucket,
+          Prefix: prefix,
+          ContinuationToken: continuationToken,
+        }),
+      );
+      for (const object of page.Contents ?? []) {
+        if (!object.Key) continue;
+        objects.push({
+          key: object.Key,
+          size: object.Size ?? 0,
+          etag: object.ETag?.replace(/"/g, '') ?? null,
+          lastModified: object.LastModified ?? null,
+        });
+      }
+      continuationToken = page.IsTruncated
+        ? page.NextContinuationToken
+        : undefined;
+    } while (continuationToken);
+    return objects;
+  }
+
+  /** An object's bytes, read through the S3 API (not the cached CDN); null when there is none. */
+  async getObject(key: string): Promise<Buffer | null> {
+    try {
+      const object = await this.client.send(
+        new GetObjectCommand({ Bucket: this.bucket, Key: key }),
+      );
+      if (!object.Body) return null;
+      return Buffer.from(await object.Body.transformToByteArray());
+    } catch (error) {
+      if ((error as { name?: string }).name === 'NoSuchKey') return null;
+      throw error;
+    }
   }
 
   async uploadAndProcessImage(

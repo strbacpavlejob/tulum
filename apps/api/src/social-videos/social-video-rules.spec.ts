@@ -1,0 +1,295 @@
+import { describe, expect, it } from '@jest/globals';
+import {
+  GROUP_VENUE_TYPES,
+  PostEvent,
+} from '../instagram-posts/instagram-post-rules';
+import {
+  buildReelCaption,
+  buildTikTokCaption,
+  CaptionEvent,
+  parseTimeOfDay,
+  parseVideoSchedule,
+  pickTemplate,
+  pickVariation,
+  pickVideoEvents,
+  retryDelayMinutes,
+  sceneDay,
+  themeEvents,
+  themeOn,
+  videoKey,
+  videoSubtitle,
+  videoWindow,
+  withoutShownEvents,
+} from './social-video-rules';
+
+function event(
+  overrides: Partial<PostEvent> & Pick<PostEvent, 'id'>,
+): PostEvent {
+  const group = overrides.group ?? 'bars';
+  return {
+    title: `Event ${overrides.id}`,
+    startsAt: '2026-12-04T20:00:00Z',
+    pictureUrl: `https://img.tulum-app.com/event-images/${overrides.id}.webp`,
+    venueId: `venue-${overrides.id}`,
+    venueName: `Venue ${overrides.id}`,
+    venueType: GROUP_VENUE_TYPES[group][0],
+    group,
+    instagramHandle: null,
+    guestCount: 0,
+    ...overrides,
+  };
+}
+
+describe('the weekly schedule', () => {
+  it('has a video Monday to Saturday and none on Sunday', () => {
+    const schedule = parseVideoSchedule(undefined);
+
+    expect(
+      [
+        '2026-11-30',
+        '2026-12-01',
+        '2026-12-02',
+        '2026-12-03',
+        '2026-12-04',
+        '2026-12-05',
+        '2026-12-06',
+      ].map((date) => themeOn(date, schedule)),
+    ).toEqual(['week', 'culture', 'food', 'bars', 'clubs', 'tonight', null]);
+  });
+
+  it('reads a custom schedule and leaves out what it cannot read', () => {
+    const schedule = parseVideoSchedule('fri:clubs, sun:week, fri, xyz:food');
+
+    expect(schedule.byWeekday).toEqual(
+      new Map([
+        [5, 'clubs'],
+        [0, 'week'],
+      ]),
+    );
+    expect(schedule.invalid).toEqual(['fri', 'xyz:food']);
+  });
+
+  it('turns the videos off with "off"', () => {
+    expect(parseVideoSchedule('off').byWeekday.size).toBe(0);
+  });
+
+  it('reads times of day', () => {
+    expect(parseTimeOfDay('9:05', '09:00')).toBe('09:05');
+    expect(parseTimeOfDay('25:00', '09:00')).toBe('09:00');
+    expect(parseTimeOfDay(undefined, '12:00')).toBe('12:00');
+  });
+});
+
+describe('videoWindow', () => {
+  it('covers the rest of the week from an hour after publishing', () => {
+    // Tuesday 1 December, published at 12:00 Belgrade (11:00 UTC).
+    const window = videoWindow('culture', '2026-12-01', '12:00');
+
+    expect(window.publishAt.toISOString()).toBe('2026-12-01T11:00:00.000Z');
+    expect(window.from.toISOString()).toBe('2026-12-01T12:00:00.000Z');
+    // Monday 7 December, 00:00 in Belgrade.
+    expect(window.until.toISOString()).toBe('2026-12-06T23:00:00.000Z');
+    expect(window.lastDate).toBe('2026-12-06');
+  });
+
+  it("covers tonight's events until six the next morning", () => {
+    const window = videoWindow('tonight', '2026-12-05', '12:00');
+
+    expect(window.until.toISOString()).toBe('2026-12-06T05:00:00.000Z');
+    expect(videoSubtitle('tonight', window)).toBe('Saturday 5 Dec');
+  });
+
+  it('names the days a week video covers', () => {
+    expect(
+      videoSubtitle('week', videoWindow('week', '2026-11-30', '12:00')),
+    ).toBe('30 Nov – 6 Dec');
+  });
+
+  it("calls a tonight video's events by their evening", () => {
+    const publishAt = new Date('2026-12-05T11:00:00Z');
+
+    expect(sceneDay('tonight', '2026-12-05T21:00:00Z', publishAt)).toBe(
+      'Tonight',
+    );
+    expect(sceneDay('clubs', '2026-12-05T21:00:00Z', publishAt)).toBe(
+      'Sat 5 Dec',
+    );
+  });
+});
+
+describe('which events a video shows', () => {
+  it("keeps the theme's groups and events with a title to show", () => {
+    const events = [
+      event({ id: 'bar' }),
+      event({ id: 'tavern', group: 'taverns' }),
+      event({ id: 'club', group: 'clubs' }),
+      event({ id: 'emoji', title: '🎉🎉' }),
+    ];
+
+    expect(themeEvents(events, 'bars').map((e) => e.id)).toEqual([
+      'bar',
+      'tavern',
+    ]);
+    expect(themeEvents(events, 'tonight').map((e) => e.id)).toEqual([
+      'bar',
+      'tavern',
+      'club',
+    ]);
+  });
+
+  it('leaves out events earlier videos showed, and their titles', () => {
+    const events = [
+      event({ id: 'shown' }),
+      event({ id: 'same-act', title: 'Event SHOWN' }),
+      event({ id: 'new' }),
+    ];
+    const shown = [
+      {
+        theme: 'week' as const,
+        events: [{ id: 'shown', title: 'Event shown' }],
+      },
+    ];
+
+    expect(
+      withoutShownEvents(events, shown, 'bars', ['tonight']).map((e) => e.id),
+    ).toEqual(['new']);
+  });
+
+  it("lets tonight's video remind of events other videos showed", () => {
+    const events = [event({ id: 'from-week' }), event({ id: 'from-tonight' })];
+    const shown = [
+      {
+        theme: 'week' as const,
+        events: [{ id: 'from-week', title: 'Event from-week' }],
+      },
+      {
+        theme: 'tonight' as const,
+        events: [{ id: 'from-tonight', title: 'Event from-tonight' }],
+      },
+    ];
+
+    expect(
+      withoutShownEvents(events, shown, 'tonight', ['tonight']).map(
+        (e) => e.id,
+      ),
+    ).toEqual(['from-week']);
+    expect(
+      withoutShownEvents(events, shown, 'tonight', []).map((e) => e.id),
+    ).toEqual([]);
+  });
+
+  it('picks events with their own picture first, one per venue and title', () => {
+    const events = [
+      event({ id: 'a', ownPicture: false }),
+      event({ id: 'b' }),
+      event({ id: 'c', venueId: 'venue-b' }),
+      event({ id: 'd', title: 'Event b' }),
+      event({ id: 'e', group: 'clubs' }),
+    ];
+
+    const picks = pickVideoEvents(events, 3, { random: () => 0 });
+
+    expect(picks.map((e) => e.id).sort()).toEqual(['a', 'b', 'e']);
+    expect(new Set(picks.map((e) => e.venueId)).size).toBe(3);
+  });
+
+  it('takes fewer events when fewer are open', () => {
+    expect(pickVideoEvents([event({ id: 'only' })], 5)).toHaveLength(1);
+  });
+});
+
+describe('titles, templates and calls to action', () => {
+  it('never repeats the previous title when there is another', () => {
+    const options = ['A', 'B', 'C'];
+    for (const r of [0, 0.4, 0.99]) {
+      expect(pickVariation(options, 'A', () => r)).not.toBe('A');
+    }
+    expect(pickVariation(['Only'], 'Only', () => 0)).toBe('Only');
+  });
+
+  it('gives each theme its template among the allowed ones', () => {
+    expect(pickTemplate('clubs', '2026-12-04', ['night', 'pop'])).toBe('night');
+    expect(pickTemplate('food', '2026-12-02', ['night', 'pop'])).toBe('pop');
+    expect(pickTemplate('food', '2026-12-02', ['night'])).toBe('night');
+  });
+});
+
+describe('captions', () => {
+  const events: CaptionEvent[] = [
+    {
+      title: 'Techno #1 @night',
+      venueName: 'Hangar',
+      instagramHandle: 'hangar.bg',
+      group: 'clubs',
+      day: 'Fri 4 Dec',
+    },
+    {
+      title: 'Jazz',
+      venueName: 'Kafana',
+      instagramHandle: null,
+      group: 'taverns',
+      day: 'Sat 5 Dec',
+    },
+  ];
+
+  it('opens with an ask, tags venues and ends with five hashtags', () => {
+    const caption = buildReelCaption(
+      'clubs',
+      '2026-12-04',
+      '4 – 6 Dec',
+      events,
+      null,
+    );
+
+    const lines = caption.split('\n');
+    expect(lines[0]).toMatch(/^[A-Z ]+ /);
+    expect(lines[1]).toBe('Clubs & nightlife 🪩 4 – 6 Dec');
+    expect(caption).toContain('🪩 Fri 4 Dec · Techno 1 night at @hangar.bg');
+    expect(caption).toContain('🍺 Sat 5 Dec · Jazz at Kafana');
+    expect(caption.match(/#\w+/g)).toHaveLength(5);
+    expect(caption).not.toContain('🎵');
+  });
+
+  it('credits the track when its license asks for it', () => {
+    const credit = 'Night Drive by Someone (CC BY 4.0)';
+
+    expect(
+      buildReelCaption('week', '2026-11-30', '30 Nov – 6 Dec', events, credit),
+    ).toContain(`🎵 ${credit}`);
+    expect(
+      buildTikTokCaption('week', '30 Nov – 6 Dec', events, credit),
+    ).toContain(`🎵 ${credit}`);
+  });
+
+  it("drops event lines past Instagram's 2,200 characters", () => {
+    const many = Array.from({ length: 60 }, (_, i) => ({
+      ...events[1],
+      title: `A long event title number ${i} with plenty of words in it`,
+    }));
+
+    const caption = buildReelCaption('week', '2026-11-30', 'x', many, null);
+
+    expect(caption.length).toBeLessThanOrEqual(2200);
+    expect(caption).toContain('tulum-app.com');
+  });
+
+  it("doesn't @-tag on TikTok, where the venues' names are unknown", () => {
+    const caption = buildTikTokCaption('clubs', '4 – 6 Dec', events, null);
+
+    expect(caption).not.toContain('@hangar');
+    expect(caption).toContain('Techno 1 night @ Hangar');
+  });
+});
+
+describe('retries and keys', () => {
+  it('waits longer after each failure, up to four hours', () => {
+    expect([1, 2, 3, 4, 5, 9].map(retryDelayMinutes)).toEqual([
+      30, 60, 120, 240, 240, 240,
+    ]);
+  });
+
+  it("keys a day's scheduled video and a manual one apart", () => {
+    expect(videoKey('2026-12-01')).toBe('video:2026-12-01');
+    expect(videoKey('2026-12-01', 'abc')).toBe('video:2026-12-01:manual-abc');
+  });
+});

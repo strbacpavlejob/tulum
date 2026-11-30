@@ -14,6 +14,7 @@ const EVENTS_TABLE = 'events';
 interface EventRow {
   id: string;
   title: string;
+  tags: string[] | null;
   picture_url: string | null;
   start_date_time: string;
   venues: VenueRow | VenueRow[] | null;
@@ -50,7 +51,7 @@ export class InstagramPostsDataService {
     const { data, error } = await this.db
       .from(EVENTS_TABLE)
       .select(
-        'id, title, picture_url, start_date_time, venues!inner(id, name, venue_type, picture_url, venue_contacts!venues_contact_id_fkey(instagram_handle))',
+        'id, title, tags, picture_url, start_date_time, venues!inner(id, name, venue_type, picture_url, venue_contacts!venues_contact_id_fkey(instagram_handle))',
       )
       .eq('status', 'active')
       .gte('start_date_time', from.toISOString())
@@ -92,6 +93,8 @@ export class InstagramPostsDataService {
             first(venue.venue_contacts)?.instagram_handle,
           ),
           guestCount: guests.get(row.id) ?? 0,
+          tags: row.tags ?? [],
+          ownPicture: Boolean(row.picture_url),
         },
       ];
     });

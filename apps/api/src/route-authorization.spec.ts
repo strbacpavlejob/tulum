@@ -36,6 +36,8 @@ import { InstagramPostsController } from './instagram-posts/instagram-posts.cont
 import { InstagramPostsService } from './instagram-posts/instagram-posts.service';
 import { InstagramStoriesController } from './instagram-posts/instagram-stories.controller';
 import { InstagramStoriesService } from './instagram-posts/instagram-stories.service';
+import { SocialVideosController } from './social-videos/social-videos.controller';
+import { SocialVideosService } from './social-videos/social-videos.service';
 import { InstagramVenueScraperService } from './instagram/instagram-venue-scraper.service';
 import { MatchesController } from './matches/matches.controller';
 import { MatchesService } from './matches/matches.service';
@@ -171,6 +173,17 @@ const instagramStoriesService = {
   publish: resolved({}),
 };
 
+const socialVideosService = {
+  plan: resolved({}),
+  list: resolved([]),
+  generateNow: resolved({}),
+  tick: resolved({}),
+  approve: resolved({}),
+  confirm: resolved({}),
+  abandon: resolved({}),
+  retry: resolved({}),
+};
+
 describe('Route authorization (BUG-004)', () => {
   let app: INestApplication<App>;
 
@@ -210,6 +223,7 @@ describe('Route authorization (BUG-004)', () => {
         ExternalPicturesController,
         InstagramPostsController,
         InstagramStoriesController,
+        SocialVideosController,
       ],
       providers: [
         { provide: APP_GUARD, useValue: clerkGuard },
@@ -239,6 +253,7 @@ describe('Route authorization (BUG-004)', () => {
         },
         { provide: InstagramPostsService, useValue: instagramPostsService },
         { provide: InstagramStoriesService, useValue: instagramStoriesService },
+        { provide: SocialVideosService, useValue: socialVideosService },
       ],
     }).compile();
 
@@ -620,6 +635,15 @@ describe('Route authorization (BUG-004)', () => {
       ['post', '/instagram-posts/publish?kind=week&dryRun=true'],
       ['get', '/instagram-stories/plan'],
       ['post', '/instagram-stories/publish?dryRun=true'],
+      // Reels and TikTok videos
+      ['get', '/social-videos/plan'],
+      ['get', '/social-videos'],
+      ['post', '/social-videos/generate?dryRun=true'],
+      ['post', '/social-videos/tick'],
+      ['post', `/social-videos/${EVENT_ID}/approve`],
+      ['post', `/social-videos/${EVENT_ID}/confirm?platform=tiktok`],
+      ['post', `/social-videos/${EVENT_ID}/abandon`],
+      ['post', `/social-videos/${EVENT_ID}/retry?platform=instagram`],
     ];
 
     it.each(adminOnly)(

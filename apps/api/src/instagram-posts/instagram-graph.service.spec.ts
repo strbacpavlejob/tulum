@@ -38,6 +38,8 @@ interface GraphBehaviour {
   containerServerErrors?: number;
   publish?: 'refuse' | 'timeout' | 'server-error' | 'expired-token';
   renewal?: 'fail';
+  /** The account's media list, for reconciling a reel. */
+  recentMedia?: object[];
 }
 
 function graphError(
@@ -100,6 +102,11 @@ function graphApi(behaviour: GraphBehaviour = {}): Call[] {
             },
           });
         }
+        if (call.path === '/1789/media') {
+          return Promise.resolve({
+            data: { data: behaviour.recentMedia ?? [] },
+          });
+        }
         if (call.params.fields === 'permalink') {
           return Promise.resolve({
             data: { permalink: 'https://www.instagram.com/p/abc/' },
@@ -134,6 +141,9 @@ function graphApi(behaviour: GraphBehaviour = {}): Call[] {
         }
         if (call.params.media_type === 'STORIES') {
           return Promise.resolve({ data: { id: 'story' } });
+        }
+        if (call.params.media_type === 'REELS') {
+          return Promise.resolve({ data: { id: 'reel-container' } });
         }
         items += 1;
         return Promise.resolve({ data: { id: `item-${items}` } });
@@ -554,6 +564,135 @@ describe('InstagramGraphService', () => {
       await expect(serviceWith().service.renewTokenIfDue(now)).resolves.toBe(
         'not-configured',
       );
+      expect(calls).toHaveLength(0);
+    });
+  });
+  describe('reels', () => {
+    const REEL = {
+      videoUrl: 'https://img.tulum-app.com/social-media/temp/videos/v-1.mp4',
+      coverUrl: 'https://img.tulum-app.com/social-media/temp/covers/v-1.jpg',
+      caption: 'SAVE THIS FOR LATER 📌\nWhere to go tonight',
+      shareToFeed: true,
+    };
+
+    it('creates a Reels container for the stored MP4 and its cover', async () => {
+      const calls = graphApi();
+
+      await expect(
+        serviceWith().service.createReelContainer(REEL),
+      ).resolves.toBe('reel-container');
+
+      const create = calls.find((call) => call.path === '/1789/media');
+      expect(create?.params).toMatchObject({
+        media_type: 'REELS',
+        video_url: REEL.videoUrl,
+        cover_url: REEL.coverUrl,
+        caption: REEL.caption,
+        share_to_feed: 'true',
+      });
+      // Nothing is posted until media_publish.
+      expect(calls.some((call) => call.path.endsWith('/media_publish'))).toBe(
+        false,
+      );
+    });
+
+    it('leaves the cover out when there is none', async () => {
+      const calls = graphApi();
+
+      await serviceWith().service.createReelContainer({
+        ...REEL,
+        coverUrl: null,
+        shareToFeed: false,
+      });
+
+      const create = calls.find((call) => call.path === '/1789/media');
+      expect(create?.params.cover_url).toBeUndefined();
+      expect(create?.params.share_to_feed).toBe('false');
+    });
+
+    it("reads a container's status", async () => {
+      graphApi({ containerStatus: 'IN_PROGRESS' });
+
+      await expect(
+        serviceWith().service.containerStatus('reel-container'),
+      ).resolves.toEqual({ statusCode: 'IN_PROGRESS', status: '2207003' });
+    });
+
+    it('publishes a ready container once, with its link', async () => {
+      const calls = graphApi();
+
+      await expect(
+        serviceWith().service.publishReadyContainer('reel-container'),
+      ).resolves.toEqual({
+        status: 'published',
+        mediaId: 'media-1',
+        permalink: 'https://www.instagram.com/p/abc/',
+      });
+      const publishes = calls.filter((call) =>
+        call.path.endsWith('/media_publish'),
+      );
+      expect(publishes).toHaveLength(1);
+      expect(publishes[0].params.creation_id).toBe('reel-container');
+    });
+
+    it('says unknown when media_publish gets no clear answer', async () => {
+      graphApi({ publish: 'timeout' });
+
+      await expect(
+        serviceWith().service.publishReadyContainer('reel-container'),
+      ).resolves.toMatchObject({ status: 'unknown' });
+    });
+
+    it('finds the reel a media_publish without an answer posted', async () => {
+      graphApi({
+        recentMedia: [
+          {
+            id: 'older',
+            media_type: 'VIDEO',
+            timestamp: '2026-12-05T08:00:00+0000',
+            caption: REEL.caption,
+          },
+          {
+            id: 'carousel',
+            media_type: 'CAROUSEL_ALBUM',
+            timestamp: '2026-12-05T11:03:00+0000',
+          },
+          {
+            id: 'reel-1',
+            media_type: 'VIDEO',
+            timestamp: '2026-12-05T11:02:00+0000',
+            permalink: 'https://www.instagram.com/reel/xyz/',
+            caption: REEL.caption,
+          },
+        ],
+      });
+
+      await expect(
+        serviceWith().service.findRecentVideo(
+          new Date('2026-12-05T11:00:00Z'),
+          'SAVE THIS FOR LATER 📌',
+        ),
+      ).resolves.toEqual({
+        mediaId: 'reel-1',
+        permalink: 'https://www.instagram.com/reel/xyz/',
+      });
+    });
+
+    it('finds nothing when no video was posted since the attempt', async () => {
+      graphApi({ recentMedia: [] });
+
+      await expect(
+        serviceWith().service.findRecentVideo(new Date(), 'x'),
+      ).resolves.toBeNull();
+    });
+
+    it('refuses without a token, and says so without sending anything', async () => {
+      delete process.env.INSTAGRAM_ACCESS_TOKEN;
+      const calls = graphApi();
+
+      await expect(
+        serviceWith().service.createReelContainer(REEL),
+      ).rejects.toThrow('INSTAGRAM_ACCESS_TOKEN is not set');
       expect(calls).toHaveLength(0);
     });
   });
