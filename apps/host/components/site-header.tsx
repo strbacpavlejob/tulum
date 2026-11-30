@@ -22,6 +22,8 @@ export function SiteHeader() {
         return t("dashboard.navigation.events") || "Events";
       case "/reports":
         return t("dashboard.navigation.guestReports");
+      case "/videos":
+        return t("dashboard.navigation.videos");
       case "/login":
         return "Login";
       default:

@@ -8,7 +8,8 @@ type) and an outro with tulum-app.com, over music Tulum has the rights to.
 
 - **Where:** `apps/api/src/social-videos/` (the NestJS module) and
   `apps/api/video-composition/` (the Remotion composition: React, rendered
-  by Chrome, encoded by FFmpeg).
+  by Chrome, encoded by FFmpeg). Admins approve, confirm and preview on the
+  dashboard's [Videos page](#dashboard-page).
 - **Off until set up:** nothing runs, publishes or spends until the
   settings below are turned on, and a reel waits for an admin's approval.
 - **Cost:** about $0.10 a month of Railway compute, nothing else, as long as
@@ -240,7 +241,8 @@ a failure on one never holds up the other, and a retry uses the same file.
 ### Instagram Reels
 
 1. The reel's publication waits in `awaiting_approval` until an admin
-   approves it (`POST /social-videos/:id/approve`), unless
+   approves it (**Approve reel** on the dashboard's [Videos page](#dashboard-page),
+   or `POST /social-videos/:id/approve`), unless
    `SOCIAL_VIDEO_REQUIRE_APPROVAL=false`, then in `ready` until its time.
 2. **Container:** `media_type=REELS` with the MP4's public URL, the cover,
    the caption and `share_to_feed` (`SOCIAL_VIDEO_SHARE_TO_FEED`, on by
@@ -273,13 +275,17 @@ With `SOCIAL_VIDEO_TIKTOK_ENABLED`, a video also gets a `manual` TikTok
 publication with its own caption (no @ tags: the venues' TikTok names
 aren't known) and a hint for the sound.
 
-1. `GET /social-videos` lists it with the MP4's link and the caption.
+1. The dashboard's [Videos page](#dashboard-page) shows it on the phone:
+   the video with **Download the video**, the sound hint, and the caption
+   with **Copy** (`GET /social-videos` lists the same).
 2. Download the video on the phone and post it in the TikTok app. Keep its
    track, or turn it down and pick a sound from TikTok's Commercial Music
    Library (business accounts may only use those); the hint suggests a
    style, and trending commercial sounds when the trend refresh runs.
-3. Confirm it: `POST /social-videos/:id/confirm?platform=tiktok&permalink=<link>`.
-   Or give it up: `POST /social-videos/:id/abandon?platform=tiktok`.
+3. Confirm it with **Confirm posted**, pasting the post's link if you have
+   it (`POST /social-videos/:id/confirm?platform=tiktok&permalink=<link>`).
+   Or give it up with **Give up**
+   (`POST /social-videos/:id/abandon?platform=tiktok`).
 
 Unconfirmed after the retention period (72 hours), it is abandoned.
 
@@ -385,6 +391,41 @@ All need an admin's session (`AdminGuard`).
 | `POST /social-videos/:id/abandon?platform=` | Gives up a platform, or all. |
 | `POST /social-videos/:id/retry?platform=` | Tries a failed or abandoned publication again from the same file, while it exists. |
 
+The dashboard's Videos page calls all of them but `tick`, through the host's
+`/api/social-videos/*` route handlers.
+
+## Dashboard page
+
+**Videos** in the host dashboard (`/videos`, `apps/host/app/(protected)/videos/`,
+its pieces in `apps/host/components/social-videos-page/`) is the admin's view
+of all this, made for a phone. The sidebar shows it to admins only, like
+Guest reports; anyone else who opens it sees "Admins only" (the API answers
+403).
+
+- **Setup:** which settings are on, today's theme and the events it could
+  show, what isn't set up (the migration, R2, Instagram's token, music,
+  capybaras, tracks left out of the library) and settings the API couldn't
+  read, from `GET /social-videos/plan`.
+- **Preview:** renders a theme's video now and shows it with its events,
+  music and both captions. Always a dry run: the host's route sends
+  `dryRun=true` whatever the page asks. The page waits the minutes a render
+  takes; if the request is cut off first (Vercel limits how long a function
+  runs), the API still finishes it and stores it as
+  `social-media/temp/previews/<date>-<theme>.mp4`, which the
+  `social-videos.rendered` log line names. Without R2 the button is off.
+- **Videos:** the last month's, newest first: the video behind its cover
+  while the files exist (nothing loads until it plays), **Download the
+  video**, the events, the track or why there is none, the TikTok sound
+  hint, and per platform its status, caption with **Copy** (folded away once
+  published or given up), publish time, link, attempts, error and next try.
+- **Steps:** **Approve reel**, **Confirm posted** (with an optional link),
+  **Give up** and **Try again**, each only where the API allows it.
+  Approving, giving up and trying again ask first: an Instagram retry goes
+  out at the next tick without another approval.
+- **Not set up:** without the migration the list says that videos show once
+  it is applied; an API without this module shows "The API doesn't have the
+  videos yet".
+
 ## Logs
 
 One line per happening, `social-videos.<name> {json}`, like the Stories'.
@@ -455,21 +496,23 @@ From `apps/api`:
 2. Apply the migration.
 3. Upload music to `social-media/assets/music/` with `library.json`, and
    any animated capybaras to `social-media/assets/mascots/<category>/`.
-   `GET /social-videos/plan` lists what it found and what it left out.
+   The dashboard's [Videos page](#dashboard-page) (or
+   `GET /social-videos/plan`) shows what it found and what it left out.
 4. Set `SOCIAL_VIDEO_ENABLED=true` (dry run stays on): from the next 09:00 a
    preview lands in `social-media/temp/previews/` and the log line
    `social-videos.preview-ready` has its link. Or render one now with
-   `POST /social-videos/generate?dryRun=true`.
+   **Render a preview now** on the Videos page
+   (`POST /social-videos/generate?dryRun=true`).
 5. When the previews look right: `SOCIAL_VIDEO_DRY_RUN=false`,
    `SOCIAL_VIDEO_INSTAGRAM_ENABLED=true` and, if wanted,
-   `SOCIAL_VIDEO_TIKTOK_ENABLED=true`. Approve each reel until you trust
-   them, then `SOCIAL_VIDEO_REQUIRE_APPROVAL=false`.
+   `SOCIAL_VIDEO_TIKTOK_ENABLED=true`. Approve each reel on the Videos page
+   until you trust them, then `SOCIAL_VIDEO_REQUIRE_APPROVAL=false`.
 6. Add the R2 lifecycle rule above.
 
 ## Not built yet
 
-- A dashboard page for approving reels and confirming TikTok posts; the
-  admin routes do it for now.
+- Showing the last preview on the Videos page after the page stopped
+  waiting for its render: dry runs aren't recorded anywhere the page reads.
 - Collaborators and a location on reels (the posts have them off by default).
 - Serbian captions and titles; the copy is English and awaits approval.
 - Reading reels' insights.

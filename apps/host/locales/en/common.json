@@ -602,7 +602,8 @@
       "search": "Search",
       "quickCreate": "Quick Event Creation",
       "inbox": "Inbox",
-      "guestReports": "Guest reports"
+      "guestReports": "Guest reports",
+      "videos": "Videos"
     },
     "userMenu": {
       "account": "Account",
@@ -851,6 +852,139 @@
       "adminOnlyTitle": "Admins only",
       "adminOnlyDescription": "Only Tulum admins can see guest reports.",
       "errorTitle": "Couldn't load the reports",
+      "errorDescription": "Check your connection and try again."
+    },
+    "socialVideosPage": {
+      "description": "The daily Instagram Reels and TikTok videos of upcoming events. Approve reels, post the TikTok by hand and confirm it here. Only Tulum admins see this page.",
+      "refresh": "Refresh",
+      "themes": {
+        "week": "This week in Belgrade",
+        "culture": "Concerts & culture",
+        "food": "Restaurants & cafés",
+        "bars": "Bars & taverns",
+        "clubs": "Clubs & nightlife",
+        "tonight": "Where to go tonight"
+      },
+      "renderStatuses": {
+        "pending": "Waiting to render",
+        "rendering": "Rendering",
+        "rendered": "Rendered",
+        "failed": "Render failed",
+        "abandoned": "Given up"
+      },
+      "statuses": {
+        "awaiting_approval": "Waiting for approval",
+        "ready": "Scheduled",
+        "publishing": "Publishing",
+        "processing": "Instagram is processing it",
+        "published": "Published",
+        "failed": "Failed",
+        "unknown": "Being checked",
+        "manual": "Waiting for your post",
+        "abandoned": "Given up"
+      },
+      "platforms": {
+        "instagram": "Instagram Reel",
+        "tiktok": "TikTok post"
+      },
+      "setup": {
+        "title": "Setup",
+        "today": "Today: {{theme}}, rendered from {{generateAt}} and published from {{publishAt}}.",
+        "noVideoToday": "No video today.",
+        "flags": {
+          "enabled": "Daily video",
+          "dryRun": "Dry run (previews only)",
+          "instagram": "Instagram Reels",
+          "tiktok": "TikTok by hand",
+          "approval": "Reels need approval"
+        },
+        "on": "on",
+        "off": "off",
+        "eligibleEvents": "Events today's video could show: {{count}}",
+        "notSetUp": "Not set up",
+        "history": "The history tables are missing: apply migration 20261130105932_social_media_videos.sql in Supabase's SQL editor. Until then nothing is recorded or published; previews work.",
+        "r2": "R2 isn't set up, so videos can't be rendered or stored.",
+        "instagram": "Instagram isn't connected (no token), so reels can't be published.",
+        "assetsUnreadable": "The assets folder in R2 couldn't be listed.",
+        "noTracks": "The music library has no tracks, so videos are silent. Upload tracks and library.json to social-media/assets/music/.",
+        "invalidTracks": "Left out of the music library: {{items}}",
+        "noMascots": "No animated capybaras yet: videos use the still one.",
+        "warnings": "Settings the API couldn't read (it uses their defaults)",
+        "planErrorTitle": "Couldn't load the setup",
+        "planErrorDescription": "The videos below may still be up to date."
+      },
+      "preview": {
+        "title": "Preview",
+        "description": "Renders a video now for you to look at. Nothing is recorded or published. It takes a few minutes.",
+        "theme": "Theme",
+        "render": "Render a preview now",
+        "rendering": "Rendering… it takes a few minutes; keep this page open.",
+        "noAnswer": "No preview came back ({{error}}). If the page stopped waiting, the API still finishes the render: look for social-videos.rendered in its logs.",
+        "inProgress": "Another render is running. Try again in a few minutes.",
+        "failed": "The render didn't start: {{error}}",
+        "tooFewEvents": "Not enough events for a video: {{picked}} picked of {{eligible}} eligible.",
+        "needsR2": "Set up R2 first: previews are stored there."
+      },
+      "video": {
+        "duration": "{{seconds}} s",
+        "attempts": "Attempts: {{count}}",
+        "download": "Download the video",
+        "filesDeleted": "The files were deleted once every platform was done with them.",
+        "events": "Events",
+        "music": "Music",
+        "silent": "No music: {{reason}}",
+        "defaultTrack": "Tulum's own track",
+        "tiktokSound": "TikTok sound: {{hint}}"
+      },
+      "publication": {
+        "caption": "Caption",
+        "copy": "Copy",
+        "copied": "Caption copied",
+        "notCopied": "Couldn't copy. Select the caption and copy it.",
+        "publishTime": "Publish time: {{date}}",
+        "attempts": "Attempts: {{count}}",
+        "nextTry": "Next try: {{date}}",
+        "link": "Open the post",
+        "tiktokSteps": "Download the video, post it in the TikTok app with this caption, then confirm it here.",
+        "showCaption": "Show the caption"
+      },
+      "actions": {
+        "approve": "Approve reel",
+        "confirm": "Confirm posted",
+        "abandon": "Give up",
+        "retry": "Try again",
+        "cancel": "Cancel",
+        "approveTitle": "Approve this reel?",
+        "approveDescription": "It goes out on Instagram from {{date}}, or within ten minutes if that time has passed.",
+        "abandonTitle": "Give up the {{platform}}?",
+        "abandonDescription": "It won't be published. Once no platform needs the video, its files are deleted and it can't be tried again.",
+        "retryTitle": "Try the {{platform}} again?",
+        "retryDescription": {
+          "api": "It goes out at the next run, within ten minutes, without another approval.",
+          "manual": "It waits for your post again."
+        },
+        "confirmTitle": "Did you post it on TikTok?",
+        "confirmDescription": "Paste the post's link if you have it. The video's file is deleted once no platform needs it.",
+        "linkLabel": "TikTok link (optional)",
+        "done": {
+          "approve": "Reel approved",
+          "confirm": "TikTok post confirmed",
+          "abandon": "Given up",
+          "retry": "Back in the queue"
+        },
+        "failed": "That didn't work: {{error}}"
+      },
+      "emptyTitle": "No videos in the last month",
+      "emptyDescription": "Each day's video shows here once it is rendered.",
+      "notRecordedTitle": "No videos recorded yet",
+      "notRecordedDescription": "They show here once the history's migration is applied.",
+      "listErrorTitle": "Couldn't load the videos",
+      "listErrorDescription": "Check your connection and try again.",
+      "adminOnlyTitle": "Admins only",
+      "adminOnlyDescription": "Only Tulum admins can see the videos.",
+      "notDeployedTitle": "The API doesn't have the videos yet",
+      "notDeployedDescription": "Deploy the API with the social-videos module, then refresh.",
+      "errorTitle": "Couldn't load the videos",
       "errorDescription": "Check your connection and try again."
     }
   },
