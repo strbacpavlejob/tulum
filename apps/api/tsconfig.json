@@ -21,5 +21,8 @@
     "noImplicitAny": false,
     "strictBindCallApply": false,
     "noFallthroughCasesInSwitch": false
-  }
+  },
+  // The video composition has its own tsconfig (JSX, browser libs) and is
+  // bundled by Remotion, never compiled into dist/.
+  "exclude": ["node_modules", "dist", "video-composition"]
 }

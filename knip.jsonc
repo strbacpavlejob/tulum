@@ -20,8 +20,20 @@
       "ignoreDependencies": ["supabase", "k6", "@clerk/backend"]
     },
     "apps/api": {
-      "entry": ["src/main.ts", "test/**/*.e2e-spec.ts"],
-      "project": ["src/**/*.ts", "test/**/*.ts"]
+      // The render worker is forked by path, and the video composition is
+      // bundled by Remotion from its index (its scripts run with ts-node).
+      "entry": [
+        "src/main.ts",
+        "test/**/*.e2e-spec.ts",
+        "src/social-videos/render-worker.ts",
+        "video-composition/index.ts",
+        "video-composition/scripts/*.ts"
+      ],
+      "project": [
+        "src/**/*.ts",
+        "test/**/*.ts",
+        "video-composition/**/*.{ts,tsx}"
+      ]
     },
     "apps/mobile": {
       // Metro picks *.web.tsx and *.native.tsx by platform, which knip can't

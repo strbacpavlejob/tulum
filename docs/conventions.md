@@ -100,6 +100,9 @@ src/common/     guards, decorators, shared rules
 src/scrape/     one folder per source under scrapers/, shared pieces under shared/
 test/           end-to-end specs (*.e2e-spec.ts)
 supabase/       schema.sql, migrations/, data-fixes/
+video-composition/  the Remotion composition of the daily videos (React, bundled
+                    by Remotion, never compiled into dist/), its Studio fixtures
+                    and scripts
 ```
 
 ## Where code goes

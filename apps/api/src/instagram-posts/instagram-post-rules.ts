@@ -71,7 +71,7 @@ export const GROUP_SHORT_LABELS: Record<EventGroup, string> = {
   culture: 'Culture',
 };
 
-const GROUP_EMOJI: Record<EventGroup, string> = {
+export const GROUP_EMOJI: Record<EventGroup, string> = {
   bars: '🍸',
   taverns: '🍺',
   clubs: '🪩',
@@ -196,6 +196,10 @@ export interface PostEvent {
   instagramHandle: string | null;
   /** Guests going (tickets). */
   guestCount: number;
+  /** The event's tags, as the source gave them (the videos match music to them). */
+  tags?: string[];
+  /** False when the picture is the venue's, because the event has none. */
+  ownPicture?: boolean;
 }
 
 /** The group a venue type belongs to. */
@@ -370,14 +374,14 @@ export function slideText(value: string): string {
  * December 2025 it allows 5 hashtags a post. Its API still took the first
  * post's 8 (26 November 2026), but past 5 they may not count. Titles' own @
  * and # are dropped, so the post's tags are the venues and the lists below. */
-const MAX_CAPTION_LENGTH = 2_200;
+export const MAX_CAPTION_LENGTH = 2_200;
 
-const MAX_MENTIONS = 20;
+export const MAX_MENTIONS = 20;
 
 const MAX_TITLE_LENGTH = 80;
 
 /* The tags Belgrade's venues and @belgradish use most, and ours. */
-const COMMON_HASHTAGS = ['#beograd', '#belgrade', '#tulumapp'];
+export const COMMON_HASHTAGS = ['#beograd', '#belgrade', '#tulumapp'];
 
 /* Two per post, from the tags Belgrade's venues give such events. */
 const HASHTAGS: Record<PostKind, string[]> = {
@@ -406,7 +410,7 @@ const CAPTION_HOOKS = [
 const CAPTION_QUESTION =
   "Made it to the last slide? Tag who you're going with 👇";
 
-const CAPTION_CLOSING =
+export const CAPTION_CLOSING =
   'Join an event on Tulum, check in when you get there and meet the people who are there too 👉 tulum-app.com';
 
 /**
@@ -462,7 +466,7 @@ function captionHook(date: string): string {
 
 /* A title or venue name in the caption: on one line, without @ or #, and
  * at most MAX_TITLE_LENGTH characters. */
-function captionText(value: string): string {
+export function captionText(value: string): string {
   const text = value.replace(/[@#]/g, '').replace(/\s+/g, ' ').trim();
   return text.length > MAX_TITLE_LENGTH
     ? `${text.slice(0, MAX_TITLE_LENGTH - 1).trimEnd()}…`

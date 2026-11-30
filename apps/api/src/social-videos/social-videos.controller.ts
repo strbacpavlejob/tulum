@@ -1,0 +1,164 @@
+import {
+  BadRequestException,
+  Controller,
+  Get,
+  HttpCode,
+  HttpStatus,
+  NotFoundException,
+  Param,
+  ParseUUIDPipe,
+  Post,
+  Query,
+  UseGuards,
+} from '@nestjs/common';
+import { ApiOperation, ApiQuery, ApiTags } from '@nestjs/swagger';
+import { AdminGuard } from '../common/guards/admin.guard';
+import type { VideoPlatform } from './social-video-history.service';
+import { isVideoTheme, VIDEO_THEMES } from './social-video-rules';
+import {
+  SocialVideosService,
+  VideoNotFoundError,
+} from './social-videos.service';
+
+const PLATFORMS: VideoPlatform[] = ['instagram', 'tiktok'];
+
+// The daily Reels and TikTok videos — admin-only. docs/social-videos.md.
+@ApiTags('social-videos')
+@UseGuards(AdminGuard)
+@Controller('social-videos')
+export class SocialVideosController {
+  constructor(private readonly socialVideosService: SocialVideosService) {}
+
+  @Get('plan')
+  @ApiOperation({
+    summary: "Show the videos' settings and today's plan",
+    description:
+      "The settings and their warnings, whether R2, Instagram and the history are set up, today's theme and the events it could show, the capybaras and tracks in R2, and the last week's videos. Changes nothing.",
+  })
+  plan() {
+    return this.socialVideosService.plan();
+  }
+
+  @Get()
+  @ApiOperation({
+    summary: "List the last month's videos",
+    description:
+      'Each video with its events, music, capybaras, file links (while they exist) and where it went: per platform its status, caption, link and errors.',
+  })
+  list() {
+    return this.socialVideosService.list();
+  }
+
+  @Post('generate')
+  @HttpCode(HttpStatus.OK)
+  @ApiOperation({
+    summary: 'Render a video now',
+    description:
+      "Today's theme unless one is given. With dryRun=true the video is only stored in R2 to look at, and nothing is recorded or published; otherwise it is recorded and published like a scheduled one (approval included).",
+  })
+  @ApiQuery({ name: 'theme', required: false, enum: VIDEO_THEMES })
+  @ApiQuery({ name: 'dryRun', required: false, type: Boolean })
+  generate(@Query('theme') theme?: string, @Query('dryRun') dryRun?: string) {
+    if (theme !== undefined && theme !== '' && !isVideoTheme(theme)) {
+      throw new BadRequestException(
+        `theme is one of ${VIDEO_THEMES.join(', ')}`,
+      );
+    }
+    return this.socialVideosService.generateNow({
+      theme: isVideoTheme(theme) ? theme : undefined,
+      dryRun: dryRun !== 'false',
+    });
+  }
+
+  @Post('tick')
+  @HttpCode(HttpStatus.OK)
+  @ApiOperation({
+    summary: "Run the heartbeat's work now",
+    description:
+      'What the ten-minute cron does: renders what is due, retries, and takes each open publication a step. Respects every setting.',
+  })
+  tick() {
+    return this.socialVideosService.tick();
+  }
+
+  @Post(':id/approve')
+  @HttpCode(HttpStatus.OK)
+  @ApiOperation({ summary: "Approve a video's reel" })
+  approve(@Param('id', ParseUUIDPipe) id: string) {
+    return this.withVideo(() => this.socialVideosService.approve(id));
+  }
+
+  @Post(':id/confirm')
+  @HttpCode(HttpStatus.OK)
+  @ApiOperation({
+    summary: 'Confirm a manual post (TikTok)',
+    description:
+      'After posting the video in the TikTok app: marks it published, with its link if given. The temporary file is deleted once no platform needs it.',
+  })
+  @ApiQuery({ name: 'platform', required: false, enum: PLATFORMS })
+  @ApiQuery({ name: 'permalink', required: false })
+  confirm(
+    @Param('id', ParseUUIDPipe) id: string,
+    @Query('platform') platform = 'tiktok',
+    @Query('permalink') permalink?: string,
+  ) {
+    return this.withVideo(() =>
+      this.socialVideosService.confirm(
+        id,
+        parsePlatform(platform),
+        permalink?.trim() || null,
+      ),
+    );
+  }
+
+  @Post(':id/abandon')
+  @HttpCode(HttpStatus.OK)
+  @ApiOperation({
+    summary: "Give up a video's publication",
+    description:
+      'One platform, or all when none is given. Publications Instagram is processing are left.',
+  })
+  @ApiQuery({ name: 'platform', required: false, enum: PLATFORMS })
+  abandon(
+    @Param('id', ParseUUIDPipe) id: string,
+    @Query('platform') platform?: string,
+  ) {
+    return this.withVideo(() =>
+      this.socialVideosService.abandon(
+        id,
+        platform ? parsePlatform(platform) : undefined,
+      ),
+    );
+  }
+
+  @Post(':id/retry')
+  @HttpCode(HttpStatus.OK)
+  @ApiOperation({ summary: 'Try a failed or abandoned publication again' })
+  @ApiQuery({ name: 'platform', required: true, enum: PLATFORMS })
+  retry(
+    @Param('id', ParseUUIDPipe) id: string,
+    @Query('platform') platform: string,
+  ) {
+    return this.withVideo(() =>
+      this.socialVideosService.retry(id, parsePlatform(platform)),
+    );
+  }
+
+  private async withVideo<T>(action: () => Promise<T>): Promise<T> {
+    try {
+      return await action();
+    } catch (error) {
+      if (error instanceof VideoNotFoundError) {
+        throw new NotFoundException(`No video ${error.message}`);
+      }
+      throw error;
+    }
+  }
+}
+
+function parsePlatform(value: string): VideoPlatform {
+  if (!(PLATFORMS as string[]).includes(value)) {
+    throw new BadRequestException(`platform is one of ${PLATFORMS.join(', ')}`);
+  }
+  return value as VideoPlatform;
+}

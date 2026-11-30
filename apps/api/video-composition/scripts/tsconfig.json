@@ -1,0 +1,7 @@
+{
+  // The Node scripts beside the composition, compiled like the API's code.
+  "extends": "../../tsconfig.json",
+  "compilerOptions": { "noEmit": true, "incremental": false },
+  "include": ["./*.ts"],
+  "exclude": []
+}

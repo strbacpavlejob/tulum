@@ -13,6 +13,10 @@ The two share a [publishing history](#publishing-history) in the database,
 so an event is promoted once: in a story or in a post. The code is in
 `apps/api/src/instagram-posts/`.
 
+The daily Reels and TikTok videos reuse these pieces but keep their own
+history, so a reel may show an event a story showed:
+[social-videos.md](social-videos.md).
+
 ## Weekly posts
 
 ### Schedule

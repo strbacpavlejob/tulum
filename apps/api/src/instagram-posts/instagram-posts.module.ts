@@ -24,5 +24,8 @@ import { PublicationHistoryService } from './publication-history.service';
     InstagramStoriesCronService,
     PublicationHistoryService,
   ],
+  // The short videos (social-videos) publish reels with the same client and
+  // pick from the same events.
+  exports: [InstagramGraphService, InstagramPostsDataService],
 })
 export class InstagramPostsModule {}

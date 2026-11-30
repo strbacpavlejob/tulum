@@ -1,0 +1,485 @@
+# Reels and TikTok videos
+
+The API makes a short vertical video of upcoming events once a day, Monday
+to Saturday, publishes it as an Instagram Reel, and prepares it for TikTok,
+where an admin posts it from the phone. The video has an intro, a scene per
+event (its poster, title, venue, day and time, and a capybara for its venue
+type) and an outro with tulum-app.com, over music Tulum has the rights to.
+
+- **Where:** `apps/api/src/social-videos/` (the NestJS module) and
+  `apps/api/video-composition/` (the Remotion composition: React, rendered
+  by Chrome, encoded by FFmpeg).
+- **Off until set up:** nothing runs, publishes or spends until the
+  settings below are turned on, and a reel waits for an admin's approval.
+- **Cost:** about $0.10 a month of Railway compute, nothing else, as long as
+  Remotion's free license applies ([costs](#costs)).
+
+It reuses the Instagram posts' pieces ([instagram-posts.md](instagram-posts.md)):
+their event query and eligibility checks, the Stories' random picks, the
+Graph API client and its token, the capybaras, Nunito and the colours.
+
+## What the checks found (30 November 2026)
+
+These shaped the build; the sources are in [sources](#sources).
+
+- **Instagram Reels can be published automatically** with the Meta app the
+  posts use (`instagram_content_publish`): a container with
+  `media_type=REELS`, a status poll, then `media_publish`. A reel counts
+  against the account's 50 API posts a day; a post, nine stories and a reel
+  use 11.
+- **TikTok can't be posted to by the API for Tulum.** TikTok's content
+  sharing guidelines list "a utility tool to help upload contents to the
+  account(s) you or your team manages" as not acceptable, unaudited apps
+  can only post privately, and each post needs the creator's own privacy and
+  consent choices in a UI. So the API prepares the video and caption, and an
+  admin posts it in the TikTok app and confirms it ([TikTok](#tiktok-by-hand)).
+- **Neither API can add trending or library sounds.** Instagram's
+  `audio_name` only renames a reel's own audio; TikTok's video endpoints
+  have no music field. TikTok's Commercial Music Library and YouTube's Audio
+  Library can't be used off their platforms, and trending tracks carry no
+  license to put them in a video. So videos carry tracks from a library
+  Tulum curates ([music](#music)); trending sounds are only suggestions for
+  the manual TikTok post.
+- **Remotion is free for companies of up to three people** (everyone counts,
+  not only developers), automated rendering included. From four people it is
+  the Automators license: $0.01 a render with a $100 monthly minimum.
+- **Railway can render it.** The API's container (Railpack, Debian 13, glibc
+  2.41) has all 14 libraries Remotion's Chrome needs, and the service may use
+  8 vCPU and 8 GB.
+
+## Schedule
+
+| Day (Belgrade) | Video                 | Venue types             |
+| -------------- | --------------------- | ----------------------- |
+| Monday         | This week in Belgrade | all, groups in turn     |
+| Tuesday        | Concerts & culture    | `event_venue`           |
+| Wednesday      | Restaurants & cafés   | `restaurant`, `cafe`    |
+| Thursday       | Bars & taverns        | `bar`, `tavern`         |
+| Friday         | Clubs & nightlife     | `club`                  |
+| Saturday       | Where to go tonight   | all                     |
+| Sunday         | none                  |                         |
+
+- The video is rendered from 09:00 and published from 12:00
+  (`SOCIAL_VIDEO_GENERATE_AT`, `SOCIAL_VIDEO_PUBLISH_AT`), and the days come
+  from `SOCIAL_VIDEO_SCHEDULE` (`mon:week,…,sat:tonight`; `off` stops them).
+- A cron looks every ten minutes, so the times can change without a deploy.
+  Each tick takes one Redis lock (`social-videos:lock`), so ticks never
+  overlap, even with several API instances.
+- A video made late (the API was down at 09:00) is published as soon as it
+  is ready, with events that start an hour or more after that.
+
+## Which events
+
+- **Eligible:** what the Stories accept: active, at an imported venue of the
+  six types, with a picture in R2 and a title once emoji are left out,
+  starting an hour or more after the publishing time. The week's themes run
+  to Sunday night; tonight's to 06:00 the next morning.
+- **How many:** 3 to 5 (`SOCIAL_VIDEO_MIN_EVENTS`, `_MAX_EVENTS`). With fewer
+  than 3 the day's video is given up (`render_status` abandoned, "too few
+  events"). Three events make 15 seconds, four 18.5 and five 22.
+- **Which:** picked at random as the Stories pick: never two at one venue or
+  with one title, groups in turn, venues of the last day's videos last.
+  Events with a picture of their own come before ones showing their venue's.
+  An event whose poster won't download is swapped for another.
+- **No repeats:** an event shown in an earlier video (in the last two weeks)
+  is left out, and so is another event with its title. Saturday's tonight
+  video may remind of events other videos showed
+  (`SOCIAL_VIDEO_REMINDER_THEMES`), but not of its own earlier ones. Videos
+  have their own history: a reel may show an event a story or carousel
+  showed.
+
+## The video
+
+- 1080×1920, 30 fps, H.264 (High, yuv420p, TV-range BT.709) with AAC at
+  48 kHz and 128 kbps, moov atom first and no edit lists: inside Instagram's
+  Reels spec (which forbids edit lists) and TikTok's. FFmpeg writes edit lists
+  for the encoder delay, so the worker copies the file once more without them.
+- **Intro** (2 s): the brand, a title from the theme's list (never the
+  previous video's), the days it covers, "5 picks", and the intro capybara.
+- **Event** (4 s each): the group's chip and "2/5", the whole poster on a
+  card over a faint blur of itself (never cropped: any shape fits), the
+  title, venue, day and time, and the capybara for the venue type.
+- **Outro** (3 s): the logo, a call to action from a list ("Find events.
+  Meet new people."), tulum-app.com on a pill, hearts and a capybara.
+- Half-second transitions; with a track's tempo, scene lengths become whole
+  beats, every cut lands on a beat, and the track starts where its first
+  beat meets the first cut (`video-timeline.ts`).
+- Text stays clear of what the apps lay over a video: the top 220 px, the
+  bottom 440 px and the right-hand button column.
+- Two templates, `night` (the slides' night sky) and `pop` (brighter), by
+  theme; `SOCIAL_VIDEO_TEMPLATES` limits them.
+- The cover is the intro's frame at 1.6 s, rendered as a JPEG and given to
+  Instagram as `cover_url`.
+
+## Assets in R2
+
+Permanent assets live under `social-media/assets/` in the `tulum-images`
+bucket (`SOCIAL_VIDEO_ASSETS_PREFIX`). They are uploaded by hand; the API
+only lists and reads them, through the S3 API (not the CDN), and keeps a
+copy of each file it uses on local disk, named by key and ETag, so a file is
+downloaded once per version while the container runs. Upload a changed file
+under a new name, or wait for the next deploy.
+
+```
+social-media/
+  assets/
+    mascots/<category>/<name>.webm|.gif   animated capybaras
+    mascots/manifest.json                  optional per-file settings
+    music/<file>.mp3|.m4a|.wav             tracks
+    music/library.json                     the tracks' licenses and details
+  temp/
+    videos/<video id>-<run>.mp4            rendered videos, while needed
+    covers/<video id>-<run>.jpg
+    previews/<date>-<theme>.mp4|.jpg       dry runs
+```
+
+### Capybaras
+
+- Categories: the six venue types (`bar`, `tavern`, `club`, `restaurant`,
+  `cafe`, `event_venue`) plus `general`, `dating`, `intro` and `outro`. An
+  event scene looks in its venue type, then `general`; the intro in `intro`,
+  then `general`; the outro in `outro`, `dating`, then `general`.
+- Formats: a **WebM with an alpha channel** (VP8 or VP9, the better quality)
+  or a **GIF**, up to 15 MB, looping seamlessly, the capybara standing on
+  the frame's bottom edge. Where both exist under one name, the WebM is used
+  (`SOCIAL_VIDEO_MASCOT_FORMAT=gif` turns that round).
+- A scene picks one of its category's animations at random, avoiding those
+  of the last five videos and repeats within the video.
+- Without any animation (or when one won't download), the still capybara of
+  the Instagram slides is used (`apps/api/assets/instagram-posts`), and the
+  composition makes it bounce, breathe and tilt. So videos work before any
+  animation exists.
+- `mascots/manifest.json` can change a file's size and side, or turn it off:
+
+  ```json
+  { "club/disco-dance": { "height": 420, "placement": "right" },
+    "bar/old-cocktail": { "disabled": true } }
+  ```
+
+  Defaults: intro 560 px on the right, events 340 px on the left, outro
+  520 px on the left (on a 1080-wide frame).
+
+### Music
+
+`music/library.json` lists the tracks. A track is used only when its
+license allows commercial use on **every** platform the video goes to;
+a TikTok-only license doesn't count for Instagram.
+
+```json
+{
+  "tracks": [
+    {
+      "id": "night-drive",
+      "file": "night-drive.mp3",
+      "title": "Night Drive",
+      "artist": "Someone",
+      "source": "https://freemusicarchive.org/…",
+      "license": {
+        "name": "CC BY 4.0",
+        "url": "https://creativecommons.org/licenses/by/4.0/",
+        "commercialUse": true,
+        "attribution": "Night Drive by Someone (CC BY 4.0)",
+        "platforms": ["instagram", "tiktok"]
+      },
+      "genres": ["house", "electronic"],
+      "moods": ["energetic"],
+      "bpm": 124,
+      "firstBeatSeconds": 0.12,
+      "energy": 0.8,
+      "durationSeconds": 182,
+      "highlightStartSeconds": 45,
+      "loudnessLufs": -9.5,
+      "regions": ["RS"]
+    }
+  ]
+}
+```
+
+- Optional per track: `trending` (popular now), `default` (Tulum's own
+  track, used when nothing else fits), `disabled`. Optional at the top:
+  `styles`, which replaces any of the default styles below.
+- **Choosing:** rules, no AI. A track scores for a genre and a mood of the
+  video's style, a tempo in its range, its energy, being trending or Serbian,
+  and loses points if the last videos used it. The style follows the venue
+  type most of the video's events share; concerts also match the genres
+  their tags name (techno, jazz, rock, Balkan…).
+
+  | Style       | Genres                     | BPM     |
+  | ----------- | -------------------------- | ------- |
+  | club        | techno, house, EDM         | 120–145 |
+  | bar         | funk, hip-hop, pop         | 95–125  |
+  | cafe        | lo-fi, chill, jazz         | 65–95   |
+  | restaurant  | lounge, soul, jazz         | 75–110  |
+  | tavern      | Balkan, acoustic, folk     | 90–130  |
+  | event_venue | from the tags, else indie, rock, pop | 100–135 |
+  | general     | pop, electronic, dance     | 110–130 |
+
+- **Order:** the best-fitting library track; Tulum's default track when no
+  track fits; silence when the library has no track licensed for the
+  platforms. Platform sounds can't be added through either API.
+- **Processing:** the track starts at `highlightStartSeconds` (moved to the
+  next beat that lines up with the cuts), is levelled to about −14 LUFS from
+  `loudnessLufs` (0.8 volume when unknown), fades in over 0.4 s and out over
+  1 s, and loops if shorter than the video.
+- **Credit:** a track's `attribution` goes into both captions.
+- **Licenses, read on 30 November 2026** (not legal advice): Free Music
+  Archive tracks under CC BY or CC0 allow commercial use in videos (credit
+  CC BY ones); avoid CC BY-ND (no video), any NC license (no promotion) and
+  CC BY-SA (it would make the video CC BY-SA). Pixabay's license lists
+  "dating services" among uses it may refuse, which Tulum's matching could be
+  taken for. Mixkit's and Uppbeat's terms couldn't be read. TikTok's
+  Commercial Music Library and YouTube's Audio Library are for their own
+  platforms. Tracks Tulum owns or commissions avoid all of this.
+- **Until the library has tracks, videos are silent.**
+
+## Publishing
+
+A video goes to each enabled platform through a publication of its own, so
+a failure on one never holds up the other, and a retry uses the same file.
+
+### Instagram Reels
+
+1. The reel's publication waits in `awaiting_approval` until an admin
+   approves it (`POST /social-videos/:id/approve`), unless
+   `SOCIAL_VIDEO_REQUIRE_APPROVAL=false`, then in `ready` until its time.
+2. **Container:** `media_type=REELS` with the MP4's public URL, the cover,
+   the caption and `share_to_feed` (`SOCIAL_VIDEO_SHARE_TO_FEED`, on by
+   default). The publication moves to `processing` with the container's id.
+3. **Status:** polled up to six times, 20 seconds apart, then again on the
+   next ticks; never a fixed wait. `FINISHED` leads to `media_publish`;
+   `ERROR` or `EXPIRED` (and a container still processing after 24 hours)
+   counts as a failed try.
+4. **Published** only when `media_publish` answers with the reel's id;
+   then its link is read.
+5. **No clear answer** (a timeout, a server error) leaves it `unknown`. The
+   next tick reads the container: `PUBLISHED` means the reel is up (it is
+   looked up on the account for its link); `FINISHED` means it isn't, and the
+   same container is published again, which can't post twice; `ERROR` or
+   `EXPIRED` counts as a failed try.
+6. **Failed tries** wait 30, 60, then 120 minutes, up to
+   `SOCIAL_VIDEO_MAX_RETRIES` (3), then the publication is `abandoned`.
+7. **Restarts:** every step is written before the next. A publication left
+   `publishing` for 15 minutes (the process stopped before Instagram had a
+   container) is tried again; a container alone posts nothing.
+
+The caption follows the carousels' style: an ask in capitals, the title and
+days, a line per event with the venue's Instagram tagged, a question, how
+Tulum works, the music credit and five hashtags (#beograd #belgrade
+#tulumapp and two per theme).
+
+### TikTok, by hand
+
+With `SOCIAL_VIDEO_TIKTOK_ENABLED`, a video also gets a `manual` TikTok
+publication with its own caption (no @ tags: the venues' TikTok names
+aren't known) and a hint for the sound.
+
+1. `GET /social-videos` lists it with the MP4's link and the caption.
+2. Download the video on the phone and post it in the TikTok app. Keep its
+   track, or turn it down and pick a sound from TikTok's Commercial Music
+   Library (business accounts may only use those); the hint suggests a
+   style, and trending commercial sounds when the trend refresh runs.
+3. Confirm it: `POST /social-videos/:id/confirm?platform=tiktok&permalink=<link>`.
+   Or give it up: `POST /social-videos/:id/abandon?platform=tiktok`.
+
+Unconfirmed after the retention period (72 hours), it is abandoned.
+
+## Temporary files and cleanup
+
+- Rendered videos and covers are stored under `social-media/temp/` only
+  while a platform may still need them.
+- **Right away:** when every publication of a video is `published` or
+  `abandoned`, its files are deleted, and the row's keys cleared
+  (`cleanup_status` `cleaned_up`, `assets_deleted_at`). With one platform
+  on, that is as soon as it has published.
+- **Kept:** while a publication waits for approval, a manual post or a
+  retry, or Instagram is processing it.
+- **Hourly sweep** (`:35`): after `SOCIAL_VIDEO_TEMP_RETENTION_HOURS` (72)
+  from the render, waiting publications (approval, manual, failed) are
+  abandoned and the files deleted; a failed deletion is tried again; files
+  under the temporary folder that no row names and that are older than the
+  retention (a run that died after uploading, old previews) are deleted.
+- Only keys under the temporary prefix are ever deleted, and the settings
+  refuse a temporary prefix that overlaps the assets', so the permanent
+  assets can't be. Local files of a render are deleted when it ends.
+- **Lifecycle rule, recommended:** in Cloudflare, R2 → `tulum-images` →
+  Settings → Object lifecycle rules, delete objects with the prefix
+  `social-media/temp/` after 7 days: a backstop longer than the retention,
+  so it never removes a file a publication needs.
+
+## History
+
+Migration `apps/api/supabase/migrations/20261130105932_social_media_videos.sql`,
+applied by a maintainer in the SQL editor (agents can't). Until it is applied
+the job logs `not-configured` once a day and renders nothing; dry runs work.
+
+- `social_media_videos`: a row per video: theme, date, template, the
+  intro's title and call to action, the events (ids and a snapshot of
+  titles and venues), the capybaras, the track and its license or why there
+  was none, `render_status` (`pending`, `rendering`, `rendered`, `failed`,
+  `abandoned`), attempts, errors, the temporary keys, size and length, and
+  `cleanup_status` (`retained`, `pending`, `cleaned_up`, `failed`).
+  `video_key` is unique: one scheduled video a day
+  (`video:2026-12-01`); manual ones add their run.
+- `social_media_video_publications`: a row per video and platform:
+  `mode` (`api` or `manual`), `status` (`awaiting_approval`, `ready`,
+  `publishing`, `processing`, `published`, `failed`, `unknown`, `manual`,
+  `abandoned`), caption, the time it may go out, the container, media id
+  and link, attempts, the next try, errors and times. Unique per video and
+  platform.
+- Every status change is a compare-and-set update that names the statuses
+  it moves from, so two runs can't take the same step.
+- Rows stay after their files are deleted: they are the publication history.
+
+## Settings
+
+All on the `tulum-api` Railway service. Read on every tick, so a change
+applies without a deploy.
+
+| Variable | Default | What it does |
+| -------- | ------- | ------------ |
+| `SOCIAL_VIDEO_ENABLED` | `false` | Runs the daily job |
+| `SOCIAL_VIDEO_DRY_RUN` | `true` | Renders the day's video to `temp/previews/` only: no rows, no platform calls |
+| `SOCIAL_VIDEO_INSTAGRAM_ENABLED` | `false` | Publishes reels |
+| `SOCIAL_VIDEO_TIKTOK_ENABLED` | `false` | Prepares the manual TikTok post |
+| `SOCIAL_VIDEO_REQUIRE_APPROVAL` | `true` | A reel waits for an admin's approval |
+| `SOCIAL_VIDEO_SCHEDULE` | `mon:week,tue:culture,wed:food,thu:bars,fri:clubs,sat:tonight` | Theme per weekday; `off` stops videos |
+| `SOCIAL_VIDEO_GENERATE_AT`, `_PUBLISH_AT` | `09:00`, `12:00` | Render and publish times |
+| `SOCIAL_VIDEO_TIMEZONE` | `Europe/Belgrade` | The clock those times are on |
+| `SOCIAL_VIDEO_MIN_EVENTS`, `_MAX_EVENTS` | `3`, `5` | Events per video |
+| `SOCIAL_VIDEO_WIDTH`, `_HEIGHT`, `_FPS` | `1080`, `1920`, `30` | Size and frame rate (the layout scales) |
+| `SOCIAL_VIDEO_RENDER_CONCURRENCY` | `1` | Frames Chrome renders at once |
+| `SOCIAL_VIDEO_RENDER_TIMEOUT_SECONDS` | `600` | The worker is stopped after this, then killed |
+| `SOCIAL_VIDEO_PARALLEL_ENCODING` | `false` | About a third faster, twice the memory |
+| `SOCIAL_VIDEO_MAX_RETRIES` | `3` | Tries per render and per publication |
+| `SOCIAL_VIDEO_TEMP_RETENTION_HOURS` | `72` | When unfinished videos' files go |
+| `SOCIAL_VIDEO_ASSETS_PREFIX`, `_TEMP_PREFIX` | `social-media/assets/`, `social-media/temp/` | R2 folders |
+| `SOCIAL_VIDEO_TEMPLATES` | `night,pop` | Templates allowed |
+| `SOCIAL_VIDEO_REMINDER_THEMES` | `tonight` | Themes that may repeat other videos' events |
+| `SOCIAL_VIDEO_MASCOT_FORMAT` | `webm` | Preferred animation format |
+| `SOCIAL_VIDEO_SHARE_TO_FEED` | `true` | Reels also show in the grid |
+| `SOCIAL_VIDEO_TRENDING_MUSIC_ENABLED`, `_APIFY_ENABLED` | `false`, `false` | The weekly trend refresh |
+| `SOCIAL_VIDEO_MONTHLY_API_BUDGET_USD` | `0` | Its Apify budget; 0 keeps it off |
+| `SOCIAL_VIDEO_TRENDS_APIFY_ACTOR`, `_TRENDS_APIFY_INPUT`, `_MUSIC_REFRESH_AT` | none, `{"country":"RS","limit":20}`, `mon 07:00` | Which actor, its input, and when |
+| `SOCIAL_VIDEO_REMOTION_LICENSE_KEY` | none | A Remotion company key (`rm_sec_…`), if one is bought |
+| `SOCIAL_VIDEO_CHROMIUM_GL` | none | `swangle` gives Chrome software WebGL (4× the CPU; not needed) |
+
+The trend refresh is optional and unofficial (no TikTok or Meta API lists
+trending sounds): an Apify actor reads TikTok's trending sounds, within the
+budget, counted per month in Redis. Its results are names for the manual
+TikTok post's hint; nothing is downloaded. Check an actor's output fields
+and price before setting it; the API reads common field names
+(`title`/`songName`, `author`/`artist`, `url`/`link`, `isCommerceMusic`).
+
+## Admin routes
+
+All need an admin's session (`AdminGuard`).
+
+| Route | What it does |
+| ----- | ------------ |
+| `GET /social-videos/plan` | Settings and warnings, what is set up, today's theme and eligible events, the capybaras and tracks in R2 (and invalid ones), the last week's videos. Changes nothing. |
+| `GET /social-videos` | The last month's videos with their files' links and each platform's status, caption, link and errors. |
+| `POST /social-videos/generate?theme=&dryRun=true` | Renders now. A dry run (the default) only stores a preview; `dryRun=false` records and publishes it like a scheduled video. |
+| `POST /social-videos/tick` | Runs the heartbeat's work now. |
+| `POST /social-videos/:id/approve` | Approves the reel. |
+| `POST /social-videos/:id/confirm?platform=tiktok&permalink=` | Marks a manual post published. |
+| `POST /social-videos/:id/abandon?platform=` | Gives up a platform, or all. |
+| `POST /social-videos/:id/retry?platform=` | Tries a failed or abandoned publication again from the same file, while it exists. |
+
+## Logs
+
+One line per happening, `social-videos.<name> {json}`, like the Stories'.
+Search Railway's logs for `social-videos.`. Among them: `rendered` (events,
+capybaras, track, length, size, render time, the worker's and the whole
+render's peak memory), `render-progress`, `video-ready`, `too-few-events`,
+`render-failed`, `render-interrupted`, `render-abandoned`,
+`container-created`, `publication-published`, `publication-failed`,
+`publication-abandoned`, `publication-expired`, `status-unread`,
+`files-deleted`, `files-not-deleted`, `orphans-deleted`, `preview-ready`,
+`not-configured` and `settings` (warnings). Tokens and keys are never
+logged.
+
+## Rendering
+
+- `VideoRendererService` forks `render-worker.ts` for each render: Remotion,
+  Chrome Headless Shell and FFmpeg run there, off the API's event loop. The
+  worker stops itself at the timeout; the API sends it SIGTERM 15 seconds
+  later (Remotion then closes Chrome and FFmpeg) and SIGKILL 15 seconds after
+  that. One render runs at a time.
+- **Bundle:** the composition is bundled with webpack on the first render
+  after a deploy (about 15 seconds) and reused while its sources don't
+  change; a broken video build can't fail an API deploy.
+- **Chrome:** Remotion downloads Chrome Headless Shell (about 100 MB,
+  243 MB unpacked) into `node_modules/.remotion` on the first render after a
+  deploy. Its system libraries are already in the API's image.
+- **Measured** on a laptop (i7-11800H, 8 cores, 30 November 2026), five events with
+  music, 24.5 seconds of video: 178 s to render, about 3 CPU-minutes, peak
+  memory 1.2 GB for the worker, Chrome and FFmpeg together, a 9 MB file.
+  With `SOCIAL_VIDEO_PARALLEL_ENCODING` it took 124 s but 2.9 GB. Railway's
+  numbers will differ; the `rendered` log line reports them.
+
+## Costs
+
+| Item | Per month | Basis |
+| ---- | --------- | ----- |
+| Railway compute | about $0.10 | 26 renders of about 3 CPU-minutes and 1.2 GB for 3 minutes, at $0.000463 per vCPU-minute and $0.000231 per GB-minute |
+| R2 | $0 | A few MB kept under 72 hours, inside the free tier |
+| Remotion | $0 | Free license at three people or fewer; otherwise $0.01 a render, $100 a month minimum |
+| Music, capybaras | $0 | Free licensed tracks; animations made once, outside the pipeline |
+| OpenAI, Apify, AI video | $0 | Not used; the trend refresh stays off without a budget |
+
+## Local development
+
+From `apps/api`:
+
+- `pnpm video:studio` opens Remotion Studio with presets (themes, event
+  counts, still, WebM and GIF capybaras, with and without music, both
+  templates). Its fixtures are generated by
+  `video-composition/scripts/prepare-studio.ts` into
+  `video-composition/public/` (ignored by git): made-up posters, a
+  synthesised 120 BPM beat and two looping capybaras, so they carry no
+  third-party rights.
+- `pnpm video:sample [preset]` renders a preset to
+  `video-composition/out/<preset>.mp4` through the same worker the API uses,
+  and prints its time and memory. Nothing is uploaded or read from the
+  database.
+- `pnpm video:typecheck` type-checks the composition and the scripts (the
+  API's own `tsc` leaves `video-composition/` out: it is bundled by Remotion,
+  never compiled into `dist/`).
+- The folder isn't called `remotion/`: with the API's `baseUrl`, TypeScript
+  would take it for the `remotion` package.
+
+## Turning it on
+
+1. Confirm the Remotion license applies (three people or fewer), or buy the
+   company license and set `SOCIAL_VIDEO_REMOTION_LICENSE_KEY`.
+2. Apply the migration.
+3. Upload music to `social-media/assets/music/` with `library.json`, and
+   any animated capybaras to `social-media/assets/mascots/<category>/`.
+   `GET /social-videos/plan` lists what it found and what it left out.
+4. Set `SOCIAL_VIDEO_ENABLED=true` (dry run stays on): from the next 09:00 a
+   preview lands in `social-media/temp/previews/` and the log line
+   `social-videos.preview-ready` has its link. Or render one now with
+   `POST /social-videos/generate?dryRun=true`.
+5. When the previews look right: `SOCIAL_VIDEO_DRY_RUN=false`,
+   `SOCIAL_VIDEO_INSTAGRAM_ENABLED=true` and, if wanted,
+   `SOCIAL_VIDEO_TIKTOK_ENABLED=true`. Approve each reel until you trust
+   them, then `SOCIAL_VIDEO_REQUIRE_APPROVAL=false`.
+6. Add the R2 lifecycle rule above.
+
+## Not built yet
+
+- A dashboard page for approving reels and confirming TikTok posts; the
+  admin routes do it for now.
+- Collaborators and a location on reels (the posts have them off by default).
+- Serbian captions and titles; the copy is English and awaits approval.
+- Reading reels' insights.
+
+## Sources
+
+Read on 30 November 2026: Remotion's license FAQ and pricing, `renderMedia`,
+Linux dependencies, `@remotion/gif`, `@remotion/media` and transitions docs;
+Meta's Instagram Platform content publishing guide and IG User Media
+reference (Graph API v27.0); TikTok for Developers' Content Posting API
+reference and content sharing guidelines; the license pages of Pixabay, the
+Free Music Archive, Kevin MacLeod (incompetech) and YouTube's Audio Library;
+Railway's pricing; and a read-only look inside the running API container.

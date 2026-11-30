@@ -1,0 +1,1046 @@
+/**
+ * The daily videos end to end: the heartbeat, rendering, approval,
+ * publishing to Instagram, the manual TikTok post, retries, restarts and
+ * the temporary files' cleanup. The history is an in-memory copy of the two
+ * tables with the same compare-and-set rules; the publisher and the cleanup
+ * are the real services; Meta, R2, Redis and the renderer are fakes, so
+ * nothing leaves the test.
+ */
+import {
+  afterEach,
+  beforeEach,
+  describe,
+  expect,
+  it,
+  jest,
+} from '@jest/globals';
+import {
+  InstagramApiError,
+  InstagramGraphService,
+  PublishResult,
+} from '../instagram-posts/instagram-graph.service';
+import { R2Service, StoredObjectInfo } from '../r2/r2.service';
+import { RedisService } from '../redis/redis.service';
+import { MusicTrendsService } from './music-trends.service';
+import { SocialVideoAssetsService } from './social-video-assets.service';
+import { SocialVideoCleanupService } from './social-video-cleanup.service';
+import {
+  GenerateInput,
+  GenerateResult,
+  RenderedVideo,
+  SocialVideoGeneratorService,
+} from './social-video-generator.service';
+import {
+  CleanupStatus,
+  PublicationRecord,
+  PublicationStatus,
+  RenderStatus,
+  SocialVideoHistoryMissingError,
+  SocialVideoHistoryService,
+  VideoRecord,
+} from './social-video-history.service';
+import { SocialVideoPublisherService } from './social-video-publisher.service';
+import { RenderTimeoutError } from './video-renderer.service';
+import { SocialVideosService } from './social-videos.service';
+
+// Tuesday 1 December 2026; Belgrade is UTC+1.
+const at = (time: string, date = '2026-12-01') =>
+  new Date(`${date}T${time}:00+01:00`);
+const TEMP = 'social-media/temp/';
+const BASE = 'https://img.tulum-app.com';
+
+/* The two tables in memory, with the same rules as the real service. */
+class FakeHistory {
+  videos: VideoRecord[] = [];
+  missing = false;
+  private seq = 0;
+
+  check(): Promise<void> {
+    return this.missing
+      ? Promise.reject(new SocialVideoHistoryMissingError())
+      : Promise.resolve();
+  }
+
+  async claimVideo(input: {
+    videoKey: string;
+    theme: VideoRecord['theme'];
+    videoDate: string;
+    template: VideoRecord['template'];
+    now: Date;
+  }): Promise<VideoRecord | null> {
+    await this.check();
+    if (this.videos.some((v) => v.videoKey === input.videoKey)) return null;
+    const video: VideoRecord = {
+      id: `video-${++this.seq}`,
+      videoKey: input.videoKey,
+      theme: input.theme,
+      videoDate: input.videoDate,
+      template: input.template,
+      script: {},
+      eventIds: [],
+      events: [],
+      mascots: [],
+      music: null,
+      renderStatus: 'rendering',
+      renderAttempts: 1,
+      renderError: null,
+      renderStartedAt: input.now.toISOString(),
+      renderedAt: null,
+      renderMs: null,
+      nextAttemptAt: null,
+      videoObjectKey: null,
+      coverObjectKey: null,
+      videoBytes: null,
+      durationSeconds: null,
+      cleanupStatus: 'retained',
+      cleanupAttempts: 0,
+      cleanupError: null,
+      assetsDeletedAt: null,
+      createdAt: input.now.toISOString(),
+      publications: [],
+    };
+    this.videos.push(video);
+    return structuredClone(video);
+  }
+
+  async videoByKey(key: string) {
+    await this.check();
+    const video = this.videos.find((v) => v.videoKey === key);
+    return video ? structuredClone(video) : null;
+  }
+
+  async video(id: string) {
+    await this.check();
+    const video = this.videos.find((v) => v.id === id);
+    return video ? structuredClone(video) : null;
+  }
+
+  async videosSince(date: string) {
+    await this.check();
+    return structuredClone(
+      this.videos
+        .filter((v) => v.videoDate >= date)
+        .sort((a, b) => b.videoDate.localeCompare(a.videoDate)),
+    );
+  }
+
+  async videosWithFiles() {
+    await this.check();
+    return structuredClone(
+      this.videos.filter((v) => v.videoObjectKey || v.coverObjectKey),
+    );
+  }
+
+  async unfinishedRenders() {
+    await this.check();
+    return structuredClone(
+      this.videos.filter(
+        (v) => v.renderStatus === 'rendering' || v.renderStatus === 'failed',
+      ),
+    );
+  }
+
+  async openPublications() {
+    await this.check();
+    return structuredClone(
+      this.publications().filter(
+        (p) => p.status !== 'published' && p.status !== 'abandoned',
+      ),
+    );
+  }
+
+  async updateVideo(
+    id: string,
+    changes: Record<string, unknown>,
+    expect: { render?: RenderStatus[]; cleanup?: CleanupStatus[] } = {},
+  ) {
+    await this.check();
+    const video = this.videos.find((v) => v.id === id);
+    if (!video) return false;
+    if (expect.render && !expect.render.includes(video.renderStatus)) {
+      return false;
+    }
+    if (expect.cleanup && !expect.cleanup.includes(video.cleanupStatus)) {
+      return false;
+    }
+    apply(video, changes);
+    return true;
+  }
+
+  async addPublications(
+    videoId: string,
+    rows: {
+      platform: PublicationRecord['platform'];
+      mode: PublicationRecord['mode'];
+      status: PublicationStatus;
+      caption: string;
+      publishAfter: Date;
+    }[],
+  ) {
+    await this.check();
+    const video = this.videos.find((v) => v.id === videoId);
+    for (const row of rows) {
+      if (
+        !video ||
+        video.publications.some((p) => p.platform === row.platform)
+      ) {
+        continue;
+      }
+      video.publications.push({
+        id: `${videoId}-${row.platform}`,
+        videoId,
+        platform: row.platform,
+        mode: row.mode,
+        status: row.status,
+        caption: row.caption,
+        publishAfter: row.publishAfter.toISOString(),
+        containerId: null,
+        mediaId: null,
+        permalink: null,
+        attempts: 0,
+        nextAttemptAt: null,
+        attemptStartedAt: null,
+        error: null,
+        approvedAt: null,
+        publishedAt: null,
+        abandonedAt: null,
+        createdAt: row.publishAfter.toISOString(),
+      });
+    }
+  }
+
+  async updatePublication(
+    id: string,
+    from: PublicationStatus[],
+    changes: Record<string, unknown>,
+  ) {
+    await this.check();
+    const publication = this.publications().find((p) => p.id === id);
+    if (!publication || !from.includes(publication.status)) return false;
+    apply(publication, changes);
+    return true;
+  }
+
+  publication(platform: string, videoIndex = 0): PublicationRecord | undefined {
+    return this.videos[videoIndex]?.publications.find(
+      (p) => p.platform === platform,
+    );
+  }
+
+  private publications(): PublicationRecord[] {
+    return this.videos.flatMap((v) => v.publications);
+  }
+}
+
+/* Column names to the records' field names. */
+function apply(target: object, changes: Record<string, unknown>): void {
+  for (const [column, value] of Object.entries(changes)) {
+    const field = column.replace(/_([a-z])/g, (_, c: string) =>
+      c.toUpperCase(),
+    );
+    (target as Record<string, unknown>)[field] = value;
+  }
+}
+
+function rendered(id = 'video-1'): RenderedVideo {
+  return {
+    template: 'night',
+    script: {
+      title: 'Concerts & culture this week',
+      subtitle: '1 – 6 Dec',
+      cta: 'Find events.',
+    },
+    events: [
+      {
+        id: 'e1',
+        title: 'Gig',
+        venueId: 'v1',
+        venue: 'Dom',
+        venueType: 'event_venue',
+        startsAt: '2026-12-02T19:00:00Z',
+      },
+    ],
+    mascots: [{ scene: 'intro', key: null, format: 'still' }],
+    music: { source: 'none', reason: 'the music library is empty' },
+    captions: {
+      instagram: 'SAVE THIS FOR LATER 📌\nReel',
+      tiktok: 'TikTok caption',
+    },
+    window: {
+      date: '2026-12-01',
+      lastDate: '2026-12-06',
+      publishAt: at('12:00'),
+      from: at('13:00'),
+      until: at('00:00', '2026-12-07'),
+    },
+    videoObjectKey: `${TEMP}videos/${id}-run.mp4`,
+    coverObjectKey: `${TEMP}covers/${id}-run.jpg`,
+    videoUrl: `${BASE}/${TEMP}videos/${id}-run.mp4`,
+    coverUrl: `${BASE}/${TEMP}covers/${id}-run.jpg`,
+    videoBytes: 7_000_000,
+    durationSeconds: 18.5,
+    renderMs: 90_000,
+    peakMemoryMb: 2000,
+  };
+}
+
+interface Fakes {
+  history: FakeHistory;
+  generate: jest.Mock<(input: GenerateInput) => Promise<GenerateResult>>;
+  graph: {
+    isConfigured: jest.Mock<() => boolean>;
+    renewTokenIfDue: jest.Mock<() => Promise<string>>;
+    createReelContainer: jest.Mock<(reel: object) => Promise<string>>;
+    containerStatus: jest.Mock<
+      (id: string) => Promise<{ statusCode: string; status: string | null }>
+    >;
+    publishReadyContainer: jest.Mock<(id: string) => Promise<PublishResult>>;
+    findRecentVideo: jest.Mock<
+      () => Promise<{ mediaId: string; permalink: string | null } | null>
+    >;
+  };
+  r2: {
+    deleted: string[];
+    objects: StoredObjectInfo[];
+    failDeletes: boolean;
+  };
+  redis: Map<string, unknown>;
+  service: SocialVideosService;
+  cleanup: SocialVideoCleanupService;
+}
+
+function setup({
+  statuses = ['FINISHED'],
+}: { statuses?: string[] } = {}): Fakes {
+  const history = new FakeHistory();
+  const generate = jest.fn((input: GenerateInput) =>
+    Promise.resolve<GenerateResult>({
+      outcome: 'rendered',
+      video: rendered(input.videoId ?? 'preview'),
+    }),
+  );
+  let container = 0;
+  const queue = [...statuses];
+  const graph = {
+    isConfigured: jest.fn(() => true),
+    renewTokenIfDue: jest.fn(() => Promise.resolve('never-expires')),
+    createReelContainer: jest.fn(() =>
+      Promise.resolve(`container-${++container}`),
+    ),
+    containerStatus: jest.fn(() =>
+      Promise.resolve({
+        statusCode: (queue.length > 1 ? queue.shift() : queue[0]) ?? 'FINISHED',
+        status: null,
+      }),
+    ),
+    publishReadyContainer: jest.fn(() =>
+      Promise.resolve<PublishResult>({
+        status: 'published',
+        mediaId: 'media-1',
+        permalink: 'https://www.instagram.com/reel/abc/',
+      }),
+    ),
+    findRecentVideo: jest.fn(() =>
+      Promise.resolve({
+        mediaId: 'media-found',
+        permalink: 'https://www.instagram.com/reel/found/',
+      }),
+    ),
+  };
+  const r2 = {
+    deleted: [] as string[],
+    objects: [] as StoredObjectInfo[],
+    failDeletes: false,
+  };
+  const r2Service = {
+    isConfigured: () => true,
+    publicBaseUrl: BASE,
+    deleteObject: (key: string) => {
+      if (r2.failDeletes) return Promise.reject(new Error('R2 unavailable'));
+      r2.deleted.push(key);
+      return Promise.resolve();
+    },
+    listObjects: (prefix: string) =>
+      Promise.resolve(r2.objects.filter((o) => o.key.startsWith(prefix))),
+  } as unknown as R2Service;
+  const redis = new Map<string, unknown>();
+  const redisService = {
+    setIfAbsent: (key: string, value: unknown) => {
+      if (redis.has(key)) return Promise.resolve(false);
+      redis.set(key, value);
+      return Promise.resolve(true);
+    },
+    del: (key: string) => {
+      redis.delete(key);
+      return Promise.resolve();
+    },
+    get: (key: string) => Promise.resolve(redis.get(key) ?? null),
+    set: (key: string, value: unknown) => {
+      redis.set(key, value);
+      return Promise.resolve();
+    },
+  } as unknown as RedisService;
+
+  const historyService = history as unknown as SocialVideoHistoryService;
+  const graphService = graph as unknown as InstagramGraphService;
+  const publisher = new SocialVideoPublisherService(
+    historyService,
+    graphService,
+    r2Service,
+  );
+  Object.assign(publisher, { sleep: () => Promise.resolve() });
+  const cleanup = new SocialVideoCleanupService(historyService, r2Service);
+  const trends = {
+    trending: () => Promise.resolve([]),
+    refreshIfDue: () => Promise.resolve('disabled'),
+  } as unknown as MusicTrendsService;
+  const service = new SocialVideosService(
+    {
+      generate,
+      candidates: jest.fn(),
+    } as unknown as SocialVideoGeneratorService,
+    publisher,
+    cleanup,
+    historyService,
+    {} as SocialVideoAssetsService,
+    trends,
+    redisService,
+    r2Service,
+    graphService,
+  );
+  return { history, generate, graph, r2, redis, service, cleanup };
+}
+
+const ENV = {
+  SOCIAL_VIDEO_ENABLED: 'true',
+  SOCIAL_VIDEO_DRY_RUN: 'false',
+  SOCIAL_VIDEO_INSTAGRAM_ENABLED: 'true',
+  SOCIAL_VIDEO_TIKTOK_ENABLED: 'true',
+};
+
+function setEnv(values: Record<string, string>) {
+  for (const [key, value] of Object.entries(values)) process.env[key] = value;
+}
+
+describe('SocialVideosService', () => {
+  beforeEach(() => {
+    for (const key of Object.keys(process.env)) {
+      if (key.startsWith('SOCIAL_VIDEO_')) delete process.env[key];
+    }
+    setEnv(ENV);
+  });
+
+  afterEach(() => {
+    for (const key of Object.keys(process.env)) {
+      if (key.startsWith('SOCIAL_VIDEO_')) delete process.env[key];
+    }
+  });
+
+  describe('the heartbeat', () => {
+    it('does nothing while SOCIAL_VIDEO_ENABLED is off', async () => {
+      delete process.env.SOCIAL_VIDEO_ENABLED;
+      const { service, generate, redis } = setup();
+
+      await expect(service.tick(at('09:10'))).resolves.toEqual({
+        outcome: 'disabled',
+      });
+      expect(generate).not.toHaveBeenCalled();
+      expect(redis.size).toBe(0);
+    });
+
+    it('waits for the migration, and says so once a day', async () => {
+      const { service, history, generate, redis } = setup();
+      history.missing = true;
+
+      const first = await service.tick(at('09:10'));
+      await service.tick(at('09:20'));
+
+      expect(first.outcome).toBe('not-configured');
+      expect(generate).not.toHaveBeenCalled();
+      expect(
+        [...redis.keys()].filter((k) => k.includes('not-configured')),
+      ).toHaveLength(1);
+    });
+
+    it("renders the day's video once, at its time", async () => {
+      const { service, generate, history } = setup();
+
+      await service.tick(at('08:50'));
+      expect(generate).not.toHaveBeenCalled();
+
+      await service.tick(at('09:00'));
+      await service.tick(at('09:10'));
+
+      expect(generate).toHaveBeenCalledTimes(1);
+      expect(generate.mock.calls[0][0]).toMatchObject({
+        theme: 'culture',
+        date: '2026-12-01',
+        dryRun: false,
+        videoId: 'video-1',
+      });
+      expect(history.videos).toHaveLength(1);
+      expect(history.videos[0]).toMatchObject({
+        videoKey: 'video:2026-12-01',
+        renderStatus: 'rendered',
+        videoObjectKey: `${TEMP}videos/video-1-run.mp4`,
+        eventIds: ['e1'],
+      });
+    });
+
+    it('makes no video on Sunday', async () => {
+      const { service, generate } = setup();
+
+      await service.tick(at('10:00', '2026-12-06'));
+
+      expect(generate).not.toHaveBeenCalled();
+    });
+
+    it("doesn't run while another tick holds the lock", async () => {
+      const { service, generate, redis } = setup();
+      redis.set('social-videos:lock', { at: 'earlier' });
+
+      await expect(service.tick(at('09:10'))).resolves.toEqual({
+        outcome: 'in-progress',
+      });
+      expect(generate).not.toHaveBeenCalled();
+    });
+
+    it('lets go of the lock after a tick', async () => {
+      const { service, redis } = setup();
+
+      await service.tick(at('09:10'));
+
+      expect(redis.has('social-videos:lock')).toBe(false);
+    });
+
+    it('gives the day up when too few events are left', async () => {
+      const { service, generate, history } = setup();
+      generate.mockResolvedValueOnce({
+        outcome: 'too-few-events',
+        eligible: 2,
+        picked: 2,
+      });
+
+      await service.tick(at('09:10'));
+      await service.tick(at('09:20'));
+
+      expect(history.videos[0]).toMatchObject({ renderStatus: 'abandoned' });
+      expect(history.videos[0].publications).toEqual([]);
+      expect(generate).toHaveBeenCalledTimes(1);
+    });
+  });
+
+  describe('dry run', () => {
+    it('renders one preview a day and records nothing', async () => {
+      process.env.SOCIAL_VIDEO_DRY_RUN = 'true';
+      const { service, generate, history, graph } = setup();
+
+      const first = await service.tick(at('09:10'));
+      await service.tick(at('09:20'));
+
+      expect(first).toMatchObject({ outcome: 'previewed' });
+      expect(generate).toHaveBeenCalledTimes(1);
+      expect(generate.mock.calls[0][0]).toMatchObject({
+        dryRun: true,
+        videoId: null,
+      });
+      expect(history.videos).toEqual([]);
+      expect(graph.createReelContainer).not.toHaveBeenCalled();
+    });
+  });
+
+  describe('publishing', () => {
+    it('waits for approval, then publishes at its time and keeps the file for TikTok', async () => {
+      const { service, history, graph, r2 } = setup();
+      await service.tick(at('09:10'));
+
+      expect(history.publication('instagram')).toMatchObject({
+        status: 'awaiting_approval',
+        caption: 'SAVE THIS FOR LATER 📌\nReel',
+        publishAfter: at('12:00').toISOString(),
+      });
+      expect(history.publication('tiktok')).toMatchObject({
+        status: 'manual',
+        mode: 'manual',
+        caption: 'TikTok caption',
+      });
+
+      await service.tick(at('12:10'));
+      expect(graph.createReelContainer).not.toHaveBeenCalled();
+
+      await service.approve('video-1', at('12:15'));
+      await service.tick(at('12:20'));
+
+      expect(graph.createReelContainer).toHaveBeenCalledWith({
+        videoUrl: `${BASE}/${TEMP}videos/video-1-run.mp4`,
+        coverUrl: `${BASE}/${TEMP}covers/video-1-run.jpg`,
+        caption: 'SAVE THIS FOR LATER 📌\nReel',
+        shareToFeed: true,
+      });
+      expect(history.publication('instagram')).toMatchObject({
+        status: 'published',
+        mediaId: 'media-1',
+        permalink: 'https://www.instagram.com/reel/abc/',
+      });
+      // TikTok hasn't been posted yet: the file stays.
+      expect(r2.deleted).toEqual([]);
+      expect(history.videos[0].videoObjectKey).not.toBeNull();
+    });
+
+    it('deletes the files as soon as the manual TikTok post is confirmed too', async () => {
+      process.env.SOCIAL_VIDEO_REQUIRE_APPROVAL = 'false';
+      const { service, history, r2 } = setup();
+      await service.tick(at('09:10'));
+      await service.tick(at('12:10'));
+
+      await service.confirm(
+        'video-1',
+        'tiktok',
+        'https://www.tiktok.com/@tulum_app/video/1',
+        at('13:00'),
+      );
+
+      expect(history.publication('tiktok')).toMatchObject({
+        status: 'published',
+        permalink: 'https://www.tiktok.com/@tulum_app/video/1',
+      });
+      expect(r2.deleted.sort()).toEqual([
+        `${TEMP}covers/video-1-run.jpg`,
+        `${TEMP}videos/video-1-run.mp4`,
+      ]);
+      expect(history.videos[0]).toMatchObject({
+        cleanupStatus: 'cleaned_up',
+        videoObjectKey: null,
+        coverObjectKey: null,
+        assetsDeletedAt: at('13:00').toISOString(),
+        // The history stays.
+        renderStatus: 'rendered',
+        eventIds: ['e1'],
+      });
+    });
+
+    it('deletes the files right after publishing when Instagram is the only platform', async () => {
+      process.env.SOCIAL_VIDEO_TIKTOK_ENABLED = 'false';
+      process.env.SOCIAL_VIDEO_REQUIRE_APPROVAL = 'false';
+      const { service, history, r2 } = setup();
+
+      await service.tick(at('09:10'));
+      await service.tick(at('12:10'));
+
+      expect(history.videos[0].publications).toHaveLength(1);
+      expect(history.publication('instagram')?.status).toBe('published');
+      expect(r2.deleted).toHaveLength(2);
+    });
+
+    it("doesn't publish before its time", async () => {
+      process.env.SOCIAL_VIDEO_REQUIRE_APPROVAL = 'false';
+      const { service, graph } = setup();
+
+      await service.tick(at('09:10'));
+      await service.tick(at('11:50'));
+
+      expect(graph.createReelContainer).not.toHaveBeenCalled();
+    });
+
+    it('keeps polling a container Instagram is still processing, and keeps the file', async () => {
+      process.env.SOCIAL_VIDEO_REQUIRE_APPROVAL = 'false';
+      process.env.SOCIAL_VIDEO_TIKTOK_ENABLED = 'false';
+      const { service, history, graph, r2 } = setup({
+        statuses: Array<string>(7).fill('IN_PROGRESS').concat('FINISHED'),
+      });
+      await service.tick(at('09:10'));
+
+      await service.tick(at('12:10'));
+      expect(history.publication('instagram')).toMatchObject({
+        status: 'processing',
+        containerId: 'container-1',
+      });
+      expect(r2.deleted).toEqual([]);
+
+      await service.tick(at('12:20'));
+      expect(history.publication('instagram')?.status).toBe('published');
+      expect(graph.createReelContainer).toHaveBeenCalledTimes(1);
+      expect(graph.publishReadyContainer).toHaveBeenCalledTimes(1);
+      expect(r2.deleted).toHaveLength(2);
+    });
+
+    it('tries a refused publication again later from the same file, without rendering again', async () => {
+      process.env.SOCIAL_VIDEO_REQUIRE_APPROVAL = 'false';
+      const { service, history, graph, generate, r2 } = setup();
+      graph.createReelContainer.mockRejectedValueOnce(
+        new InstagramApiError('The video could not be fetched', true, 9004),
+      );
+      await service.tick(at('09:10'));
+
+      await service.tick(at('12:10'));
+      expect(history.publication('instagram')).toMatchObject({
+        status: 'failed',
+        attempts: 1,
+        error: 'The video could not be fetched [9004]',
+        nextAttemptAt: at('12:40').toISOString(),
+      });
+
+      await service.tick(at('12:30'));
+      expect(graph.createReelContainer).toHaveBeenCalledTimes(1);
+
+      await service.tick(at('12:40'));
+      expect(history.publication('instagram')).toMatchObject({
+        status: 'published',
+        attempts: 2,
+      });
+      expect(generate).toHaveBeenCalledTimes(1);
+      // TikTok is still waiting for its manual post.
+      expect(r2.deleted).toEqual([]);
+    });
+
+    it('gives a publication up after its last try', async () => {
+      process.env.SOCIAL_VIDEO_REQUIRE_APPROVAL = 'false';
+      process.env.SOCIAL_VIDEO_MAX_RETRIES = '2';
+      process.env.SOCIAL_VIDEO_TIKTOK_ENABLED = 'false';
+      const { service, history, graph, r2 } = setup();
+      graph.createReelContainer.mockRejectedValue(
+        new InstagramApiError('Invalid video', true, 2207026),
+      );
+      await service.tick(at('09:10'));
+
+      await service.tick(at('12:10'));
+      await service.tick(at('12:40'));
+
+      expect(history.publication('instagram')).toMatchObject({
+        status: 'abandoned',
+        attempts: 2,
+      });
+      // Nothing needs the file any more.
+      expect(r2.deleted).toHaveLength(2);
+    });
+
+    it('reconciles an unclear media_publish from the container instead of posting again', async () => {
+      process.env.SOCIAL_VIDEO_REQUIRE_APPROVAL = 'false';
+      process.env.SOCIAL_VIDEO_TIKTOK_ENABLED = 'false';
+      const { service, history, graph } = setup({
+        statuses: ['FINISHED', 'PUBLISHED'],
+      });
+      graph.publishReadyContainer.mockResolvedValueOnce({
+        status: 'unknown',
+        error: 'timeout of 30000ms exceeded',
+      });
+      await service.tick(at('09:10'));
+
+      await service.tick(at('12:10'));
+      expect(history.publication('instagram')?.status).toBe('unknown');
+
+      await service.tick(at('12:20'));
+      expect(history.publication('instagram')).toMatchObject({
+        status: 'published',
+        mediaId: 'media-found',
+        permalink: 'https://www.instagram.com/reel/found/',
+      });
+      expect(graph.publishReadyContainer).toHaveBeenCalledTimes(1);
+    });
+
+    it('publishes the same container again when the unclear media_publish did nothing', async () => {
+      process.env.SOCIAL_VIDEO_REQUIRE_APPROVAL = 'false';
+      const { service, history, graph } = setup({ statuses: ['FINISHED'] });
+      graph.publishReadyContainer.mockResolvedValueOnce({
+        status: 'unknown',
+        error: 'An unknown error occurred',
+      });
+      await service.tick(at('09:10'));
+      await service.tick(at('12:10'));
+
+      await service.tick(at('12:20'));
+
+      expect(graph.publishReadyContainer).toHaveBeenCalledTimes(2);
+      expect(graph.publishReadyContainer.mock.calls[1][0]).toBe('container-1');
+      expect(history.publication('instagram')?.status).toBe('published');
+      expect(graph.createReelContainer).toHaveBeenCalledTimes(1);
+    });
+
+    it('makes a new container when Instagram could not process the first', async () => {
+      process.env.SOCIAL_VIDEO_REQUIRE_APPROVAL = 'false';
+      const { service, history, graph } = setup({
+        statuses: ['ERROR', 'FINISHED'],
+      });
+      await service.tick(at('09:10'));
+
+      await service.tick(at('12:10'));
+      expect(history.publication('instagram')?.status).toBe('failed');
+
+      await service.tick(at('12:40'));
+      expect(graph.createReelContainer).toHaveBeenCalledTimes(2);
+      expect(history.publication('instagram')?.status).toBe('published');
+    });
+
+    it("leaves a publication alone while Instagram isn't set up", async () => {
+      process.env.SOCIAL_VIDEO_REQUIRE_APPROVAL = 'false';
+      const { service, history, graph } = setup();
+      graph.isConfigured.mockReturnValue(false);
+      await service.tick(at('09:10'));
+
+      await service.tick(at('12:10'));
+
+      expect(history.publication('instagram')?.status).toBe('ready');
+    });
+
+    it('a failure on one platform holds nothing up on the other', async () => {
+      process.env.SOCIAL_VIDEO_REQUIRE_APPROVAL = 'false';
+      const { service, history, graph } = setup();
+      graph.createReelContainer.mockRejectedValue(
+        new InstagramApiError('Rate limited', true, 4),
+      );
+      await service.tick(at('09:10'));
+      await service.tick(at('12:10'));
+
+      await service.confirm('video-1', 'tiktok', null, at('12:30'));
+
+      expect(history.publication('tiktok')?.status).toBe('published');
+      expect(history.publication('instagram')?.status).toBe('failed');
+    });
+  });
+
+  describe('render failures and restarts', () => {
+    it('tries a failed render again after its wait', async () => {
+      const { service, generate, history } = setup();
+      generate.mockRejectedValueOnce(new Error('Chrome crashed'));
+
+      await service.tick(at('09:10'));
+      expect(history.videos[0]).toMatchObject({
+        renderStatus: 'failed',
+        renderError: 'Chrome crashed',
+        nextAttemptAt: at('09:40').toISOString(),
+      });
+
+      await service.tick(at('09:30'));
+      expect(generate).toHaveBeenCalledTimes(1);
+
+      await service.tick(at('09:40'));
+      expect(generate).toHaveBeenCalledTimes(2);
+      expect(history.videos[0]).toMatchObject({
+        renderStatus: 'rendered',
+        renderAttempts: 2,
+      });
+    });
+
+    it('counts a render that ran over its time as failed', async () => {
+      const { service, generate, history } = setup();
+      generate.mockRejectedValueOnce(
+        new RenderTimeoutError('The render ran over 600 s and was killed'),
+      );
+
+      await service.tick(at('09:10'));
+
+      expect(history.videos[0]).toMatchObject({
+        renderStatus: 'failed',
+        renderError: 'The render ran over 600 s and was killed',
+      });
+    });
+
+    it('gives a render up after its last try', async () => {
+      process.env.SOCIAL_VIDEO_MAX_RETRIES = '2';
+      const { service, generate, history } = setup();
+      generate.mockRejectedValue(new Error('No space left'));
+
+      await service.tick(at('09:10'));
+      await service.tick(at('09:40'));
+      await service.tick(at('10:40'));
+
+      expect(generate).toHaveBeenCalledTimes(2);
+      expect(history.videos[0].renderStatus).toBe('abandoned');
+    });
+
+    it('picks up a render a restart interrupted', async () => {
+      const { service, generate, history } = setup();
+      await history.claimVideo({
+        videoKey: 'video:2026-12-01',
+        theme: 'culture',
+        videoDate: '2026-12-01',
+        template: 'pop',
+        now: at('09:00'),
+      });
+
+      // Within the render's time: it may still be running elsewhere.
+      await service.tick(at('09:10'));
+      expect(history.videos[0].renderStatus).toBe('rendering');
+
+      await service.tick(at('09:30'));
+      expect(history.videos[0].renderStatus).toBe('failed');
+
+      await service.tick(at('09:40'));
+      expect(history.videos[0].renderStatus).toBe('rendered');
+      expect(generate).toHaveBeenCalledTimes(1);
+    });
+
+    it('tries a publication a restart interrupted before its container', async () => {
+      process.env.SOCIAL_VIDEO_REQUIRE_APPROVAL = 'false';
+      const { service, history, graph } = setup();
+      await service.tick(at('09:10'));
+      const publication = history.publication('instagram')!;
+      Object.assign(publication, {
+        status: 'publishing',
+        attempts: 1,
+        attemptStartedAt: at('12:00').toISOString(),
+      });
+
+      await service.tick(at('12:05'));
+      expect(publication.status).toBe('publishing');
+
+      await service.tick(at('12:20'));
+      expect(publication.status).toBe('failed');
+
+      await service.tick(at('12:30'));
+      expect(publication.status).toBe('published');
+      expect(graph.createReelContainer).toHaveBeenCalledTimes(1);
+    });
+  });
+
+  describe('the hourly sweep', () => {
+    it('abandons what waited past the retention and deletes the files', async () => {
+      const { service, history, r2 } = setup();
+      await service.tick(at('09:10'));
+
+      await service.sweep(at('09:00', '2026-12-04'));
+      expect(r2.deleted).toEqual([]);
+
+      await service.sweep(at('09:15', '2026-12-04'));
+      expect(history.publication('instagram')).toMatchObject({
+        status: 'abandoned',
+        error: 'Not published within 72 hours',
+      });
+      expect(history.publication('tiktok')?.status).toBe('abandoned');
+      expect(r2.deleted).toHaveLength(2);
+      expect(history.videos[0].cleanupStatus).toBe('cleaned_up');
+    });
+
+    it('keeps the file of a publication Instagram is still working on', async () => {
+      process.env.SOCIAL_VIDEO_REQUIRE_APPROVAL = 'false';
+      process.env.SOCIAL_VIDEO_TIKTOK_ENABLED = 'false';
+      const { service, history, r2 } = setup({ statuses: ['IN_PROGRESS'] });
+      await service.tick(at('09:10'));
+      await service.tick(at('12:10'));
+
+      await service.sweep(at('10:00', '2026-12-04'));
+
+      expect(history.publication('instagram')?.status).toBe('processing');
+      expect(r2.deleted).toEqual([]);
+    });
+
+    it('tries a failed deletion again', async () => {
+      process.env.SOCIAL_VIDEO_REQUIRE_APPROVAL = 'false';
+      process.env.SOCIAL_VIDEO_TIKTOK_ENABLED = 'false';
+      const { service, history, r2 } = setup();
+      r2.failDeletes = true;
+      await service.tick(at('09:10'));
+      await service.tick(at('12:10'));
+
+      expect(history.videos[0]).toMatchObject({
+        cleanupStatus: 'failed',
+        cleanupAttempts: 1,
+        cleanupError: 'R2 unavailable',
+      });
+
+      r2.failDeletes = false;
+      await service.sweep(at('13:35'));
+
+      expect(history.videos[0].cleanupStatus).toBe('cleaned_up');
+      expect(r2.deleted).toHaveLength(2);
+    });
+
+    it('deletes stray temporary files once they are old, and nothing else', async () => {
+      const { service, r2 } = setup();
+      const old = new Date('2026-11-20T00:00:00Z');
+      r2.objects = [
+        {
+          key: `${TEMP}videos/crashed-run.mp4`,
+          size: 1,
+          etag: null,
+          lastModified: old,
+        },
+        {
+          key: `${TEMP}previews/2026-12-01-culture.mp4`,
+          size: 1,
+          etag: null,
+          lastModified: at('09:10'),
+        },
+        {
+          key: 'social-media/assets/mascots/club/disco.webm',
+          size: 1,
+          etag: null,
+          lastModified: old,
+        },
+      ];
+
+      await service.sweep(at('10:35'));
+
+      expect(r2.deleted).toEqual([`${TEMP}videos/crashed-run.mp4`]);
+    });
+
+    it('never deletes a file outside the temporary folder', async () => {
+      process.env.SOCIAL_VIDEO_REQUIRE_APPROVAL = 'false';
+      process.env.SOCIAL_VIDEO_TIKTOK_ENABLED = 'false';
+      const { service, history, r2, generate } = setup();
+      generate.mockResolvedValueOnce({
+        outcome: 'rendered',
+        video: {
+          ...rendered(),
+          videoObjectKey: 'social-media/assets/music/theme.mp3',
+        },
+      });
+      await service.tick(at('09:10'));
+
+      await service.tick(at('12:10'));
+
+      expect(r2.deleted).toEqual([]);
+      expect(history.videos[0].cleanupError).toMatch(
+        /outside social-media\/temp/,
+      );
+    });
+  });
+
+  describe('admin actions', () => {
+    it('abandons a platform and keeps the other', async () => {
+      const { service, history, r2 } = setup();
+      await service.tick(at('09:10'));
+
+      await service.abandon('video-1', 'tiktok', at('10:00'));
+
+      expect(history.publication('tiktok')?.status).toBe('abandoned');
+      expect(history.publication('instagram')?.status).toBe(
+        'awaiting_approval',
+      );
+      expect(r2.deleted).toEqual([]);
+
+      await service.abandon('video-1', undefined, at('10:05'));
+      expect(r2.deleted).toHaveLength(2);
+    });
+
+    it('records a manual video and publishes it like a scheduled one', async () => {
+      process.env.SOCIAL_VIDEO_REQUIRE_APPROVAL = 'false';
+      const { service, history, generate } = setup();
+
+      await service.generateNow({
+        theme: 'clubs',
+        dryRun: false,
+        now: at('15:00'),
+      });
+
+      expect(generate.mock.calls[0][0]).toMatchObject({
+        theme: 'clubs',
+        dryRun: false,
+      });
+      expect(history.videos[0].videoKey).toMatch(/^video:2026-12-01:manual-/);
+      expect(history.publication('instagram')?.status).toBe('ready');
+    });
+
+    it('previews without recording anything', async () => {
+      const { service, history, generate } = setup();
+
+      await service.generateNow({ dryRun: true, now: at('15:00') });
+
+      expect(generate.mock.calls[0][0]).toMatchObject({
+        theme: 'culture',
+        dryRun: true,
+      });
+      expect(history.videos).toEqual([]);
+    });
+  });
+});

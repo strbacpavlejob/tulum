@@ -70,6 +70,16 @@ export interface StoryImage {
   mentions: string[];
 }
 
+export interface ReelUpload {
+  /** A public MP4 (H.264, AAC), which Instagram downloads. */
+  videoUrl: string;
+  /** A public JPEG for the Reels tab and the grid. */
+  coverUrl: string | null;
+  caption: string;
+  /** Show it in the feed grid too, not only under Reels. */
+  shareToFeed: boolean;
+}
+
 export type PublishResult =
   | { status: 'published'; mediaId: string; permalink: string | null }
   /** Nothing went out. */
@@ -245,6 +255,109 @@ export class InstagramGraphService {
       this.logger.warn(`Instagram token renewal failed: ${describe(error)}`);
       return 'failed';
     }
+  }
+
+  /**
+   * Creates a Reels container for a public MP4 and returns its id. Instagram
+   * then fetches and processes the video; containerStatus says when it is
+   * ready for publishReadyContainer. Throws InstagramApiError, which tells a
+   * refusal from no answer.
+   */
+  async createReelContainer(reel: ReelUpload): Promise<string> {
+    const token = await this.requireToken();
+    const accountId = await this.account(token);
+    return this.createContainer(
+      accountId,
+      {
+        media_type: 'REELS',
+        video_url: reel.videoUrl,
+        caption: reel.caption,
+        share_to_feed: String(reel.shareToFeed),
+        ...(reel.coverUrl ? { cover_url: reel.coverUrl } : {}),
+      },
+      token,
+    );
+  }
+
+  /**
+   * A container's status_code: IN_PROGRESS, FINISHED (ready to publish),
+   * PUBLISHED, ERROR or EXPIRED (24 hours unpublished).
+   */
+  async containerStatus(
+    containerId: string,
+  ): Promise<{ statusCode: string; status: string | null }> {
+    const token = await this.requireToken();
+    const container = await this.retryTransient(() =>
+      this.get<{ status_code?: string; status?: string }>(
+        `/${containerId}`,
+        { fields: 'status_code,status' },
+        token,
+      ),
+    );
+    return {
+      statusCode: container.status_code ?? 'UNKNOWN',
+      status: container.status ?? null,
+    };
+  }
+
+  /** media_publish for a container that is FINISHED. */
+  async publishReadyContainer(containerId: string): Promise<PublishResult> {
+    const token = await this.currentToken();
+    if (!token) {
+      return { status: 'failed', error: 'INSTAGRAM_ACCESS_TOKEN is not set' };
+    }
+    let accountId: string;
+    try {
+      accountId = await this.account(token);
+    } catch (error) {
+      return { status: 'failed', error: describe(error) };
+    }
+    return this.publishContainer(accountId, containerId, token);
+  }
+
+  /**
+   * The account's newest video posted since `since` whose caption starts
+   * with captionStart, for a reel whose media_publish gave no clear answer.
+   * The caption is compared only where the token can read it.
+   */
+  async findRecentVideo(
+    since: Date,
+    captionStart: string,
+  ): Promise<{ mediaId: string; permalink: string | null } | null> {
+    const token = await this.requireToken();
+    const accountId = await this.account(token);
+    const media = await this.get<{
+      data?: {
+        id?: string | number;
+        timestamp?: string;
+        permalink?: string;
+        media_type?: string;
+        caption?: string;
+      }[];
+    }>(
+      `/${accountId}/media`,
+      { fields: 'id,timestamp,permalink,media_type,caption', limit: '10' },
+      token,
+    );
+    const match = (media.data ?? []).find(
+      (item) =>
+        item.id !== undefined &&
+        item.media_type === 'VIDEO' &&
+        item.timestamp !== undefined &&
+        Date.parse(item.timestamp) >= since.getTime() - 60_000 &&
+        (item.caption === undefined || item.caption.startsWith(captionStart)),
+    );
+    return match?.id !== undefined
+      ? { mediaId: String(match.id), permalink: match.permalink ?? null }
+      : null;
+  }
+
+  private async requireToken(): Promise<string> {
+    const token = await this.currentToken();
+    if (!token) {
+      throw new InstagramApiError('INSTAGRAM_ACCESS_TOKEN is not set', true);
+    }
+    return token;
   }
 
   /** The newest token: the one renewed in Redis, else INSTAGRAM_ACCESS_TOKEN. */
@@ -501,6 +614,11 @@ function toApiError(error: unknown): InstagramApiError {
     body?.code,
     body?.error_subcode,
   );
+}
+
+/** An Instagram error for the logs and the history, never with the token. */
+export function instagramErrorMessage(error: unknown): string {
+  return describe(error);
 }
 
 /* An error for the logs and the run's result, never with the token. */

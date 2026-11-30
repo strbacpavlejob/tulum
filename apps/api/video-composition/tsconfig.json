@@ -1,0 +1,20 @@
+{
+  // The video composition, bundled by Remotion (webpack + esbuild) for the
+  // browser. The API's own tsconfig doesn't compile it; this one only
+  // type-checks it: `tsc -p remotion --noEmit`.
+  "compilerOptions": {
+    "target": "ES2022",
+    "lib": ["DOM", "ES2023"],
+    "module": "ESNext",
+    "moduleResolution": "Bundler",
+    "jsx": "react-jsx",
+    "strict": true,
+    "noEmit": true,
+    "skipLibCheck": true,
+    "esModuleInterop": true,
+    "isolatedModules": true,
+    "forceConsistentCasingInFileNames": true
+  },
+  "include": ["**/*.ts", "**/*.tsx"],
+  "exclude": ["public", "scripts"]
+}
