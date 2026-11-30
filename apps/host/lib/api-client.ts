@@ -366,3 +366,193 @@ export async function updateGuestReportStatus(
   if (!response.ok) throw new Error("Failed to update the report");
   return response.json();
 }
+
+// ============================================
+// SOCIAL VIDEOS (Tulum admins only)
+// ============================================
+
+export type SocialVideoPlatform = "instagram" | "tiktok";
+
+export type SocialVideoTheme =
+  | "week"
+  | "culture"
+  | "food"
+  | "bars"
+  | "clubs"
+  | "tonight";
+
+export type SocialVideoPublicationStatus =
+  | "awaiting_approval"
+  | "ready"
+  | "publishing"
+  | "processing"
+  | "published"
+  | "failed"
+  | "unknown"
+  | "manual"
+  | "abandoned";
+
+/** An event a video shows, as it was when the video was made. */
+export interface SocialVideoEvent {
+  id: string;
+  title: string;
+  venue: string;
+  startsAt: string;
+}
+
+/** A video's track, or why it has none. */
+export interface SocialVideoMusic {
+  source: "library" | "default" | "none";
+  title?: string;
+  artist?: string;
+  license?: string;
+  /** Why the video is silent. */
+  reason?: string;
+  /** For the TikTok post made by hand: which sound to pick in the app. */
+  tiktokHint?: string;
+}
+
+/** Where a video goes: one per platform. */
+export interface SocialVideoPublication {
+  id: string;
+  platform: SocialVideoPlatform;
+  /** "manual": an admin posts it and confirms it here (TikTok). */
+  mode: "api" | "manual";
+  status: SocialVideoPublicationStatus;
+  caption: string | null;
+  /** The earliest time it goes out. */
+  publishAfter: string;
+  permalink: string | null;
+  attempts: number;
+  error: string | null;
+  nextAttemptAt: string | null;
+}
+
+/** A daily video, as GET /social-videos sends it. */
+export interface SocialVideo {
+  id: string;
+  /** The Belgrade day it is for, YYYY-MM-DD. */
+  date: string;
+  theme: SocialVideoTheme;
+  template: string;
+  /** The intro's title; missing until the video is rendered. */
+  title?: string;
+  renderStatus: "pending" | "rendering" | "rendered" | "failed" | "abandoned";
+  renderError: string | null;
+  attempts: number;
+  durationSeconds: number | null;
+  /** The files, until every platform is done with them. */
+  videoUrl: string | null;
+  coverUrl: string | null;
+  cleanupStatus: "retained" | "pending" | "cleaned_up" | "failed";
+  events: SocialVideoEvent[];
+  music: SocialVideoMusic | null;
+  publications: SocialVideoPublication[];
+}
+
+/** GET /social-videos/plan: the settings, what is set up, today's plan. */
+export interface SocialVideoPlan {
+  settings: {
+    enabled: boolean;
+    dryRun: boolean;
+    instagram: boolean;
+    tiktok: "manual" | false;
+    requireApproval: boolean;
+    generateAt: string;
+    publishAt: string;
+  };
+  /** Settings the API couldn't read, so it uses their defaults. */
+  warnings: string[];
+  configured: { r2: boolean; instagram: boolean; history: boolean };
+  today: { date: string; theme: SocialVideoTheme | null };
+  eligibleEvents: SocialVideoEvent[];
+  /** What R2 holds: null without R2, a message when it couldn't be listed. */
+  assets:
+    | { mascots: string[]; tracks: string[]; invalid: string[] }
+    | string
+    | null;
+  /** Why the history can't be read: its migration isn't applied. */
+  error?: string;
+}
+
+/** A preview render's answer: the video, or why there is none. */
+export type SocialVideoPreview =
+  | {
+      outcome: "rendered";
+      video: {
+        script: { title: string; subtitle: string };
+        events: SocialVideoEvent[];
+        music: SocialVideoMusic;
+        captions: Record<SocialVideoPlatform, string>;
+        videoUrl: string;
+        coverUrl: string;
+        durationSeconds: number;
+      };
+    }
+  | { outcome: "too-few-events"; eligible: number; picked: number }
+  | { outcome: "in-progress" }
+  | { outcome: "failed"; error?: string };
+
+export type SocialVideoAction = "approve" | "confirm" | "abandon" | "retry";
+
+/** The videos API refused or failed; `status` is the HTTP status. */
+export class SocialVideosError extends Error {
+  name = "SocialVideosError";
+  status: number;
+
+  constructor(message: string, status: number) {
+    super(message);
+    this.status = status;
+  }
+}
+
+async function socialVideosRequest<T>(
+  path: string,
+  method: "GET" | "POST" = "GET",
+): Promise<T> {
+  const response = await fetch(`/api/social-videos${path}`, { method });
+  if (response.status === 403) throw new AdminOnlyError("Admins only");
+  if (!response.ok) {
+    // The API's errors say what went wrong ("No video …"); a timeout doesn't.
+    const body = (await response.json().catch(() => null)) as {
+      message?: unknown;
+    } | null;
+    throw new SocialVideosError(
+      typeof body?.message === "string" ? body.message : response.statusText,
+      response.status,
+    );
+  }
+  return response.json();
+}
+
+export function getSocialVideoPlan(): Promise<SocialVideoPlan> {
+  return socialVideosRequest("/plan");
+}
+
+/** The last month's videos, newest first. */
+export function getSocialVideos(): Promise<SocialVideo[]> {
+  return socialVideosRequest("");
+}
+
+/** Renders a video now to look at; nothing is recorded or published. */
+export function renderSocialVideoPreview(
+  theme: SocialVideoTheme,
+): Promise<SocialVideoPreview> {
+  return socialVideosRequest(`/generate?theme=${theme}`, "POST");
+}
+
+/** An admin's step on a video; the answer is the video as it is now. */
+export function actOnSocialVideo(
+  id: string,
+  action: SocialVideoAction,
+  options: { platform?: SocialVideoPlatform; permalink?: string } = {},
+): Promise<SocialVideo> {
+  const params = new URLSearchParams();
+  if (options.platform) params.set("platform", options.platform);
+  if (options.permalink) params.set("permalink", options.permalink);
+  const query = params.toString();
+  return socialVideosRequest(
+    `/${id}/${action}${query ? `?${query}` : ""}`,
+    "POST",
+  );
+}

@@ -13,6 +13,7 @@ import {
   IconMapPin,
   IconMap,
   IconFlag,
+  IconVideo,
 } from "@tabler/icons-react";
 import { useTranslation } from "react-i18next";
 import { useUser } from "@clerk/nextjs";
@@ -37,8 +38,8 @@ import Link from "next/link";
 export function AppSidebar({ ...props }: React.ComponentProps<typeof Sidebar>) {
   const { t } = useTranslation();
   const { user } = useUser();
-  // Reports waiting for review, for Tulum admins; null hides the link
-  // (the API refuses everyone else).
+  // Reports waiting for review, for Tulum admins; null hides the admin
+  // links, reports and videos (the API refuses everyone else).
   const [pendingReports, setPendingReports] = React.useState<number | null>(
     null,
   );
@@ -89,6 +90,11 @@ export function AppSidebar({ ...props }: React.ComponentProps<typeof Sidebar>) {
               url: "/reports",
               icon: IconFlag,
               badge: pendingReports,
+            },
+            {
+              title: t("dashboard.navigation.videos"),
+              url: "/videos",
+              icon: IconVideo,
             },
           ]
         : []),

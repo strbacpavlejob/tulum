@@ -604,7 +604,8 @@
       "search": "Pretraga",
       "quickCreate": "Brzo kreiranje događaja",
       "inbox": "Pristigle poruke",
-      "guestReports": "Prijave gostiju"
+      "guestReports": "Prijave gostiju",
+      "videos": "Video snimci"
     },
     "userMenu": {
       "account": "Nalog",
@@ -853,6 +854,139 @@
       "adminOnlyTitle": "Samo za administratore",
       "adminOnlyDescription": "Prijave gostiju vide samo administratori Tuluma.",
       "errorTitle": "Prijave nisu učitane",
+      "errorDescription": "Proveri vezu i pokušaj ponovo."
+    },
+    "socialVideosPage": {
+      "description": "Dnevni Instagram Reels i TikTok video snimci predstojećih događaja. Ovde odobravaš Reels, a TikTok objavljuješ ručno i potvrđuješ. Ovu stranicu vide samo administratori Tuluma.",
+      "refresh": "Osveži",
+      "themes": {
+        "week": "Ove nedelje u Beogradu",
+        "culture": "Koncerti i kultura",
+        "food": "Restorani i kafići",
+        "bars": "Barovi i kafane",
+        "clubs": "Klubovi i noćni život",
+        "tonight": "Gde večeras"
+      },
+      "renderStatuses": {
+        "pending": "Čeka renderovanje",
+        "rendering": "Renderuje se",
+        "rendered": "Renderovan",
+        "failed": "Renderovanje nije uspelo",
+        "abandoned": "Otkazano"
+      },
+      "statuses": {
+        "awaiting_approval": "Čeka odobrenje",
+        "ready": "Zakazano",
+        "publishing": "Objavljuje se",
+        "processing": "Instagram ga obrađuje",
+        "published": "Objavljeno",
+        "failed": "Nije uspelo",
+        "unknown": "Proverava se",
+        "manual": "Čeka tvoju objavu",
+        "abandoned": "Otkazano"
+      },
+      "platforms": {
+        "instagram": "Instagram Reel",
+        "tiktok": "TikTok objava"
+      },
+      "setup": {
+        "title": "Podešavanje",
+        "today": "Danas: {{theme}}, renderuje se od {{generateAt}}, objavljuje od {{publishAt}}.",
+        "noVideoToday": "Danas nema videa.",
+        "flags": {
+          "enabled": "Dnevni video",
+          "dryRun": "Probni rad (samo pregledi)",
+          "instagram": "Instagram Reels",
+          "tiktok": "TikTok ručno",
+          "approval": "Reels traže odobrenje"
+        },
+        "on": "uključeno",
+        "off": "isključeno",
+        "eligibleEvents": "Događaji koje današnji video može da prikaže: {{count}}",
+        "notSetUp": "Nije podešeno",
+        "history": "Nedostaju tabele istorije: primeni migraciju 20261130105932_social_media_videos.sql u Supabase SQL editoru. Do tada se ništa ne beleži niti objavljuje; pregledi rade.",
+        "r2": "R2 nije podešen, pa video ne može da se renderuje ni sačuva.",
+        "instagram": "Instagram nije povezan (nema tokena), pa Reels ne mogu da se objave.",
+        "assetsUnreadable": "Fascikla sa materijalima u R2 nije mogla da se izlista.",
+        "noTracks": "Muzička biblioteka nema numera, pa su video snimci bez zvuka. Otpremi numere i library.json u social-media/assets/music/.",
+        "invalidTracks": "Izostavljeno iz muzičke biblioteke: {{items}}",
+        "noMascots": "Još nema animiranih kapibara: video koristi nepokretnu.",
+        "warnings": "Podešavanja koja API nije mogao da pročita (koristi podrazumevana)",
+        "planErrorTitle": "Podešavanje nije učitano",
+        "planErrorDescription": "Video snimci ispod su možda i dalje ažurni."
+      },
+      "preview": {
+        "title": "Pregled",
+        "description": "Renderuje video sada, da ga pogledaš. Ništa se ne beleži niti objavljuje. Traje nekoliko minuta.",
+        "theme": "Tema",
+        "render": "Renderuj pregled sada",
+        "rendering": "Renderuje se… traje nekoliko minuta, ostavi stranicu otvorenom.",
+        "noAnswer": "Pregled nije stigao ({{error}}). Ako je stranica prestala da čeka, API ipak završava renderovanje: potraži social-videos.rendered u njegovim logovima.",
+        "inProgress": "Drugo renderovanje je u toku. Pokušaj ponovo za nekoliko minuta.",
+        "failed": "Renderovanje nije pokrenuto: {{error}}",
+        "tooFewEvents": "Nema dovoljno događaja za video: izabrano {{picked}} od {{eligible}} koji odgovaraju.",
+        "needsR2": "Prvo podesi R2: pregledi se čuvaju tamo."
+      },
+      "video": {
+        "duration": "{{seconds}} s",
+        "attempts": "Pokušaji: {{count}}",
+        "download": "Preuzmi video",
+        "filesDeleted": "Fajlovi su obrisani kad su sve platforme završile s njima.",
+        "events": "Događaji",
+        "music": "Muzika",
+        "silent": "Bez muzike: {{reason}}",
+        "defaultTrack": "Tulumova numera",
+        "tiktokSound": "Zvuk za TikTok: {{hint}}"
+      },
+      "publication": {
+        "caption": "Opis",
+        "copy": "Kopiraj",
+        "copied": "Opis je kopiran",
+        "notCopied": "Kopiranje nije uspelo. Označi opis i kopiraj ga.",
+        "publishTime": "Vreme objave: {{date}}",
+        "attempts": "Pokušaji: {{count}}",
+        "nextTry": "Sledeći pokušaj: {{date}}",
+        "link": "Otvori objavu",
+        "tiktokSteps": "Preuzmi video, objavi ga u TikTok aplikaciji sa ovim opisom, pa potvrdi ovde.",
+        "showCaption": "Prikaži opis"
+      },
+      "actions": {
+        "approve": "Odobri Reel",
+        "confirm": "Potvrdi objavu",
+        "abandon": "Odustani",
+        "retry": "Pokušaj ponovo",
+        "cancel": "Otkaži",
+        "approveTitle": "Odobriti ovaj Reel?",
+        "approveDescription": "Ide na Instagram od {{date}}, ili u narednih deset minuta ako je to vreme prošlo.",
+        "abandonTitle": "{{platform}}: odustati od objave?",
+        "abandonDescription": "Neće biti objavljen. Kad video više ne treba nijednoj platformi, njegovi fajlovi se brišu i ne može se pokušati ponovo.",
+        "retryTitle": "{{platform}}: pokušati ponovo?",
+        "retryDescription": {
+          "api": "Objavljuje se pri sledećem pokretanju, u narednih deset minuta, bez novog odobrenja.",
+          "manual": "Ponovo čeka tvoju objavu."
+        },
+        "confirmTitle": "Da li si ga objavio/la na TikToku?",
+        "confirmDescription": "Nalepi link objave ako ga imaš. Fajl videa se briše kad više ne treba nijednoj platformi.",
+        "linkLabel": "Link TikTok objave (nije obavezno)",
+        "done": {
+          "approve": "Reel je odobren",
+          "confirm": "TikTok objava je potvrđena",
+          "abandon": "Objava je otkazana",
+          "retry": "Vraćeno u red"
+        },
+        "failed": "Nije uspelo: {{error}}"
+      },
+      "emptyTitle": "Nema videa iz poslednjih mesec dana",
+      "emptyDescription": "Video za svaki dan se pojavljuje ovde kad se renderuje.",
+      "notRecordedTitle": "Još nema zabeleženih videa",
+      "notRecordedDescription": "Pojaviće se ovde kad se primeni migracija istorije.",
+      "listErrorTitle": "Video snimci nisu učitani",
+      "listErrorDescription": "Proveri vezu i pokušaj ponovo.",
+      "adminOnlyTitle": "Samo za administratore",
+      "adminOnlyDescription": "Video snimke vide samo administratori Tuluma.",
+      "notDeployedTitle": "API još nema video snimke",
+      "notDeployedDescription": "Objavi API sa modulom social-videos, pa osveži stranicu.",
+      "errorTitle": "Video snimci nisu učitani",
       "errorDescription": "Proveri vezu i pokušaj ponovo."
     }
   },

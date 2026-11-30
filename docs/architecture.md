@@ -109,11 +109,13 @@ i18next (`locales/{en,sr,ru}`), MapLibre maps.
 - Public pages: `/` and `/guest`, `/host`, `/support`, privacy, terms,
   `/delete-account`, `/child-safety`. Copy lives in `lib/public-pages-copy.ts`
   and the locale files.
-- Dashboard (`app/(protected)/`): dashboard, events, venues, map, reports
-  (Tulum admins). `proxy.ts` puts these behind Clerk sign-in.
+- Dashboard (`app/(protected)/`): dashboard, events, venues, map, and for
+  Tulum admins reports and videos ([social-videos.md](social-videos.md#dashboard-page)).
+  `proxy.ts` puts these behind Clerk sign-in.
 - `components/<feature>/` holds a dashboard feature's pieces:
   `venue-dialog/`, `event-dialog/`, `events-table/`, `event-stats/`,
-  `events-map/`, `venues-page/`, `reports-page/`. `components/common/` holds
-  shared form pieces (`image-upload`, `location-picker`, `use-image-file`).
-  `components/ui/` is the shadcn kit; keep it.
+  `events-map/`, `venues-page/`, `reports-page/`, `social-videos-page/`.
+  `components/common/` holds shared form pieces (`image-upload`,
+  `location-picker`, `use-image-file`). `components/ui/` is the shadcn kit;
+  keep it.
 - `lib/api-client.ts`: browser calls to the site's own `/api/*` routes.
