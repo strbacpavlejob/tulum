@@ -18,8 +18,16 @@ review and check before merging.
 
 - Each push to `main` builds both projects; a project the push doesn't touch
   reports "Skipped - Not affected".
-- Installs use the workspace `pnpm-lock.yaml` (frozen), so a dependency change
-  must update the lockfile in the same commit.
+- Installs run `pnpm install --no-frozen-lockfile` from the workspace
+  `pnpm-lock.yaml`, over the `node_modules` of the previous build (Vercel
+  restores its cache), so a dependency change must update the lockfile in the
+  same commit, and which copy of a package pnpm hoists can differ from a fresh
+  install.
+- `@hookform/resolvers` imports `zod` without declaring it, so it used whichever
+  zod pnpm had hoisted. Remotion brought zod 4.6.7 beside the site's 4.4.3, and
+  on 30 November the site's build failed type-checking the forms'
+  `zodResolver` calls. The root `pnpm.packageExtensions` makes zod its peer, so
+  it always gets the site's own.
 - The site's `next build` type-checks every `.ts` file in `apps/host`, which is
   why `apps/host/tsconfig.json` excludes the Deno edge functions.
 - One `@types/react` version for the whole workspace (root `pnpm.overrides`):

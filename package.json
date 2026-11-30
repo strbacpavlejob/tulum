@@ -29,6 +29,11 @@
       "@nestjs/core"
     ],
     "packageExtensions": {
+      "@hookform/resolvers": {
+        "peerDependencies": {
+          "zod": "*"
+        }
+      },
       "@nestjs/swagger": {
         "peerDependencies": {
           "typescript": "*"
