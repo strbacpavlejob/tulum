@@ -69,6 +69,8 @@ export type WorkerMessage =
       stage: 'browser' | 'bundle' | 'render';
       progress: number;
     }
+  /* Chrome and the bundle are ready and the render's timeout starts. */
+  | { type: 'started' }
   | { type: 'done'; output: RenderOutput }
   | { type: 'error'; error: string };
 
@@ -137,6 +139,7 @@ export async function runRenderJob(
 
   const { cancelSignal, cancel } = makeCancelSignal();
   const timer = setTimeout(cancel, job.timeoutMs);
+  report({ type: 'started' });
   const renderStarted = Date.now();
   try {
     const inputProps = job.props as unknown as Record<string, unknown>;

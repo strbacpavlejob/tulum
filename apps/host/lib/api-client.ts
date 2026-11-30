@@ -475,23 +475,38 @@ export interface SocialVideoPlan {
   error?: string;
 }
 
-/** A preview render's answer: the video, or why there is none. */
-export type SocialVideoPreview =
-  | {
-      outcome: "rendered";
-      video: {
-        script: { title: string; subtitle: string };
-        events: SocialVideoEvent[];
-        music: SocialVideoMusic;
-        captions: Record<SocialVideoPlatform, string>;
-        videoUrl: string;
-        coverUrl: string;
-        durationSeconds: number;
-      };
-    }
-  | { outcome: "too-few-events"; eligible: number; picked: number }
+/**
+ * The latest preview, which the API renders in the background and keeps
+ * while its files exist: rendering, or what came of it.
+ */
+export interface SocialVideoPreview {
+  status: "rendering" | "rendered" | "too-few-events" | "failed";
+  theme: SocialVideoTheme;
+  startedAt: string;
+  finishedAt: string | null;
+  /** While rendering: Chrome's download (the first render after an API
+   * deploy), the bundle or the frames, and how far it is (0 to 1). */
+  stage: "browser" | "bundle" | "render" | null;
+  progress: number | null;
+  eligible: number | null;
+  picked: number | null;
+  error: string | null;
+  video: {
+    title: string;
+    durationSeconds: number;
+    videoUrl: string;
+    coverUrl: string;
+    events: SocialVideoEvent[];
+    music: SocialVideoMusic | null;
+    captions: Record<SocialVideoPlatform, string>;
+  } | null;
+}
+
+/** Asking for a preview answers at once; the render goes on behind. */
+export type SocialVideoPreviewStart =
+  | { outcome: "started"; preview: SocialVideoPreview }
   | { outcome: "in-progress" }
-  | { outcome: "failed"; error?: string };
+  | { outcome: "failed"; error: string };
 
 export type SocialVideoAction = "approve" | "confirm" | "abandon" | "retry";
 
@@ -534,11 +549,19 @@ export function getSocialVideos(): Promise<SocialVideo[]> {
   return socialVideosRequest("");
 }
 
-/** Renders a video now to look at; nothing is recorded or published. */
+/** Starts a preview render; nothing is recorded or published. */
 export function renderSocialVideoPreview(
   theme: SocialVideoTheme,
-): Promise<SocialVideoPreview> {
+): Promise<SocialVideoPreviewStart> {
   return socialVideosRequest(`/generate?theme=${theme}`, "POST");
+}
+
+/** The latest preview, rendering or done; null before the first. */
+export async function getSocialVideoPreview(): Promise<SocialVideoPreview | null> {
+  const { preview } = await socialVideosRequest<{
+    preview: SocialVideoPreview | null;
+  }>("/preview");
+  return preview;
 }
 
 /** An admin's step on a video; the answer is the video as it is now. */

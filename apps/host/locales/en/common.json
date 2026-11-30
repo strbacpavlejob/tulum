@@ -915,15 +915,22 @@
       },
       "preview": {
         "title": "Preview",
-        "description": "Renders a video now for you to look at. Nothing is recorded or published. It takes a few minutes.",
+        "description": "Renders a video now for you to look at. Nothing is recorded or published. It renders in the background and takes a few minutes.",
         "theme": "Theme",
         "render": "Render a preview now",
-        "rendering": "Rendering… it takes a few minutes; keep this page open.",
-        "noAnswer": "No preview came back ({{error}}). If the page stopped waiting, the API still finishes the render: look for social-videos.rendered in its logs.",
+        "noAnswer": "The render didn't start ({{error}}). Try again.",
         "inProgress": "Another render is running. Try again in a few minutes.",
-        "failed": "The render didn't start: {{error}}",
+        "failed": "The preview failed: {{error}}",
         "tooFewEvents": "Not enough events for a video: {{picked}} picked of {{eligible}} eligible.",
-        "needsR2": "Set up R2 first: previews are stored there."
+        "needsR2": "Set up R2 first: previews are stored there.",
+        "latest": "Latest preview: {{theme}}, {{date}}",
+        "stages": {
+          "starting": "Starting the render…",
+          "browser": "Downloading Chrome, as the first render after each API deploy does: {{percent}}%",
+          "bundle": "Preparing the video template: {{percent}}%",
+          "render": "Rendering the frames: {{percent}}%"
+        },
+        "leave": "You can leave this page; the preview shows here when it's ready."
       },
       "video": {
         "duration": "{{seconds}} s",

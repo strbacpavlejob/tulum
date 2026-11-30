@@ -1,5 +1,6 @@
 import { ForbiddenException, Injectable } from '@nestjs/common';
 import { parseDbTimestamp } from '../common/db-timestamp';
+import { countInChunks, selectInChunks } from '../common/in-chunks';
 import { SupabaseService } from '../supabase/supabase.service';
 
 enum EventStatus {
@@ -46,41 +47,50 @@ export class StatisticsService {
     }
     const targetVenueIds = venueId ? [venueId] : venueIds;
 
-    // 2. Get event IDs
-    let eventsQuery = this.db
-      .from('events')
-      .select('id')
-      .in('venue_id', targetVenueIds);
-    if (eventId) eventsQuery = eventsQuery.eq('id', eventId);
-
-    const { data: events, error: eventsError } = await eventsQuery;
+    // 2. Get event IDs. A host can have hundreds of venues (the imported
+    // ones), so venue and event ids go in slices: one long .in() list made
+    // a URL PostgREST refused.
+    const { data: events, error: eventsError } = await selectInChunks<{
+      id: string;
+    }>(targetVenueIds, (slice) => {
+      const query = this.db.from('events').select('id').in('venue_id', slice);
+      return eventId ? query.eq('id', eventId) : query;
+    });
     if (eventsError) throw eventsError;
 
-    const eventIds = events?.map((e) => e.id as string) ?? [];
+    const eventIds = events.map((e) => e.id);
     if (eventIds.length === 0) return this.emptyStats();
 
     // 3. Parallel stat counts
     const [seenResult, savedResult, ticketResult, visitedResult] =
       await Promise.all([
-        this.db
-          .from('event_engagements')
-          .select('id', { count: 'exact', head: true })
-          .eq('engagement_type', 'seen')
-          .in('event_id', eventIds),
-        this.db
-          .from('event_engagements')
-          .select('id', { count: 'exact', head: true })
-          .eq('engagement_type', 'saved')
-          .in('event_id', eventIds),
-        this.db
-          .from('tickets')
-          .select('id', { count: 'exact', head: true })
-          .in('event_id', eventIds),
-        this.db
-          .from('event_sessions')
-          .select('user_id', { count: 'exact', head: false })
-          .in('event_id', eventIds)
-          .not('entered_at', 'is', null),
+        countInChunks(eventIds, (slice) =>
+          this.db
+            .from('event_engagements')
+            .select('id', { count: 'exact', head: true })
+            .eq('engagement_type', 'seen')
+            .in('event_id', slice),
+        ),
+        countInChunks(eventIds, (slice) =>
+          this.db
+            .from('event_engagements')
+            .select('id', { count: 'exact', head: true })
+            .eq('engagement_type', 'saved')
+            .in('event_id', slice),
+        ),
+        countInChunks(eventIds, (slice) =>
+          this.db
+            .from('tickets')
+            .select('id', { count: 'exact', head: true })
+            .in('event_id', slice),
+        ),
+        selectInChunks<{ user_id: string }>(eventIds, (slice) =>
+          this.db
+            .from('event_sessions')
+            .select('user_id')
+            .in('event_id', slice)
+            .not('entered_at', 'is', null),
+        ),
       ]);
 
     if (seenResult.error) throw seenResult.error;
@@ -88,9 +98,7 @@ export class StatisticsService {
     if (ticketResult.error) throw ticketResult.error;
     if (visitedResult.error) throw visitedResult.error;
 
-    const uniqueVisitors = new Set(
-      visitedResult.data?.map((s: { user_id: string }) => s.user_id) ?? [],
-    );
+    const uniqueVisitors = new Set(visitedResult.data.map((s) => s.user_id));
 
     // 4. Chart data (try RPC first, fall back to manual 90-day aggregation)
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -165,43 +173,51 @@ export class StatisticsService {
     }
 
     const [viewsData, bookmarksData, attendedData] = await Promise.all([
-      this.db
-        .from('event_engagements')
-        .select('created_at')
-        .eq('engagement_type', 'seen')
-        .in('event_id', eventIds)
-        .gte('created_at', startDate.toISOString())
-        .lte('created_at', endDate.toISOString()),
-      this.db
-        .from('event_engagements')
-        .select('created_at')
-        .eq('engagement_type', 'saved')
-        .in('event_id', eventIds)
-        .gte('created_at', startDate.toISOString())
-        .lte('created_at', endDate.toISOString()),
-      this.db
-        .from('event_sessions')
-        .select('entered_at, user_id')
-        .not('entered_at', 'is', null)
-        .in('event_id', eventIds)
-        .gte('entered_at', startDate.toISOString())
-        .lte('entered_at', endDate.toISOString()),
+      selectInChunks<{ created_at: string }>(eventIds, (slice) =>
+        this.db
+          .from('event_engagements')
+          .select('created_at')
+          .eq('engagement_type', 'seen')
+          .in('event_id', slice)
+          .gte('created_at', startDate.toISOString())
+          .lte('created_at', endDate.toISOString()),
+      ),
+      selectInChunks<{ created_at: string }>(eventIds, (slice) =>
+        this.db
+          .from('event_engagements')
+          .select('created_at')
+          .eq('engagement_type', 'saved')
+          .in('event_id', slice)
+          .gte('created_at', startDate.toISOString())
+          .lte('created_at', endDate.toISOString()),
+      ),
+      selectInChunks<{ entered_at: string; user_id: string }>(
+        eventIds,
+        (slice) =>
+          this.db
+            .from('event_sessions')
+            .select('entered_at, user_id')
+            .not('entered_at', 'is', null)
+            .in('event_id', slice)
+            .gte('entered_at', startDate.toISOString())
+            .lte('entered_at', endDate.toISOString()),
+      ),
     ]);
 
-    viewsData.data?.forEach((e: { created_at: string }) => {
+    viewsData.data.forEach((e) => {
       const key = e.created_at.split('T')[0];
       const entry = dateMap.get(key);
       if (entry) entry.views++;
     });
 
-    bookmarksData.data?.forEach((e: { created_at: string }) => {
+    bookmarksData.data.forEach((e) => {
       const key = e.created_at.split('T')[0];
       const entry = dateMap.get(key);
       if (entry) entry.bookmarks++;
     });
 
     const attendedByDate = new Map<string, Set<string>>();
-    attendedData.data?.forEach((s: { entered_at: string; user_id: string }) => {
+    attendedData.data.forEach((s) => {
       const key = s.entered_at.split('T')[0];
       if (!attendedByDate.has(key)) attendedByDate.set(key, new Set());
       attendedByDate.get(key)!.add(s.user_id);
@@ -217,35 +233,49 @@ export class StatisticsService {
   }
 
   private async buildEventsTableManually(venueIds: string[]) {
-    const { data: eventsWithVenues } = await this.db
-      .from('events')
-      .select(
-        'id, title, status, start_date_time, end_date_time, venue_id, venues(name)',
-      )
-      .in('venue_id', venueIds)
-      .order('start_date_time', { ascending: false });
+    const { data: eventsWithVenues } = await selectInChunks<EventWithVenue>(
+      venueIds,
+      (slice) =>
+        this.db
+          .from('events')
+          .select(
+            'id, title, status, start_date_time, end_date_time, venue_id, venues(name)',
+          )
+          .in('venue_id', slice),
+    );
+    if (eventsWithVenues.length === 0) return [];
+    // Newest first across the slices, as one query ordered them.
+    eventsWithVenues.sort((a, b) =>
+      (b.start_date_time ?? '').localeCompare(a.start_date_time ?? ''),
+    );
 
-    if (!eventsWithVenues || eventsWithVenues.length === 0) return [];
-
-    const ids = eventsWithVenues.map((e) => (e as { id: string }).id);
+    const ids = eventsWithVenues.map((e) => e.id);
 
     const [seenEng, savedEng, ticketsData, sessionsData] = await Promise.all([
-      this.db
-        .from('event_engagements')
-        .select('event_id, id')
-        .eq('engagement_type', 'seen')
-        .in('event_id', ids),
-      this.db
-        .from('event_engagements')
-        .select('event_id, id')
-        .eq('engagement_type', 'saved')
-        .in('event_id', ids),
-      this.db.from('tickets').select('event_id, id').in('event_id', ids),
-      this.db
-        .from('event_sessions')
-        .select('event_id, user_id')
-        .not('entered_at', 'is', null)
-        .in('event_id', ids),
+      selectInChunks<{ event_id: string }>(ids, (slice) =>
+        this.db
+          .from('event_engagements')
+          .select('event_id, id')
+          .eq('engagement_type', 'seen')
+          .in('event_id', slice),
+      ),
+      selectInChunks<{ event_id: string }>(ids, (slice) =>
+        this.db
+          .from('event_engagements')
+          .select('event_id, id')
+          .eq('engagement_type', 'saved')
+          .in('event_id', slice),
+      ),
+      selectInChunks<{ event_id: string }>(ids, (slice) =>
+        this.db.from('tickets').select('event_id, id').in('event_id', slice),
+      ),
+      selectInChunks<{ event_id: string; user_id: string }>(ids, (slice) =>
+        this.db
+          .from('event_sessions')
+          .select('event_id, user_id')
+          .not('entered_at', 'is', null)
+          .in('event_id', slice),
+      ),
     ]);
 
     const seenByEvent: Record<string, number> = {};
@@ -253,23 +283,22 @@ export class StatisticsService {
     const ticketsByEvent: Record<string, number> = {};
     const attendeesByEvent: Record<string, Set<string>> = {};
 
-    seenEng.data?.forEach((e: { event_id: string }) => {
+    seenEng.data.forEach((e) => {
       seenByEvent[e.event_id] = (seenByEvent[e.event_id] ?? 0) + 1;
     });
-    savedEng.data?.forEach((e: { event_id: string }) => {
+    savedEng.data.forEach((e) => {
       savedByEvent[e.event_id] = (savedByEvent[e.event_id] ?? 0) + 1;
     });
-    ticketsData.data?.forEach((t: { event_id: string }) => {
+    ticketsData.data.forEach((t) => {
       ticketsByEvent[t.event_id] = (ticketsByEvent[t.event_id] ?? 0) + 1;
     });
-    sessionsData.data?.forEach((s: { event_id: string; user_id: string }) => {
+    sessionsData.data.forEach((s) => {
       if (!attendeesByEvent[s.event_id])
         attendeesByEvent[s.event_id] = new Set();
       attendeesByEvent[s.event_id].add(s.user_id);
     });
 
-    return eventsWithVenues.map((event) => {
-      const e = event as unknown as EventWithVenue;
+    return eventsWithVenues.map((e) => {
       const views = seenByEvent[e.id] ?? 0;
       const bookmarks = savedByEvent[e.id] ?? 0;
       const tickets = ticketsByEvent[e.id] ?? 0;

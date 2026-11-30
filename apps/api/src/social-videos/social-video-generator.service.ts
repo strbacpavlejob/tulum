@@ -66,6 +66,7 @@ import type {
   VideoTheme,
 } from './video-props';
 import {
+  RenderProgress,
   VIDEO_CACHE_DIR,
   VideoRendererService,
 } from './video-renderer.service';
@@ -92,6 +93,8 @@ export interface GenerateInput {
   /** Trending sounds for the manual TikTok hint, if the refresh found any. */
   trending?: TrendingSound[];
   now?: Date;
+  /** Told how the render gets on, as well as the logs. */
+  onProgress?: RenderProgress;
 }
 
 export interface RenderedVideo {
@@ -340,7 +343,7 @@ export class SocialVideoGeneratorService {
           gl: config.chromiumGl,
           parallelEncoding: config.parallelEncoding,
         },
-        this.progressLogger(theme, date),
+        this.progressLogger(theme, date, input.onProgress),
       );
 
       const name = dryRun
@@ -627,9 +630,14 @@ export class SocialVideoGeneratorService {
     };
   }
 
-  private progressLogger(theme: VideoTheme, date: string) {
+  private progressLogger(
+    theme: VideoTheme,
+    date: string,
+    onProgress?: RenderProgress,
+  ): RenderProgress {
     let logged = -1;
-    return (stage: string, progress: number) => {
+    return (stage, progress) => {
+      onProgress?.(stage, progress);
       const quarter = Math.floor(progress * 4);
       if (stage === 'render' && quarter !== logged) {
         logged = quarter;

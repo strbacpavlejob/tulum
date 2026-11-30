@@ -917,15 +917,22 @@
       },
       "preview": {
         "title": "Pregled",
-        "description": "Renderuje video sada, da ga pogledaš. Ništa se ne beleži niti objavljuje. Traje nekoliko minuta.",
+        "description": "Renderuje video sada, da ga pogledaš. Ništa se ne beleži niti objavljuje. Renderuje se u pozadini i traje nekoliko minuta.",
         "theme": "Tema",
         "render": "Renderuj pregled sada",
-        "rendering": "Renderuje se… traje nekoliko minuta, ostavi stranicu otvorenom.",
-        "noAnswer": "Pregled nije stigao ({{error}}). Ako je stranica prestala da čeka, API ipak završava renderovanje: potraži social-videos.rendered u njegovim logovima.",
+        "noAnswer": "Renderovanje nije pokrenuto ({{error}}). Pokušaj ponovo.",
         "inProgress": "Drugo renderovanje je u toku. Pokušaj ponovo za nekoliko minuta.",
-        "failed": "Renderovanje nije pokrenuto: {{error}}",
+        "failed": "Pregled nije uspeo: {{error}}",
         "tooFewEvents": "Nema dovoljno događaja za video: izabrano {{picked}} od {{eligible}} koji odgovaraju.",
-        "needsR2": "Prvo podesi R2: pregledi se čuvaju tamo."
+        "needsR2": "Prvo podesi R2: pregledi se čuvaju tamo.",
+        "latest": "Poslednji pregled: {{theme}}, {{date}}",
+        "stages": {
+          "starting": "Pokreće se renderovanje…",
+          "browser": "Preuzima se Chrome, kao pri prvom renderovanju posle svakog objavljivanja API-ja: {{percent}}%",
+          "bundle": "Priprema se šablon videa: {{percent}}%",
+          "render": "Renderuju se kadrovi: {{percent}}%"
+        },
+        "leave": "Možeš da napustiš stranicu; pregled se pojavljuje ovde kad bude spreman."
       },
       "video": {
         "duration": "{{seconds}} s",

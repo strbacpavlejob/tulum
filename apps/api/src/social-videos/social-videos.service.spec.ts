@@ -422,6 +422,13 @@ function setEnv(values: Record<string, string>) {
   for (const [key, value] of Object.entries(values)) process.env[key] = value;
 }
 
+/* Waits for the preview rendering in the background. */
+const previewDone = (service: SocialVideosService) =>
+  (service as unknown as { previewRun: Promise<void> }).previewRun;
+
+/* Lets the promise callbacks waiting now run. */
+const settle = () => new Promise((resolve) => setImmediate(resolve));
+
 describe('SocialVideosService', () => {
   beforeEach(() => {
     for (const key of Object.keys(process.env)) {
@@ -858,14 +865,16 @@ describe('SocialVideosService', () => {
         now: at('09:00'),
       });
 
-      // Within the render's time: it may still be running elsewhere.
+      // Within the time Chrome's download, the bundle and the render may
+      // take (55 minutes): it may still be running elsewhere.
       await service.tick(at('09:10'));
+      await service.tick(at('09:50'));
       expect(history.videos[0].renderStatus).toBe('rendering');
 
-      await service.tick(at('09:30'));
+      await service.tick(at('10:00'));
       expect(history.videos[0].renderStatus).toBe('failed');
 
-      await service.tick(at('09:40'));
+      await service.tick(at('10:10'));
       expect(history.videos[0].renderStatus).toBe('rendered');
       expect(generate).toHaveBeenCalledTimes(1);
     });
@@ -1035,12 +1044,131 @@ describe('SocialVideosService', () => {
       const { service, history, generate } = setup();
 
       await service.generateNow({ dryRun: true, now: at('15:00') });
+      await previewDone(service);
 
       expect(generate.mock.calls[0][0]).toMatchObject({
         theme: 'culture',
         dryRun: true,
       });
       expect(history.videos).toEqual([]);
+    });
+  });
+
+  // A render takes minutes, longer than a request may (Vercel cut the
+  // dashboard's at 5), so a preview answers at once and renders behind.
+  describe('previews in the background', () => {
+    it('answers at once and keeps the result for the dashboard', async () => {
+      const { service, generate, redis } = setup();
+      let finish = () => {};
+      generate.mockImplementationOnce(async (input: GenerateInput) => {
+        input.onProgress?.('browser', 0.5);
+        await new Promise<void>((resolve) => (finish = resolve));
+        return { outcome: 'rendered', video: rendered('preview') };
+      });
+
+      const answer = await service.generateNow({
+        theme: 'clubs',
+        dryRun: true,
+        now: at('15:00'),
+      });
+
+      expect(answer).toMatchObject({
+        outcome: 'started',
+        preview: { status: 'rendering', theme: 'clubs' },
+      });
+      await settle();
+      expect(await service.latestPreview(at('15:01'))).toMatchObject({
+        status: 'rendering',
+        stage: 'browser',
+        progress: 0.5,
+      });
+      expect(redis.has('social-videos:lock')).toBe(true);
+
+      finish();
+      await previewDone(service);
+
+      expect(await service.latestPreview(at('15:05'))).toMatchObject({
+        status: 'rendered',
+        stage: null,
+        video: {
+          videoUrl: expect.stringContaining('preview'),
+          captions: { instagram: expect.any(String) },
+        },
+      });
+      expect(redis.has('social-videos:lock')).toBe(false);
+    });
+
+    it('says another render is running instead of starting a second', async () => {
+      const { service, generate, redis } = setup();
+      redis.set('social-videos:lock', { at: 'earlier' });
+
+      await expect(
+        service.generateNow({ dryRun: true, now: at('15:00') }),
+      ).resolves.toEqual({ outcome: 'in-progress' });
+      expect(generate).not.toHaveBeenCalled();
+    });
+
+    it('keeps a failed preview with its error, and lets go of the lock', async () => {
+      const { service, generate, redis } = setup();
+      generate.mockRejectedValueOnce(new Error('Chrome would not start'));
+
+      await service.generateNow({ dryRun: true, now: at('15:00') });
+      await previewDone(service);
+
+      expect(await service.latestPreview(at('15:05'))).toMatchObject({
+        status: 'failed',
+        error: 'Chrome would not start',
+      });
+      expect(redis.has('social-videos:lock')).toBe(false);
+    });
+
+    it('keeps too few events as the answer', async () => {
+      const { service, generate } = setup();
+      generate.mockResolvedValueOnce({
+        outcome: 'too-few-events',
+        eligible: 2,
+        picked: 2,
+      });
+
+      await service.generateNow({ dryRun: true, now: at('15:00') });
+      await previewDone(service);
+
+      expect(await service.latestPreview(at('15:05'))).toMatchObject({
+        status: 'too-few-events',
+        eligible: 2,
+        picked: 2,
+      });
+    });
+
+    it('calls a preview still rendering after every timeout ran out cut off', async () => {
+      const { service, redis } = setup();
+      redis.set('social-videos:last-preview', {
+        status: 'rendering',
+        theme: 'week',
+        date: '2026-12-01',
+        startedAt: at('09:00').toISOString(),
+        stage: 'render',
+        progress: 0.4,
+      });
+
+      expect(await service.latestPreview(at('09:30'))).toMatchObject({
+        status: 'rendering',
+      });
+      expect(await service.latestPreview(at('11:00'))).toMatchObject({
+        status: 'failed',
+        stage: null,
+      });
+    });
+
+    it('shows the daily dry run as the latest preview too', async () => {
+      process.env.SOCIAL_VIDEO_DRY_RUN = 'true';
+      const { service } = setup();
+
+      await service.tick(at('09:10'));
+
+      expect(await service.latestPreview(at('09:20'))).toMatchObject({
+        status: 'rendered',
+      });
     });
   });
 });

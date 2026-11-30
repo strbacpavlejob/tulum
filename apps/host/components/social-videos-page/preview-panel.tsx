@@ -19,12 +19,10 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import { Spinner } from "@/components/ui/spinner";
-import {
-  renderSocialVideoPreview,
-  type SocialVideoPreview,
-  type SocialVideoTheme,
-} from "@/lib/api-client";
+import type { SocialVideoTheme } from "@/lib/api-client";
 import { CaptionBox } from "./caption-box";
+import { useSocialVideoPreview } from "./use-social-video-preview";
+import { formatVideoTime } from "./video-dates";
 import { VideoDetails } from "./video-details";
 import { VideoPlayer } from "./video-player";
 import { THEMES } from "./video-statuses";
@@ -37,34 +35,20 @@ interface PreviewPanelProps {
 
 /**
  * Renders a video now to look at (a dry run: nothing is recorded or
- * published). It takes minutes, and a preview of the same day and theme
- * replaces the last one's file, hence the cache-busting query.
+ * published). The API renders it in the background and keeps the latest
+ * preview, so it shows here whenever the page is opened. A preview of the
+ * same day and theme replaces the last one's file, hence the version query.
  */
 export function PreviewPanel({ todayTheme, canRender }: PreviewPanelProps) {
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
   const [theme, setTheme] = useState<SocialVideoTheme>(todayTheme ?? "week");
-  const [rendering, setRendering] = useState(false);
-  const [result, setResult] = useState<SocialVideoPreview | null>(null);
-  const [failure, setFailure] = useState<string | null>(null);
-
-  const render = async () => {
-    setRendering(true);
-    setResult(null);
-    setFailure(null);
-    try {
-      const preview = await renderSocialVideoPreview(theme);
-      if (preview.outcome === "rendered") {
-        const version = `?v=${Date.now()}`;
-        preview.video.videoUrl += version;
-        preview.video.coverUrl += version;
-      }
-      setResult(preview);
-    } catch (error) {
-      setFailure(error instanceof Error ? error.message : String(error));
-    } finally {
-      setRendering(false);
-    }
-  };
+  const { preview, rendering, starting, notice, start } =
+    useSocialVideoPreview();
+  const busy = starting || rendering;
+  const version = preview?.finishedAt
+    ? `?v=${Date.parse(preview.finishedAt)}`
+    : "";
+  const percent = Math.round((preview?.progress ?? 0) * 100);
 
   return (
     <Card>
@@ -79,7 +63,7 @@ export function PreviewPanel({ todayTheme, canRender }: PreviewPanelProps) {
           <Select
             value={theme}
             onValueChange={(value) => setTheme(value as SocialVideoTheme)}
-            disabled={rendering}
+            disabled={busy}
           >
             <SelectTrigger
               className="w-60"
@@ -96,10 +80,10 @@ export function PreviewPanel({ todayTheme, canRender }: PreviewPanelProps) {
             </SelectContent>
           </Select>
           <Button
-            disabled={rendering || !canRender}
-            onClick={() => void render()}
+            disabled={busy || !canRender}
+            onClick={() => void start(theme)}
           >
-            {rendering ? <Spinner /> : <IconPlayerPlay />}
+            {busy ? <Spinner /> : <IconPlayerPlay />}
             {t("dashboard.socialVideosPage.preview.render")}
           </Button>
         </div>
@@ -109,63 +93,84 @@ export function PreviewPanel({ todayTheme, canRender }: PreviewPanelProps) {
             {t("dashboard.socialVideosPage.preview.needsR2")}
           </p>
         )}
-        {rendering ? (
-          <p className="text-muted-foreground">
-            {t("dashboard.socialVideosPage.preview.rendering")}
-          </p>
-        ) : null}
-        {failure ? (
-          <p className="text-destructive">
-            {t("dashboard.socialVideosPage.preview.noAnswer", {
-              error: failure,
-            })}
-          </p>
-        ) : null}
-        {result?.outcome === "in-progress" ? (
+        {notice?.kind === "inProgress" ? (
           <p>{t("dashboard.socialVideosPage.preview.inProgress")}</p>
         ) : null}
-        {result?.outcome === "failed" ? (
+        {notice && notice.kind !== "inProgress" ? (
+          <p className="text-destructive">
+            {t(`dashboard.socialVideosPage.preview.${notice.kind}`, {
+              error: notice.error,
+            })}
+          </p>
+        ) : null}
+
+        {preview ? (
+          <p className="text-muted-foreground">
+            {t("dashboard.socialVideosPage.preview.latest", {
+              theme: t(`dashboard.socialVideosPage.themes.${preview.theme}`),
+              date: formatVideoTime(
+                preview.finishedAt ?? preview.startedAt,
+                i18n.language,
+              ),
+            })}
+          </p>
+        ) : null}
+        {preview?.status === "rendering" ? (
+          <div className="flex flex-col gap-1">
+            <p className="flex items-center gap-2 font-medium">
+              <Spinner />
+              {t(
+                `dashboard.socialVideosPage.preview.stages.${preview.stage ?? "starting"}`,
+                { percent },
+              )}
+            </p>
+            <p className="text-muted-foreground">
+              {t("dashboard.socialVideosPage.preview.leave")}
+            </p>
+          </div>
+        ) : null}
+        {preview?.status === "failed" ? (
           <p className="text-destructive">
             {t("dashboard.socialVideosPage.preview.failed", {
-              error: result.error ?? "",
+              error: preview.error ?? "",
             })}
           </p>
         ) : null}
-        {result?.outcome === "too-few-events" ? (
+        {preview?.status === "too-few-events" ? (
           <p>
             {t("dashboard.socialVideosPage.preview.tooFewEvents", {
-              picked: result.picked,
-              eligible: result.eligible,
+              picked: preview.picked,
+              eligible: preview.eligible,
             })}
           </p>
         ) : null}
-        {result?.outcome === "rendered" ? (
+        {preview?.status === "rendered" && preview.video ? (
           <div className="flex flex-col gap-4 sm:flex-row">
             <VideoPlayer
-              videoUrl={result.video.videoUrl}
-              coverUrl={result.video.coverUrl}
+              videoUrl={preview.video.videoUrl + version}
+              coverUrl={preview.video.coverUrl + version}
             />
             <div className="flex min-w-0 flex-1 flex-col gap-3">
               <p className="font-medium">
-                {result.video.script.title}
+                {preview.video.title}
                 <span className="text-muted-foreground font-normal">
                   {" · "}
                   {t("dashboard.socialVideosPage.video.duration", {
-                    seconds: Math.round(result.video.durationSeconds),
+                    seconds: Math.round(preview.video.durationSeconds),
                   })}
                 </span>
               </p>
               <VideoDetails
-                events={result.video.events}
-                music={result.video.music}
+                events={preview.video.events}
+                music={preview.video.music}
               />
               <CaptionBox
                 label={t("dashboard.socialVideosPage.platforms.instagram")}
-                caption={result.video.captions.instagram}
+                caption={preview.video.captions.instagram}
               />
               <CaptionBox
                 label={t("dashboard.socialVideosPage.platforms.tiktok")}
-                caption={result.video.captions.tiktok}
+                caption={preview.video.captions.tiktok}
               />
             </div>
           </div>
