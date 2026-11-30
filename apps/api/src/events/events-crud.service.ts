@@ -4,6 +4,7 @@ import {
   NotFoundException,
 } from '@nestjs/common';
 import { withUtcEventTimes } from '../common/db-timestamp';
+import { selectInChunks } from '../common/in-chunks';
 import { assertStoredPictureUrl } from '../common/stored-picture-url';
 import { R2Service } from '../r2/r2.service';
 import { SupabaseService } from '../supabase/supabase.service';
@@ -32,14 +33,17 @@ export class EventsCrudService {
     if (venuesError) throw venuesError;
     if (!venues || venues.length === 0) return [];
 
-    const venueIds = venues.map((v) => v.id as string);
-    let query = this.db.from(EVENTS_TABLE).select('*').in('venue_id', venueIds);
-    if (venueId) query = query.eq('venue_id', venueId);
-    if (status) query = query.eq('status', status);
-
-    const { data, error } = await query;
+    const owned = venues.map((v) => v.id as string);
+    // A host can have hundreds of venues (the imported ones): the ids go in
+    // slices, or the request's URL grows past what PostgREST takes.
+    const venueIds = venueId ? owned.filter((id) => id === venueId) : owned;
+    const { data, error } = await selectInChunks(venueIds, (slice) => {
+      let query = this.db.from(EVENTS_TABLE).select('*').in('venue_id', slice);
+      if (status) query = query.eq('status', status);
+      return query;
+    });
     if (error) throw error;
-    return (data ?? []).map(withUtcEventTimes);
+    return data.map(withUtcEventTimes);
   }
 
   /** GET /events/:id */

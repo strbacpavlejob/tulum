@@ -174,3 +174,72 @@ describe('EventsCrudService raw event routes (host dashboard)', () => {
     );
   });
 });
+
+// PostgREST puts an .in() list in the URL and refuses one over about 16 KB,
+// some 400 UUIDs: an account with all 629 imported venues got a 500 on GET
+// /events. These tables are filtered by eq() and in() like the real ones.
+describe('EventsCrudService for a host with hundreds of venues', () => {
+  const MAX_IN_VALUES = 400;
+  const venues = Array.from({ length: 629 }, (_, i) => ({
+    id: `venue-${i}`,
+    host_id: HOST,
+  }));
+  const events = Array.from({ length: 30 }, (_, i) => ({
+    id: `event-${i}`,
+    venue_id: `venue-${i * 20}`,
+    status: i % 2 ? 'active' : 'draft',
+    start_date_time: '2026-12-05T20:00:00',
+    end_date_time: '2026-12-05T23:00:00',
+  }));
+
+  function serviceWith(tables: Record<string, Row[]>) {
+    const filtered = (table: string) => {
+      let rows = [...(tables[table] ?? [])];
+      let tooLong = false;
+      const query = {
+        select: () => query,
+        eq: (column: string, value: unknown) => {
+          rows = rows.filter((row) => row[column] === value);
+          return query;
+        },
+        in: (column: string, values: unknown[]) => {
+          if (values.length > MAX_IN_VALUES) tooLong = true;
+          rows = rows.filter((row) => values.includes(row[column]));
+          return query;
+        },
+        then: (
+          resolve: (value: Result) => unknown,
+          reject: (reason: unknown) => unknown,
+        ) =>
+          Promise.resolve<Result>(
+            tooLong
+              ? { data: null, error: { message: 'HeadersOverflowError' } }
+              : { data: rows, error: null },
+          ).then(resolve, reject),
+      };
+      return query;
+    };
+    const client = {
+      getClient: () => ({ from: filtered }),
+    } as unknown as SupabaseService;
+    return new EventsCrudService(client, {} as R2Service);
+  }
+
+  it('GET /events lists the events of every venue', async () => {
+    const listed = await serviceWith({ venues, events }).getEvents(HOST);
+
+    expect(listed.map((e) => (e as Row).id)).toEqual(events.map((e) => e.id));
+  });
+
+  it('GET /events keeps the venue and status filters', async () => {
+    const service = serviceWith({ venues, events });
+
+    await expect(service.getEvents(HOST, 'venue-20')).resolves.toEqual([
+      expect.objectContaining({ id: 'event-1' }),
+    ]);
+    await expect(
+      service.getEvents(HOST, undefined, 'active'),
+    ).resolves.toHaveLength(15);
+    await expect(service.getEvents(HOST, 'someone-elses')).resolves.toEqual([]);
+  });
+});
