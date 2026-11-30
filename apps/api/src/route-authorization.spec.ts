@@ -176,6 +176,7 @@ const instagramStoriesService = {
 const socialVideosService = {
   plan: resolved({}),
   list: resolved([]),
+  latestPreview: resolved(null),
   generateNow: resolved({}),
   tick: resolved({}),
   approve: resolved({}),
@@ -638,6 +639,7 @@ describe('Route authorization (BUG-004)', () => {
       // Reels and TikTok videos
       ['get', '/social-videos/plan'],
       ['get', '/social-videos'],
+      ['get', '/social-videos/preview'],
       ['post', '/social-videos/generate?dryRun=true'],
       ['post', '/social-videos/tick'],
       ['post', `/social-videos/${EVENT_ID}/approve`],

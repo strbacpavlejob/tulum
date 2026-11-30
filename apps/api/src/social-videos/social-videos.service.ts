@@ -13,10 +13,7 @@ import {
   SweepResult,
 } from './social-video-cleanup.service';
 import { SocialVideoConfig, socialVideoConfig } from './social-video-config';
-import {
-  GenerateResult,
-  SocialVideoGeneratorService,
-} from './social-video-generator.service';
+import { SocialVideoGeneratorService } from './social-video-generator.service';
 import {
   PublicationRecord,
   SocialVideoHistoryMissingError,
@@ -35,6 +32,10 @@ import {
   videoKey,
 } from './social-video-rules';
 import type { VideoTheme } from './video-props';
+import {
+  RENDER_PREPARE_TIMEOUT_MS,
+  RenderProgress,
+} from './video-renderer.service';
 
 /*
  * The daily short videos, end to end: a heartbeat every ten minutes renders
@@ -48,12 +49,14 @@ import type { VideoTheme } from './video-props';
 
 const LOCK_KEY = 'social-videos:lock';
 const PREVIEW_KEY = 'social-videos:preview';
+/* The latest preview, rendering or done, for the dashboard's Videos page. */
+const LAST_PREVIEW_KEY = 'social-videos:last-preview';
 const NOT_CONFIGURED_KEY = 'social-videos:not-configured';
 
 /* The history the picks look back over. */
 const HISTORY_DAYS = 14;
 
-/* A render left 'rendering' this long after its timeout was interrupted. */
+/* A render left 'rendering' this long after its timeouts was interrupted. */
 const STALE_RENDER_MARGIN_MS = 15 * 60_000;
 
 export type TickOutcome =
@@ -103,10 +106,49 @@ export interface VideoView {
   }[];
 }
 
+/**
+ * A preview, a dry run nothing is recorded for: rendering in the background
+ * or done. The latest one is kept in Redis while its files are, for the
+ * dashboard's Videos page.
+ */
+export interface PreviewState {
+  status: 'rendering' | 'rendered' | 'too-few-events' | 'failed';
+  theme: VideoTheme;
+  date: string;
+  startedAt: string;
+  finishedAt: string | null;
+  /** While rendering: Chrome's download (the first render after a deploy),
+   * the bundle or the frames, and how far it is (0 to 1). */
+  stage: 'browser' | 'bundle' | 'render' | null;
+  progress: number | null;
+  /** With too few events: how many were eligible and how many were picked. */
+  eligible: number | null;
+  picked: number | null;
+  error: string | null;
+  video: {
+    title: string;
+    subtitle: string;
+    durationSeconds: number;
+    videoUrl: string;
+    coverUrl: string;
+    events: VideoView['events'];
+    music: VideoRecord['music'];
+    captions: { instagram: string; tiktok: string };
+  } | null;
+}
+
+/** What asking for a preview answers at once; the render goes on behind. */
+export type PreviewStart =
+  | { outcome: 'started'; preview: PreviewState }
+  | { outcome: 'in-progress' }
+  | { outcome: 'failed'; error: string };
+
 @Injectable()
 export class SocialVideosService {
   private readonly logger = new Logger(SocialVideosService.name);
   private warned = '';
+  /* The preview rendering in the background; the specs wait for it. */
+  private previewRun: Promise<void> = Promise.resolve();
 
   constructor(
     private readonly generator: SocialVideoGeneratorService,
@@ -166,8 +208,10 @@ export class SocialVideosService {
 
   /**
    * Renders a video now, outside the schedule: today's theme unless one is
-   * given. A dry run stores a preview and records nothing; otherwise the
-   * video is recorded and published like a scheduled one.
+   * given. A dry run is a preview: it renders in the background, the answer
+   * comes at once, and latestPreview shows how it gets on and what it made;
+   * nothing is recorded. Otherwise the video is recorded and published like
+   * a scheduled one, and the answer waits for the render.
    */
   async generateNow({
     theme,
@@ -177,23 +221,12 @@ export class SocialVideosService {
     theme?: VideoTheme;
     dryRun: boolean;
     now?: Date;
-  }): Promise<GenerateResult | VideoView | TickResult> {
+  }): Promise<PreviewStart | VideoView | TickResult> {
     const config = this.settings();
     const date = calendarDateInZone(now, config.timeZone);
     const chosen = theme ?? themeOn(date, config.schedule) ?? 'week';
+    if (dryRun) return this.startPreview(chosen, date, config, now);
     return this.withLock(now, config, async () => {
-      if (dryRun) {
-        return this.generator.generate({
-          theme: chosen,
-          date,
-          config,
-          history: await this.recentHistory(date).catch(() => []),
-          videoId: null,
-          dryRun: true,
-          trending: await this.trends.trending(),
-          now,
-        });
-      }
       await this.history.check();
       const claimed = await this.history.claimVideo({
         videoKey: videoKey(date, Date.now().toString(36)),
@@ -299,6 +332,26 @@ export class SocialVideosService {
       },
     );
     return this.view(await this.requireVideo(videoId));
+  }
+
+  /**
+   * The latest preview, rendering or done, or null. One still 'rendering'
+   * long after every timeout ran out was cut off (the API restarted).
+   */
+  async latestPreview(now = new Date()): Promise<PreviewState | null> {
+    const preview = await this.redisService.get<PreviewState>(LAST_PREVIEW_KEY);
+    if (preview?.status !== 'rendering') return preview;
+    const { renderTimeoutMs } = this.settings();
+    const budget =
+      RENDER_PREPARE_TIMEOUT_MS + renderTimeoutMs + STALE_RENDER_MARGIN_MS;
+    if (now.getTime() - Date.parse(preview.startedAt) <= budget) return preview;
+    return {
+      ...preview,
+      status: 'failed',
+      stage: null,
+      progress: null,
+      error: 'The render stopped without an answer: the API may have restarted',
+    };
   }
 
   /** The last month's videos, newest first. */
@@ -439,7 +492,9 @@ export class SocialVideosService {
         const started = Date.parse(video.renderStartedAt ?? video.createdAt);
         if (
           now.getTime() - started >
-          config.renderTimeoutMs + STALE_RENDER_MARGIN_MS
+          RENDER_PREPARE_TIMEOUT_MS +
+            config.renderTimeoutMs +
+            STALE_RENDER_MARGIN_MS
         ) {
           await this.history.updateVideo(
             video.id,
@@ -684,41 +739,150 @@ export class SocialVideosService {
       2 * 24 * 60 * 60,
     );
     if (!claimed) return { outcome: 'ran', generated: null };
+    const preview = await this.renderPreview(theme, today, config, now);
+    if (preview.status === 'rendered' && preview.video) {
+      return { outcome: 'previewed', previewUrl: preview.video.videoUrl };
+    }
+    if (preview.status === 'failed') {
+      return { outcome: 'failed', error: preview.error ?? undefined };
+    }
+    return { outcome: 'ran', generated: null };
+  }
+
+  /* Takes the lock and renders a preview behind the answer, which says
+   * whether it started. The lock goes when the render ends. */
+  private async startPreview(
+    theme: VideoTheme,
+    date: string,
+    config: SocialVideoConfig,
+    now: Date,
+  ): Promise<PreviewStart> {
+    const locked = await this.acquireLock(now, config);
+    if (locked === null) {
+      return { outcome: 'failed', error: "Redis didn't answer" };
+    }
+    if (!locked) return { outcome: 'in-progress' };
+    const preview = newPreview(theme, date, now);
+    // Its first write, the state below, goes out before this answers.
+    this.previewRun = this.renderPreview(theme, date, config, now, preview)
+      .then(() => undefined)
+      .finally(() => this.redisService.del(LOCK_KEY));
+    return { outcome: 'started', preview };
+  }
+
+  /* Renders a preview, keeping its state in Redis as it goes: the stage and
+   * how far, then the video, too few events or the error. Never throws. */
+  private async renderPreview(
+    theme: VideoTheme,
+    date: string,
+    config: SocialVideoConfig,
+    now: Date,
+    started = newPreview(theme, date, now),
+  ): Promise<PreviewState> {
+    let current = started;
+    // Writes go one after another, so a late progress write can't land on
+    // top of the result.
+    let writes = this.savePreview(current, config);
+    const save = (next: PreviewState) => {
+      current = next;
+      writes = writes.then(() => this.savePreview(next, config));
+    };
+    let step = '';
+    const onProgress: RenderProgress = (stage, progress) => {
+      const tenth = `${stage}:${Math.floor(progress * 10)}`;
+      if (tenth === step) return;
+      step = tenth;
+      save({ ...current, stage, progress: Math.min(1, Math.max(0, progress)) });
+    };
+    const done = (changes: Partial<PreviewState>): PreviewState => ({
+      ...current,
+      stage: null,
+      progress: null,
+      finishedAt: new Date().toISOString(),
+      ...changes,
+    });
     try {
       const result = await this.generator.generate({
         theme,
-        date: today,
+        date,
         config,
-        history: await this.recentHistory(today).catch(() => []),
+        history: await this.recentHistory(date).catch(() => []),
         videoId: null,
         dryRun: true,
         trending: await this.trends.trending(),
         now,
+        onProgress,
       });
-      if (result.outcome !== 'rendered')
-        return { outcome: 'ran', generated: null };
-      this.log('log', 'preview-ready', {
-        theme,
-        date: today,
-        videoUrl: result.video.videoUrl,
-      });
-      return { outcome: 'previewed', previewUrl: result.video.videoUrl };
+      if (result.outcome === 'too-few-events') {
+        save(
+          done({
+            status: 'too-few-events',
+            eligible: result.eligible,
+            picked: result.picked,
+          }),
+        );
+      } else {
+        const { video } = result;
+        save(
+          done({
+            status: 'rendered',
+            video: {
+              title: video.script.title,
+              subtitle: video.script.subtitle,
+              durationSeconds: video.durationSeconds,
+              videoUrl: video.videoUrl,
+              coverUrl: video.coverUrl,
+              events: video.events.map((e) => ({
+                id: e.id,
+                title: e.title,
+                venue: e.venue,
+                startsAt: e.startsAt,
+              })),
+              music: video.music,
+              captions: video.captions,
+            },
+          }),
+        );
+        this.log('log', 'preview-ready', {
+          theme,
+          date,
+          videoUrl: video.videoUrl,
+        });
+      }
     } catch (error) {
+      save(done({ status: 'failed', error: message(error) }));
       this.log('error', 'preview-failed', {
         theme,
-        date: today,
+        date,
         error: message(error),
       });
-      return { outcome: 'failed', error: message(error) };
     }
+    await writes;
+    return current;
   }
 
-  private async withLock<T>(
+  /* Kept as long as the preview's files may be. */
+  private savePreview(
+    preview: PreviewState,
+    config: SocialVideoConfig,
+  ): Promise<void> {
+    return this.redisService.set(
+      LAST_PREVIEW_KEY,
+      preview,
+      config.retentionHours * 3600,
+    );
+  }
+
+  /* True when taken, false when another run holds it, null when Redis
+   * didn't answer. It outlasts the longest render: Chrome's download, the
+   * bundle and the render's own timeout. */
+  private async acquireLock(
     now: Date,
     config: SocialVideoConfig,
-    work: () => Promise<T>,
-  ): Promise<T | TickResult> {
-    const ttl = Math.ceil(config.renderTimeoutMs / 1000) + 20 * 60;
+  ): Promise<boolean | null> {
+    const ttl =
+      Math.ceil((RENDER_PREPARE_TIMEOUT_MS + config.renderTimeoutMs) / 1000) +
+      20 * 60;
     const locked = await this.redisService.setIfAbsent(
       LOCK_KEY,
       { at: now.toISOString() },
@@ -726,6 +890,17 @@ export class SocialVideosService {
     );
     if (locked === null) {
       this.log('warn', 'not-run', { error: "Redis didn't answer" });
+    }
+    return locked;
+  }
+
+  private async withLock<T>(
+    now: Date,
+    config: SocialVideoConfig,
+    work: () => Promise<T>,
+  ): Promise<T | TickResult> {
+    const locked = await this.acquireLock(now, config);
+    if (locked === null) {
       return { outcome: 'failed', error: "Redis didn't answer" };
     }
     if (!locked) return { outcome: 'in-progress' };
@@ -841,6 +1016,22 @@ export class SocialVideosService {
 
 /** No such video, or it never went to that platform. */
 export class VideoNotFoundError extends Error {}
+
+function newPreview(theme: VideoTheme, date: string, now: Date): PreviewState {
+  return {
+    status: 'rendering',
+    theme,
+    date,
+    startedAt: now.toISOString(),
+    finishedAt: null,
+    stage: null,
+    progress: null,
+    eligible: null,
+    picked: null,
+    error: null,
+    video: null,
+  };
+}
 
 /* "HH:MM" on the zone's clock. */
 function clock(now: Date, timeZone: string): string {

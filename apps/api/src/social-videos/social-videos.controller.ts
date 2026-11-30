@@ -49,12 +49,23 @@ export class SocialVideosController {
     return this.socialVideosService.list();
   }
 
+  @Get('preview')
+  @ApiOperation({
+    summary: 'Show the latest preview',
+    description:
+      'The latest dry run, made here or by the daily dry run: rendering (with its stage and progress) or done (the video, too few events, or the error); preview is null when there is none. Changes nothing.',
+  })
+  async preview() {
+    // Wrapped: a bare null would go out as an empty body, which isn't JSON.
+    return { preview: await this.socialVideosService.latestPreview() };
+  }
+
   @Post('generate')
   @HttpCode(HttpStatus.OK)
   @ApiOperation({
     summary: 'Render a video now',
     description:
-      "Today's theme unless one is given. With dryRun=true the video is only stored in R2 to look at, and nothing is recorded or published; otherwise it is recorded and published like a scheduled one (approval included).",
+      "Today's theme unless one is given. With dryRun=true it is a preview: the answer comes at once ('started', or 'in-progress' while another render runs), the video renders in the background into R2, nothing is recorded or published, and GET /social-videos/preview shows how it gets on. Otherwise the video is recorded and published like a scheduled one (approval included), and the answer waits for the render.",
   })
   @ApiQuery({ name: 'theme', required: false, enum: VIDEO_THEMES })
   @ApiQuery({ name: 'dryRun', required: false, type: Boolean })

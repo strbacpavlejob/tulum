@@ -1,12 +1,14 @@
 /**
  * How VideoRendererService runs the render worker: one render at a time,
- * its answers, and a render that runs over its time. The worker is a fake
- * process, so nothing is rendered.
+ * its answers, and a render that runs over its time (getting Chrome and the
+ * bundle ready has a budget of its own). The worker is a fake process, so
+ * nothing is rendered.
  */
 import { EventEmitter } from 'node:events';
 import { afterEach, describe, expect, it, jest } from '@jest/globals';
 import type { RenderJob, RenderOutput, WorkerMessage } from './render-worker';
 import {
+  RENDER_PREPARE_TIMEOUT_MS,
   RenderTimeoutError,
   VideoRendererService,
 } from './video-renderer.service';
@@ -133,8 +135,43 @@ describe('VideoRendererService', () => {
     const result = rendererWith([worker]).render(JOB);
     const rejected = expect(result).rejects.toBeInstanceOf(RenderTimeoutError);
     await jest.advanceTimersByTimeAsync(0);
+    worker.answer({ type: 'started' });
 
     await jest.advanceTimersByTimeAsync(JOB.timeoutMs + 15_000);
+    expect(worker.signals).toEqual(['SIGTERM']);
+
+    await jest.advanceTimersByTimeAsync(15_000);
+    expect(worker.signals).toEqual(['SIGTERM', 'SIGKILL']);
+    await rejected;
+  });
+
+  it("doesn't count Chrome's download against the render's timeout", async () => {
+    jest.useFakeTimers();
+    const worker = new FakeWorker();
+    const result = rendererWith([worker]).render(JOB);
+    await jest.advanceTimersByTimeAsync(0);
+
+    // On Railway the first render after a deploy spent 9.5 minutes here.
+    worker.answer({ type: 'progress', stage: 'browser', progress: 0.5 });
+    await jest.advanceTimersByTimeAsync(10 * 60_000);
+    worker.answer({ type: 'started' });
+    await jest.advanceTimersByTimeAsync(JOB.timeoutMs - 1_000);
+    expect(worker.signals).toEqual([]);
+
+    worker.answer({ type: 'done', output: OUTPUT });
+    await expect(result).resolves.toMatchObject({
+      videoBytes: OUTPUT.videoBytes,
+    });
+  });
+
+  it('kills a worker that never gets Chrome and the bundle ready', async () => {
+    jest.useFakeTimers();
+    const worker = new FakeWorker();
+    const result = rendererWith([worker]).render(JOB);
+    const rejected = expect(result).rejects.toThrow('ran over 30 min');
+    await jest.advanceTimersByTimeAsync(0);
+
+    await jest.advanceTimersByTimeAsync(RENDER_PREPARE_TIMEOUT_MS + 15_000);
     expect(worker.signals).toEqual(['SIGTERM']);
 
     await jest.advanceTimersByTimeAsync(15_000);

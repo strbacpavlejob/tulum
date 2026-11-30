@@ -354,7 +354,7 @@ applies without a deploy.
 | `SOCIAL_VIDEO_MIN_EVENTS`, `_MAX_EVENTS` | `3`, `5` | Events per video |
 | `SOCIAL_VIDEO_WIDTH`, `_HEIGHT`, `_FPS` | `1080`, `1920`, `30` | Size and frame rate (the layout scales) |
 | `SOCIAL_VIDEO_RENDER_CONCURRENCY` | `1` | Frames Chrome renders at once |
-| `SOCIAL_VIDEO_RENDER_TIMEOUT_SECONDS` | `600` | The worker is stopped after this, then killed |
+| `SOCIAL_VIDEO_RENDER_TIMEOUT_SECONDS` | `600` | The worker is stopped after this, then killed; Chrome's download and the bundle don't count (they have 30 minutes) |
 | `SOCIAL_VIDEO_PARALLEL_ENCODING` | `false` | About a third faster, twice the memory |
 | `SOCIAL_VIDEO_MAX_RETRIES` | `3` | Tries per render and per publication |
 | `SOCIAL_VIDEO_TEMP_RETENTION_HOURS` | `72` | When unfinished videos' files go |
@@ -384,7 +384,8 @@ All need an admin's session (`AdminGuard`).
 | ----- | ------------ |
 | `GET /social-videos/plan` | Settings and warnings, what is set up, today's theme and eligible events, the capybaras and tracks in R2 (and invalid ones), the last week's videos. Changes nothing. |
 | `GET /social-videos` | The last month's videos with their files' links and each platform's status, caption, link and errors. |
-| `POST /social-videos/generate?theme=&dryRun=true` | Renders now. A dry run (the default) only stores a preview; `dryRun=false` records and publishes it like a scheduled video. |
+| `POST /social-videos/generate?theme=&dryRun=true` | Renders now. A dry run (the default) is a preview: it answers at once (`started`, or `in-progress` while another render runs) and renders in the background into R2. `dryRun=false` records and publishes it like a scheduled video, and waits for the render. |
+| `GET /social-videos/preview` | The latest preview, made here or by the daily dry run: rendering (its stage and progress) or done (the video, too few events, or the error). Kept in Redis while its files are. Changes nothing. |
 | `POST /social-videos/tick` | Runs the heartbeat's work now. |
 | `POST /social-videos/:id/approve` | Approves the reel. |
 | `POST /social-videos/:id/confirm?platform=tiktok&permalink=` | Marks a manual post published. |
@@ -408,11 +409,13 @@ Guest reports; anyone else who opens it sees "Admins only" (the API answers
   read, from `GET /social-videos/plan`.
 - **Preview:** renders a theme's video now and shows it with its events,
   music and both captions. Always a dry run: the host's route sends
-  `dryRun=true` whatever the page asks. The page waits the minutes a render
-  takes; if the request is cut off first (Vercel limits how long a function
-  runs), the API still finishes it and stores it as
-  `social-media/temp/previews/<date>-<theme>.mp4`, which the
-  `social-videos.rendered` log line names. Without R2 the button is off.
+  `dryRun=true` whatever the page asks. The API answers at once and renders
+  in the background, so a render's minutes never hold a request (Vercel cut
+  the page's at 5 minutes when it waited). The page reads
+  `GET /social-videos/preview` every 5 seconds while it renders and shows
+  the stage (Chrome's download, the template, the frames) and how far; it
+  can be left and opened again, and it always shows the latest preview,
+  the daily dry run's too. Without R2 the button is off.
 - **Videos:** the last month's, newest first: the video behind its cover
   while the files exist (nothing loads until it plays), **Download the
   video**, the events, the track or why there is none, the TikTok sound
@@ -442,8 +445,10 @@ logged.
 ## Rendering
 
 - `VideoRendererService` forks `render-worker.ts` for each render: Remotion,
-  Chrome Headless Shell and FFmpeg run there, off the API's event loop. The
-  worker stops itself at the timeout; the API sends it SIGTERM 15 seconds
+  Chrome Headless Shell and FFmpeg run there, off the API's event loop.
+  Getting ready (Chrome's download, the bundle) has 30 minutes of its own;
+  the render's timeout starts when the worker says the render started. The
+  worker stops itself at that timeout; the API sends it SIGTERM 15 seconds
   later (Remotion then closes Chrome and FFmpeg) and SIGKILL 15 seconds after
   that. One render runs at a time.
 - **Bundle:** the composition is bundled with webpack on the first render
@@ -451,7 +456,9 @@ logged.
   change; a broken video build can't fail an API deploy.
 - **Chrome:** Remotion downloads Chrome Headless Shell (about 100 MB,
   243 MB unpacked) into `node_modules/.remotion` on the first render after a
-  deploy. Its system libraries are already in the API's image.
+  deploy. Its system libraries are already in the API's image. On Railway the
+  download took 9.5 minutes (30 November 2026): with the render's timeout
+  counting it then, the first render after that deploy was killed.
 - **Measured** on a laptop (i7-11800H, 8 cores, 30 November 2026), five events with
   music, 24.5 seconds of video: 178 s to render, about 3 CPU-minutes, peak
   memory 1.2 GB for the worker, Chrome and FFmpeg together, a 9 MB file.
@@ -511,8 +518,6 @@ From `apps/api`:
 
 ## Not built yet
 
-- Showing the last preview on the Videos page after the page stopped
-  waiting for its render: dry runs aren't recorded anywhere the page reads.
 - Collaborators and a location on reels (the posts have them off by default).
 - Serbian captions and titles; the copy is English and awaits approval.
 - Reading reels' insights.
