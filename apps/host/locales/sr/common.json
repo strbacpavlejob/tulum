@@ -857,7 +857,7 @@
       "errorDescription": "Proveri vezu i pokušaj ponovo."
     },
     "socialVideosPage": {
-      "description": "Dnevni Instagram Reels i TikTok video snimci predstojećih događaja. Ovde odobravaš Reels, a TikTok objavljuješ ručno i potvrđuješ. Ovu stranicu vide samo administratori Tuluma.",
+      "description": "Dnevni Reel sa predstojećim događajima sam ide na Instagram, uz popularnu numeru iz Instagramove muzike koja odgovara mestima. TikTok video snimke praviš ovde kad god hoćeš: preuzmeš ih, objaviš u TikTok aplikaciji i potvrdiš. Ovu stranicu vide samo administratori Tuluma.",
       "refresh": "Osveži",
       "themes": {
         "week": "Ove nedelje u Beogradu",
@@ -866,6 +866,10 @@
         "bars": "Barovi i kafane",
         "clubs": "Klubovi i noćni život",
         "tonight": "Gde večeras"
+      },
+      "kinds": {
+        "reel": "Reel",
+        "tiktok": "TikTok"
       },
       "renderStatuses": {
         "pending": "Čeka renderovanje",
@@ -894,11 +898,11 @@
         "today": "Danas: {{theme}}, renderuje se od {{generateAt}}, objavljuje od {{publishAt}}.",
         "noVideoToday": "Danas nema videa.",
         "flags": {
-          "enabled": "Dnevni video",
+          "enabled": "Dnevni Reel",
           "dryRun": "Probni rad (samo pregledi)",
           "instagram": "Instagram Reels",
-          "tiktok": "TikTok ručno",
-          "approval": "Reels traže odobrenje"
+          "approval": "Reels traže odobrenje",
+          "instagramMusic": "Instagram muzika"
         },
         "on": "uključeno",
         "off": "isključeno",
@@ -907,32 +911,42 @@
         "history": "Nedostaju tabele istorije: primeni migraciju 20261130105932_social_media_videos.sql u Supabase SQL editoru. Do tada se ništa ne beleži niti objavljuje; pregledi rade.",
         "r2": "R2 nije podešen, pa video ne može da se renderuje ni sačuva.",
         "instagram": "Instagram nije povezan (nema tokena), pa Reels ne mogu da se objave.",
+        "instagramMusicDown": "Instagramova muzička biblioteka ne odgovara ({{error}}), pa Reels idu sa numerom iz muzičke biblioteke u R2 ili bez zvuka.",
+        "instagramMusicTrending": "Trenutno popularno na Instagramu: {{tracks}}",
         "assetsUnreadable": "Fascikla sa materijalima u R2 nije mogla da se izlista.",
-        "noTracks": "Muzička biblioteka nema numera, pa su video snimci bez zvuka. Otpremi numere i library.json u social-media/assets/music/.",
         "invalidTracks": "Izostavljeno iz muzičke biblioteke: {{items}}",
         "noMascots": "Još nema animiranih kapibara: video koristi nepokretnu.",
         "warnings": "Podešavanja koja API nije mogao da pročita (koristi podrazumevana)",
         "planErrorTitle": "Podešavanje nije učitano",
         "planErrorDescription": "Video snimci ispod su možda i dalje ažurni."
       },
-      "preview": {
-        "title": "Pregled",
-        "description": "Renderuje video sada, da ga pogledaš. Ništa se ne beleži niti objavljuje. Renderuje se u pozadini i traje nekoliko minuta.",
+      "render": {
         "theme": "Tema",
-        "render": "Renderuj pregled sada",
         "noAnswer": "Renderovanje nije pokrenuto ({{error}}). Pokušaj ponovo.",
         "inProgress": "Drugo renderovanje je u toku. Pokušaj ponovo za nekoliko minuta.",
-        "failed": "Pregled nije uspeo: {{error}}",
+        "failed": "Renderovanje nije uspelo: {{error}}",
         "tooFewEvents": "Nema dovoljno događaja za video: izabrano {{picked}} od {{eligible}} koji odgovaraju.",
-        "needsR2": "Prvo podesi R2: pregledi se čuvaju tamo.",
-        "latest": "Poslednji pregled: {{theme}}, {{date}}",
+        "needsR2": "Prvo podesi R2: video snimci se čuvaju tamo.",
         "stages": {
           "starting": "Pokreće se renderovanje…",
           "browser": "Preuzima se Chrome, kao pri prvom renderovanju posle svakog objavljivanja API-ja: {{percent}}%",
           "bundle": "Priprema se šablon videa: {{percent}}%",
           "render": "Renderuju se kadrovi: {{percent}}%"
         },
-        "leave": "Možeš da napustiš stranicu; pregled se pojavljuje ovde kad bude spreman."
+        "leave": "Možeš da napustiš stranicu; video se pojavljuje ovde kad bude spreman."
+      },
+      "tiktok": {
+        "title": "TikTok video",
+        "description": "Pravi TikTok video sada, iz bilo koje teme, bez obzira na raspored Reelsa. Preuzmi ga, objavi u TikTok aplikaciji sa opisom i zvukom iz TikTokove biblioteke, pa ga potvrdi u listi ispod. Renderuje se u pozadini i traje nekoliko minuta.",
+        "render": "Napravi TikTok video",
+        "latest": "Poslednji TikTok video: {{theme}}, {{date}}",
+        "inList": "Nalazi se i u listi ispod: potvrdi ga tamo kad ga objaviš."
+      },
+      "preview": {
+        "title": "Pregled Reela",
+        "description": "Renderuje današnji Reel sada, da ga pogledaš, sa događajima i Instagram numerom koju bi dobio. Ništa se ne beleži niti objavljuje. Fajl je bez zvuka: Instagram dodaje numeru kad objavi Reel.",
+        "render": "Pregledaj Reel",
+        "latest": "Poslednji pregled: {{theme}}, {{date}}"
       },
       "video": {
         "duration": "{{seconds}} s",
@@ -945,6 +959,15 @@
         "defaultTrack": "Tulumova numera",
         "tiktokSound": "Zvuk za TikTok: {{hint}}"
       },
+      "instagramMusic": {
+        "trending": "Popularno na Instagramu",
+        "found": "Pronađeno za „{{query}}”",
+        "added": "Instagram dodaje ovu numeru kad objavi Reel; sam fajl je bez zvuka.",
+        "listen": "Poslušaj numeru",
+        "dropped": "Instagram je odbio ovu numeru, pa je Reel objavljen bez nje: {{error}}",
+        "playing": "Instagram pušta numeru na objavljenom Reelu.",
+        "notPlaying": "Instagram javlja da objavljeni Reel nema numeru ({{type}})."
+      },
       "publication": {
         "caption": "Opis",
         "copy": "Kopiraj",
@@ -954,7 +977,7 @@
         "attempts": "Pokušaji: {{count}}",
         "nextTry": "Sledeći pokušaj: {{date}}",
         "link": "Otvori objavu",
-        "tiktokSteps": "Preuzmi video, objavi ga u TikTok aplikaciji sa ovim opisom, pa potvrdi ovde.",
+        "tiktokSteps": "Preuzmi video, objavi ga u TikTok aplikaciji sa ovim opisom i zvukom iz TikTokove biblioteke, pa potvrdi ovde.",
         "showCaption": "Prikaži opis"
       },
       "actions": {
@@ -984,7 +1007,7 @@
         "failed": "Nije uspelo: {{error}}"
       },
       "emptyTitle": "Nema videa iz poslednjih mesec dana",
-      "emptyDescription": "Video za svaki dan se pojavljuje ovde kad se renderuje.",
+      "emptyDescription": "Svaki dnevni Reel pojavljuje se ovde kad se renderuje, kao i TikTok video snimci napravljeni iznad.",
       "notRecordedTitle": "Još nema zabeleženih videa",
       "notRecordedDescription": "Pojaviće se ovde kad se primeni migracija istorije.",
       "listErrorTitle": "Video snimci nisu učitani",

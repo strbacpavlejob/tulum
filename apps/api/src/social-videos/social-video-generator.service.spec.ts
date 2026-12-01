@@ -1,8 +1,9 @@
 /**
  * How a video is made from the events, the assets in R2 and the renderer:
  * the picks, the swaps for posters that won't download, the capybaras'
- * fallbacks, the music's licenses, the captions and the stored files. The
- * data, the assets, the renderer and R2 are fakes.
+ * fallbacks, Instagram's music for reels and the library's licenses, the
+ * captions and the stored files. The data, the assets, Instagram's music,
+ * the renderer and R2 are fakes.
  */
 import { existsSync } from 'node:fs';
 import { describe, expect, it, jest } from '@jest/globals';
@@ -12,8 +13,10 @@ import {
 } from '../instagram-posts/instagram-post-rules';
 import { InstagramPostsDataService } from '../instagram-posts/instagram-posts-data.service';
 import { R2Service } from '../r2/r2.service';
+import type { InstagramMusicPick } from './instagram-music';
+import { InstagramMusicService } from './instagram-music.service';
 import type { MascotAsset } from './mascot-library';
-import { DEFAULT_STYLES, MusicTrack } from './music-library';
+import { DEFAULT_STYLES, MusicPlatform, MusicTrack } from './music-library';
 import {
   AssetLibrary,
   SocialVideoAssetsService,
@@ -72,6 +75,21 @@ const TRACK: MusicTrack = {
   disabled: false,
 };
 
+const INSTAGRAM_PICK: InstagramMusicPick = {
+  audio: {
+    audioId: '275636563365567',
+    title: 'Vecherai Rado',
+    artist: 'Azam Ali',
+    durationMs: 229_000,
+    coverUrl: 'https://scontent.example/cover.jpg',
+    previewUrl: 'https://scontent.example/preview.m4a',
+  },
+  query: 'narodna',
+  trending: false,
+  profile: 'tavern',
+  score: 2,
+};
+
 interface Options {
   events?: PostEvent[];
   missingPosters?: string[];
@@ -79,6 +97,9 @@ interface Options {
   mascotDownloadFails?: boolean;
   env?: Record<string, string>;
   history?: VideoRecord[];
+  /** What Instagram's music answers; it doesn't, by default. */
+  instagramMusic?: { pick: InstagramMusicPick } | { error: string };
+  platform?: MusicPlatform;
 }
 
 function setup(options: Options = {}) {
@@ -100,6 +121,9 @@ function setup(options: Options = {}) {
     ]),
     ...(options.library === 'unlisted' ? {} : options.library),
   };
+  const trackFile = jest.fn(() =>
+    Promise.resolve({ path: '/cache/t.mp3', publicPath: 'media/t.mp3' }),
+  );
   const assets = {
     library: jest.fn(() =>
       options.library === 'unlisted'
@@ -121,9 +145,7 @@ function setup(options: Options = {}) {
             publicPath: 'media/m.webm',
           }),
     ),
-    trackFile: jest.fn(() =>
-      Promise.resolve({ path: '/cache/t.mp3', publicPath: 'media/t.mp3' }),
-    ),
+    trackFile,
   } as unknown as SocialVideoAssetsService;
   const jobs: RenderJob[] = [];
   const renderer = {
@@ -156,13 +178,29 @@ function setup(options: Options = {}) {
     }),
   } as unknown as R2Service;
 
-  const generator = new SocialVideoGeneratorService(data, assets, renderer, r2);
+  const instagramMusic = {
+    pick: jest.fn<
+      (
+        input: object,
+      ) => Promise<{ pick: InstagramMusicPick } | { error: string }>
+    >(() =>
+      Promise.resolve(
+        options.instagramMusic ?? {
+          error: 'INSTAGRAM_ACCESS_TOKEN is not set',
+        },
+      ),
+    ),
+  };
+
+  const generator = new SocialVideoGeneratorService(
+    data,
+    assets,
+    renderer,
+    r2,
+    instagramMusic as unknown as InstagramMusicService,
+  );
   Object.assign(generator, { random: () => 0 });
-  const { config } = socialVideoConfig({
-    SOCIAL_VIDEO_INSTAGRAM_ENABLED: 'true',
-    SOCIAL_VIDEO_TIKTOK_ENABLED: 'true',
-    ...options.env,
-  });
+  const { config } = socialVideoConfig(options.env ?? {});
   const generate = (dryRun = false) =>
     generator.generate({
       theme: 'culture',
@@ -171,10 +209,11 @@ function setup(options: Options = {}) {
       history: options.history ?? [],
       videoId: dryRun ? null : 'video-1',
       dryRun,
+      platform: options.platform ?? 'instagram',
       now: new Date('2026-12-01T08:00:00Z'),
     });
   const props = (): SocialVideoProps => jobs[0].props;
-  return { generate, jobs, props, uploads, assets, data };
+  return { generate, jobs, props, uploads, data, instagramMusic, trackFile };
 }
 
 describe('SocialVideoGeneratorService', () => {
@@ -322,7 +361,89 @@ describe('SocialVideoGeneratorService', () => {
     expect(result.video.captions.tiktok).toContain('🎵 Indie One by Band');
   });
 
-  it('is silent when the only track is not licensed for every platform', async () => {
+  it("gives a reel a track from Instagram's library and renders the file silent", async () => {
+    const earlier = {
+      id: 'earlier',
+      theme: 'week',
+      videoDate: '2026-11-30',
+      renderStatus: 'rendered',
+      events: [],
+      mascots: [],
+      music: {
+        source: 'instagram',
+        instagram: { audioId: 'used-yesterday' },
+      },
+      script: {},
+    } as unknown as VideoRecord;
+    const { generate, props, instagramMusic, trackFile } = setup({
+      events: ['a', 'b', 'c'].map((id) => event({ id, tags: ['Jazz večer'] })),
+      instagramMusic: { pick: INSTAGRAM_PICK },
+      history: [earlier],
+    });
+
+    const result = await generate();
+
+    expect(props().soundtrack).toBeNull();
+    expect(trackFile).not.toHaveBeenCalled();
+    expect(instagramMusic.pick).toHaveBeenCalledWith(
+      expect.objectContaining({
+        profile: 'event_venue',
+        extraSearches: ['jazz'],
+        recentAudioIds: ['used-yesterday'],
+        // Three events make a 15-second video.
+        minSeconds: 16,
+      }),
+    );
+    if (result.outcome !== 'rendered') return;
+    expect(result.video.music).toMatchObject({
+      source: 'instagram',
+      trackId: 'instagram:275636563365567',
+      title: 'Vecherai Rado',
+      artist: 'Azam Ali',
+      credit: null,
+      instagram: {
+        audioId: '275636563365567',
+        query: 'narodna',
+        trending: false,
+        previewUrl: 'https://scontent.example/preview.m4a',
+      },
+    });
+    expect(result.video.music.tiktokHint).toBeUndefined();
+    expect(result.video.captions.instagram).not.toContain('🎵');
+  });
+
+  it("puts a library track in a reel's file when Instagram's music doesn't answer, or is off", async () => {
+    const unanswered = setup();
+    await unanswered.generate();
+    expect(unanswered.instagramMusic.pick).toHaveBeenCalled();
+    expect(unanswered.props().soundtrack?.src).toBe('media/t.mp3');
+
+    const off = setup({ env: { SOCIAL_VIDEO_INSTAGRAM_MUSIC: 'false' } });
+    await off.generate();
+    expect(off.instagramMusic.pick).not.toHaveBeenCalled();
+    expect(off.props().soundtrack?.src).toBe('media/t.mp3');
+  });
+
+  it("never asks Instagram for a TikTok video's music, and says which sound to add", async () => {
+    const { generate, props, instagramMusic } = setup({
+      platform: 'tiktok',
+      library: {
+        music: { tracks: [], styles: DEFAULT_STYLES, invalid: [] },
+      },
+    });
+
+    const result = await generate();
+
+    expect(instagramMusic.pick).not.toHaveBeenCalled();
+    expect(props().soundtrack).toBeNull();
+    if (result.outcome !== 'rendered') return;
+    expect(result.video.music.source).toBe('none');
+    expect(result.video.music.tiktokHint).toMatch(
+      /^Add a sound in the TikTok app from its Commercial Music Library: indie, rock, pop/,
+    );
+  });
+
+  it('is silent when the only track is not licensed for the platform', async () => {
     const tiktokOnly = {
       ...TRACK,
       license: { ...TRACK.license, platforms: ['tiktok' as const] },

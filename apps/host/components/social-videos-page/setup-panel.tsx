@@ -21,7 +21,8 @@ import { EventList } from "./event-list";
 
 /**
  * GET /social-videos/plan at a glance: which settings are on, today's
- * video, and what isn't set up yet (the migration, R2, Instagram, music).
+ * reel, whether Instagram's music answers, and what isn't set up yet (the
+ * migration, R2, Instagram).
  */
 export function SetupPanel({ plan }: { plan: SocialVideoPlan | null }) {
   const { t } = useTranslation();
@@ -39,7 +40,7 @@ export function SetupPanel({ plan }: { plan: SocialVideoPlan | null }) {
     );
   }
 
-  const { settings, configured, assets, today } = plan;
+  const { settings, configured, assets, today, instagramMusic } = plan;
   const library = assets && typeof assets === "object" ? assets : null;
   const missing = [
     configured.history ? null : t("dashboard.socialVideosPage.setup.history"),
@@ -47,11 +48,13 @@ export function SetupPanel({ plan }: { plan: SocialVideoPlan | null }) {
     configured.instagram
       ? null
       : t("dashboard.socialVideosPage.setup.instagram"),
+    instagramMusic && !instagramMusic.available
+      ? t("dashboard.socialVideosPage.setup.instagramMusicDown", {
+          error: instagramMusic.error ?? "",
+        })
+      : null,
     typeof assets === "string"
       ? t("dashboard.socialVideosPage.setup.assetsUnreadable")
-      : null,
-    library && library.tracks.length === 0
-      ? t("dashboard.socialVideosPage.setup.noTracks")
       : null,
     library && library.invalid.length > 0
       ? t("dashboard.socialVideosPage.setup.invalidTracks", {
@@ -66,9 +69,16 @@ export function SetupPanel({ plan }: { plan: SocialVideoPlan | null }) {
     ["enabled", settings.enabled],
     ["dryRun", settings.dryRun],
     ["instagram", settings.instagram],
-    ["tiktok", settings.tiktok !== false],
     ["approval", settings.requireApproval],
+    ["instagramMusic", settings.instagramMusic],
   ] as const;
+  const trending = instagramMusic?.available
+    ? instagramMusic.trending
+        .map((track) =>
+          track.artist ? `${track.title} — ${track.artist}` : track.title,
+        )
+        .join(", ")
+    : "";
 
   return (
     <Card>
@@ -93,6 +103,14 @@ export function SetupPanel({ plan }: { plan: SocialVideoPlan | null }) {
             </Badge>
           ))}
         </div>
+
+        {trending ? (
+          <p className="text-muted-foreground">
+            {t("dashboard.socialVideosPage.setup.instagramMusicTrending", {
+              tracks: trending,
+            })}
+          </p>
+        ) : null}
 
         {today.theme ? (
           <Collapsible>

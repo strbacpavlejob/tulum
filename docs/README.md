@@ -23,7 +23,7 @@ build, test and ship it. App READMEs only point here.
 | [images-and-storage.md](images-and-storage.md) | Picture sizes, the upload path and Cloudflare R2                     |
 | [moderation-runbook.md](moderation-runbook.md) | Handling guest reports before and during an event                    |
 | [instagram-posts.md](instagram-posts.md) | The weekly Instagram carousels, the daily Stories, the publishing history they share, and their setup |
-| [social-videos.md](social-videos.md) | The daily Reels and TikTok videos: Remotion rendering, capybaras and music in R2, publishing, cleanup and settings |
+| [social-videos.md](social-videos.md) | The daily Reels (published with Instagram's music) and the TikTok videos made on the dashboard: Remotion rendering, music, capybaras, publishing, cleanup and settings |
 
 Tool-specific instructions live next to the tools: [loadtest/README.md](../loadtest/README.md)
 and [scripts/poster-kit/README.md](../scripts/poster-kit/README.md).

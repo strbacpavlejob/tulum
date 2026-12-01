@@ -373,6 +373,9 @@ export async function updateGuestReportStatus(
 
 export type SocialVideoPlatform = "instagram" | "tiktok";
 
+/** The daily reel, which the API publishes, or a TikTok video made here. */
+export type SocialVideoKind = "reel" | "tiktok";
+
 export type SocialVideoTheme =
   | "week"
   | "culture"
@@ -402,7 +405,10 @@ export interface SocialVideoEvent {
 
 /** A video's track, or why it has none. */
 export interface SocialVideoMusic {
-  source: "library" | "default" | "none";
+  /** "instagram": a track from Instagram's library, which Instagram adds
+   * when it publishes the reel (the file itself is silent); "library" and
+   * "default": the file carries the track. */
+  source: "instagram" | "library" | "default" | "none";
   title?: string;
   artist?: string;
   license?: string;
@@ -410,6 +416,24 @@ export interface SocialVideoMusic {
   reason?: string;
   /** For the TikTok post made by hand: which sound to pick in the app. */
   tiktokHint?: string;
+  instagram?: SocialVideoInstagramTrack;
+}
+
+/** The track from Instagram's library a reel goes out with. */
+export interface SocialVideoInstagramTrack {
+  audioId: string;
+  coverUrl: string | null;
+  /** Instagram's preview of the track; it lasts about a day and a half. */
+  previewUrl: string | null;
+  durationSeconds: number | null;
+  /** The search that found it, or "trending". */
+  query: string;
+  trending: boolean;
+  pickedAt: string;
+  /** Why Instagram refused it; the reel then went out without it. */
+  dropped?: string;
+  /** What Instagram says the published reel plays: MUSIC or ORIGINAL_SOUND. */
+  publishedAudio?: string | null;
 }
 
 /** Where a video goes: one per platform. */
@@ -428,9 +452,10 @@ export interface SocialVideoPublication {
   nextAttemptAt: string | null;
 }
 
-/** A daily video, as GET /social-videos sends it. */
+/** A daily reel or a TikTok video made here, as GET /social-videos sends it. */
 export interface SocialVideo {
   id: string;
+  kind: SocialVideoKind;
   /** The Belgrade day it is for, YYYY-MM-DD. */
   date: string;
   theme: SocialVideoTheme;
@@ -456,11 +481,18 @@ export interface SocialVideoPlan {
     enabled: boolean;
     dryRun: boolean;
     instagram: boolean;
-    tiktok: "manual" | false;
     requireApproval: boolean;
+    instagramMusic: boolean;
     generateAt: string;
     publishAt: string;
   };
+  /** Whether Instagram's music library answers; null while it's off. */
+  instagramMusic: {
+    available: boolean;
+    checkedAt: string;
+    trending: { title: string; artist: string | null }[];
+    error?: string;
+  } | null;
   /** Settings the API couldn't read, so it uses their defaults. */
   warnings: string[];
   configured: { r2: boolean; instagram: boolean; history: boolean };
@@ -475,12 +507,18 @@ export interface SocialVideoPlan {
   error?: string;
 }
 
+/** What the dashboard renders: a preview of the reel, or a TikTok video. */
+export type SocialVideoRenderKind = "preview" | "tiktok";
+
 /**
- * The latest preview, which the API renders in the background and keeps
- * while its files exist: rendering, or what came of it.
+ * The latest preview or TikTok video, which the API renders in the
+ * background and keeps while its files exist: rendering, or what came of it.
  */
-export interface SocialVideoPreview {
+export interface SocialVideoRender {
+  kind: SocialVideoRenderKind;
   status: "rendering" | "rendered" | "too-few-events" | "failed";
+  /** A TikTok video's row, listed with the other videos. */
+  videoId: string | null;
   theme: SocialVideoTheme;
   startedAt: string;
   finishedAt: string | null;
@@ -502,9 +540,9 @@ export interface SocialVideoPreview {
   } | null;
 }
 
-/** Asking for a preview answers at once; the render goes on behind. */
-export type SocialVideoPreviewStart =
-  | { outcome: "started"; preview: SocialVideoPreview }
+/** Asking for a render answers at once; the render goes on behind. */
+export type SocialVideoRenderStart =
+  | { outcome: "started"; render: SocialVideoRender }
   | { outcome: "in-progress" }
   | { outcome: "failed"; error: string };
 
@@ -549,17 +587,32 @@ export function getSocialVideos(): Promise<SocialVideo[]> {
   return socialVideosRequest("");
 }
 
-/** Starts a preview render; nothing is recorded or published. */
-export function renderSocialVideoPreview(
+/**
+ * Starts a render: a preview of the reel (nothing is recorded or
+ * published), or a TikTok video to post by hand (listed with the videos).
+ */
+export function startSocialVideoRender(
+  kind: SocialVideoRenderKind,
   theme: SocialVideoTheme,
-): Promise<SocialVideoPreviewStart> {
-  return socialVideosRequest(`/generate?theme=${theme}`, "POST");
+): Promise<SocialVideoRenderStart> {
+  return socialVideosRequest(
+    kind === "tiktok" ? `/tiktok?theme=${theme}` : `/generate?theme=${theme}`,
+    "POST",
+  );
 }
 
-/** The latest preview, rendering or done; null before the first. */
-export async function getSocialVideoPreview(): Promise<SocialVideoPreview | null> {
+/** The latest preview or TikTok video, rendering or done; null before the first. */
+export async function getSocialVideoRender(
+  kind: SocialVideoRenderKind,
+): Promise<SocialVideoRender | null> {
+  if (kind === "tiktok") {
+    const { render } = await socialVideosRequest<{
+      render: SocialVideoRender | null;
+    }>("/tiktok");
+    return render;
+  }
   const { preview } = await socialVideosRequest<{
-    preview: SocialVideoPreview | null;
+    preview: SocialVideoRender | null;
   }>("/preview");
   return preview;
 }

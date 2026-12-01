@@ -476,3 +476,19 @@ export function retryDelayMinutes(attempt: number): number {
 export function videoKey(date: string, manualRunId?: string): string {
   return manualRunId ? `video:${date}:manual-${manualRunId}` : `video:${date}`;
 }
+
+/** The history's key for a TikTok video an admin made on the dashboard. */
+export function tiktokVideoKey(date: string, runId: string): string {
+  return `tiktok:${date}:${runId}`;
+}
+
+/** A reel (the daily video, published by the API) or a TikTok video
+ * (made on the dashboard and posted by hand). */
+export type VideoKind = 'reel' | 'tiktok';
+
+export function videoKind(key: string): VideoKind {
+  return key.startsWith('tiktok:') ? 'tiktok' : 'reel';
+}
+
+/** What a day's reel shows when its theme has too few events. */
+export const FALLBACK_THEME: VideoTheme = 'week';

@@ -1,6 +1,7 @@
 import { POST_TIME_ZONE } from '../instagram-posts/instagram-post-rules';
+import { parseMusicSearches } from './instagram-music';
 import type { AnimatedFormat } from './mascot-library';
-import type { MusicPlatform } from './music-library';
+import type { MusicProfile } from './music-library';
 import {
   isVideoTheme,
   parseTimeOfDay,
@@ -11,9 +12,11 @@ import type { VideoTemplate, VideoTheme } from './video-props';
 
 /*
  * The videos' settings, from SOCIAL_VIDEO_* variables (docs/social-videos.md
- * lists them). Everything that publishes or spends is off until set: the
- * job, each platform and the trend refresh are off, a dry run is the
- * default, and a reel waits for an admin's approval. No I/O.
+ * lists them). The daily reel is on: the cron renders it and publishes it
+ * through Instagram's API with Instagram's music, without waiting for
+ * anyone, wherever R2 and Instagram's token are set up. TikTok videos are
+ * made on the dashboard, never by the cron. What spends money (the trend
+ * refresh) stays off until set. No I/O.
  */
 
 export interface SocialVideoConfig {
@@ -21,10 +24,14 @@ export interface SocialVideoConfig {
   enabled: boolean;
   /** Renders to a preview file only: no history rows, no platform calls. */
   dryRun: boolean;
+  /** The daily video is published as a reel. */
   instagram: boolean;
-  /** TikTok's post is prepared for an admin to make by hand. */
-  tiktok: boolean;
+  /** A reel waits for an admin's approval; off unless set. */
   requireApproval: boolean;
+  /** Reels get a track from Instagram's music library (the Audio API). */
+  instagramMusic: boolean;
+  /** The searches each style's Instagram music comes from. */
+  instagramMusicSearches: Record<MusicProfile, readonly string[]>;
   schedule: VideoSchedule;
   /** Belgrade's, or SOCIAL_VIDEO_TIMEZONE's, clock. */
   timeZone: string;
@@ -161,6 +168,13 @@ export function socialVideoConfig(env: NodeJS.ProcessEnv = process.env): {
     }
   }
 
+  const musicSearches = parseMusicSearches(read('INSTAGRAM_MUSIC_SEARCHES'));
+  if (musicSearches.warning) {
+    warnings.push(
+      `SOCIAL_VIDEO_INSTAGRAM_MUSIC_SEARCHES ${musicSearches.warning}`,
+    );
+  }
+
   const refresh = /^(\w{3})\s+(\d{1,2}:\d{2})$/.exec(
     (read('MUSIC_REFRESH_AT') || 'mon 07:00').toLowerCase(),
   );
@@ -171,11 +185,12 @@ export function socialVideoConfig(env: NodeJS.ProcessEnv = process.env): {
 
   return {
     config: {
-      enabled: flag('ENABLED', false),
-      dryRun: flag('DRY_RUN', true),
-      instagram: flag('INSTAGRAM_ENABLED', false),
-      tiktok: flag('TIKTOK_ENABLED', false),
-      requireApproval: flag('REQUIRE_APPROVAL', true),
+      enabled: flag('ENABLED', true),
+      dryRun: flag('DRY_RUN', false),
+      instagram: flag('INSTAGRAM_ENABLED', true),
+      requireApproval: flag('REQUIRE_APPROVAL', false),
+      instagramMusic: flag('INSTAGRAM_MUSIC', true),
+      instagramMusicSearches: musicSearches.searches,
       schedule,
       timeZone,
       generateAt: time('GENERATE_AT', '09:00'),
@@ -210,12 +225,4 @@ export function socialVideoConfig(env: NodeJS.ProcessEnv = process.env): {
     },
     warnings,
   };
-}
-
-/** The platforms a video made now goes to. */
-export function enabledPlatforms(config: SocialVideoConfig): MusicPlatform[] {
-  return [
-    ...(config.instagram ? (['instagram'] as const) : []),
-    ...(config.tiktok ? (['tiktok'] as const) : []),
-  ];
 }

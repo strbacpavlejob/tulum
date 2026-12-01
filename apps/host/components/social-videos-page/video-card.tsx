@@ -22,7 +22,10 @@ interface VideoCardProps {
   run: RunVideoAction;
 }
 
-/** A day's video: how its render went, what it shows, and each platform. */
+/**
+ * A day's reel or a TikTok video made here: how its render went, what it
+ * shows and plays, and where it went.
+ */
 export function VideoCard({ video, run }: VideoCardProps) {
   const { t, i18n } = useTranslation();
   const summary = [
@@ -43,6 +46,9 @@ export function VideoCard({ video, run }: VideoCardProps) {
     <Card>
       <CardHeader className="flex flex-col gap-1.5">
         <div className="flex flex-wrap items-center gap-2">
+          <Badge variant={video.kind === "tiktok" ? "default" : "secondary"}>
+            {t(`dashboard.socialVideosPage.kinds.${video.kind}`)}
+          </Badge>
           <Badge variant="outline">
             {t(`dashboard.socialVideosPage.themes.${video.theme}`)}
           </Badge>
