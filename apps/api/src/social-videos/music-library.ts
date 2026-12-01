@@ -4,13 +4,14 @@ import { normalizeText } from '../scrape/shared/scraper.helpers';
 import type { VideoTheme } from './video-props';
 
 /*
- * The videos' music: tracks you have the rights to, uploaded by hand to R2
- * under social-media/assets/music/ and described in library.json there.
- * Neither Instagram's nor TikTok's API can add a sound from their own
- * libraries or trends, so a video carries one of these, chosen by rules:
- * the license must allow commercial use on every platform the video goes
- * to, then genre, mood, tempo and energy are matched to the events, and
- * recent tracks are avoided. No I/O.
+ * The music a video's file carries: tracks you have the rights to, uploaded
+ * by hand to R2 under social-media/assets/music/ and described in
+ * library.json there. Reels get Instagram's own music instead
+ * (instagram-music.ts), so these are for TikTok videos (TikTok's API can't
+ * add a sound) and for reels when Instagram's music doesn't answer. Chosen
+ * by rules: the license must allow commercial use on the platform the
+ * video goes to, then genre, mood, tempo and energy are matched to the
+ * events, and recent tracks are avoided. No I/O.
  */
 
 export type MusicPlatform = 'instagram' | 'tiktok';
@@ -304,9 +305,8 @@ export type MusicChoice =
   | { source: 'none'; reason: string };
 
 /**
- * The track for a video. In order: the best-fitting library track
- * (Instagram's and TikTok's own sounds can't be added through their APIs),
- * Tulum's default track when nothing fits, and silence.
+ * The track a video's file carries. In order: the best-fitting library
+ * track, Tulum's default track when nothing fits, and silence.
  */
 export function pickTrack(
   library: MusicLibrary,
@@ -377,10 +377,12 @@ export interface TrendingSound {
  * What to pick in the TikTok app when posting by hand: TikTok business
  * accounts may only use its Commercial Music Library, so the hint names the
  * style, and trending commercial sounds when the trends refresh found any.
+ * A video without a track of its own needs one from there.
  */
 export function manualSoundHint(
   style: MusicStyle,
   trending: readonly TrendingSound[] = [],
+  hasTrack = true,
 ): string {
   const commercial = trending
     .filter((sound) => sound.commercial === true)
@@ -389,7 +391,10 @@ export function manualSoundHint(
   const picks = commercial.map((sound) =>
     sound.artist ? `"${sound.title}" by ${sound.artist}` : `"${sound.title}"`,
   );
+  const ask = hasTrack
+    ? "Keep the video's track, or pick a Commercial Music Library sound"
+    : 'Add a sound in the TikTok app from its Commercial Music Library';
   return picks.length > 0
-    ? `Keep the video's track, or pick a Commercial Music Library sound such as ${picks.join(', ')} (${styleHint}).`
-    : `Keep the video's track, or pick a Commercial Music Library sound: ${styleHint}.`;
+    ? `${ask}, such as ${picks.join(', ')} (${styleHint}).`
+    : `${ask}: ${styleHint}.`;
 }

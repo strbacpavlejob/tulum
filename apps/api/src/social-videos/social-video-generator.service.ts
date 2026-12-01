@@ -14,6 +14,8 @@ import {
   addCalendarDays,
   normalizeText,
 } from '../scrape/shared/scraper.helpers';
+import { genreSearches } from './instagram-music';
+import { InstagramMusicService } from './instagram-music.service';
 import {
   MascotScene,
   mascotVariations,
@@ -21,6 +23,7 @@ import {
   videoMascot,
 } from './mascot-library';
 import {
+  DEFAULT_STYLES,
   manualSoundHint,
   MusicChoice,
   MusicPlatform,
@@ -34,7 +37,7 @@ import {
   AssetLibrary,
   SocialVideoAssetsService,
 } from './social-video-assets.service';
-import { enabledPlatforms, SocialVideoConfig } from './social-video-config';
+import { SocialVideoConfig } from './social-video-config';
 import type {
   VideoEventSnapshot,
   VideoMascotRecord,
@@ -75,9 +78,11 @@ import { videoTimeline } from './video-timeline';
 /*
  * Makes one video: picks its events, capybaras and music, renders it in the
  * worker and stores the MP4 and its cover in R2's temporary folder, where
- * the platforms fetch them. It writes nothing to the history: the caller
- * records what it returns. Rules are in social-video-rules.ts and
- * docs/social-videos.md.
+ * the platforms fetch them. A reel's music is a track from Instagram's
+ * library, which Instagram adds when it publishes it, so its file is
+ * silent; a TikTok video's file carries a licensed track, if the library
+ * has one. It writes nothing to the history: the caller records what it
+ * returns. Rules are in social-video-rules.ts and docs/social-videos.md.
  */
 
 export interface GenerateInput {
@@ -90,6 +95,8 @@ export interface GenerateInput {
   /** The video's row, for its file names; null for a dry run. */
   videoId: string | null;
   dryRun: boolean;
+  /** Where the video goes: a reel (and a reel's preview) or a TikTok post. */
+  platform: MusicPlatform;
   /** Trending sounds for the manual TikTok hint, if the refresh found any. */
   trending?: TrendingSound[];
   now?: Date;
@@ -147,6 +154,7 @@ export class SocialVideoGeneratorService {
     private readonly assets: SocialVideoAssetsService,
     private readonly renderer: VideoRendererService,
     private readonly r2Service: R2Service,
+    private readonly instagramMusic: InstagramMusicService,
   ) {}
 
   /** The events a video for `date` could show now, before it picks. */
@@ -257,19 +265,20 @@ export class SocialVideoGeneratorService {
         history,
         files,
       );
-      const platforms: MusicPlatform[] = enabledPlatforms(config).length
-        ? enabledPlatforms(config)
-        : ['instagram', 'tiktok'];
-      const music = await this.music(
+      const music = await this.music({
         theme,
         chosen,
         library,
         config,
         history,
-        platforms,
+        platform: input.platform,
         files,
-        input.trending,
-      );
+        trending: input.trending,
+        // Without a track's beats the scenes keep their own lengths.
+        videoSeconds:
+          videoTimeline(chosen.length, config.fps, null, 0).timeline
+            .totalFrames / config.fps,
+      });
 
       const previous = history.find((v) => v.theme === theme)?.script.title;
       const script = {
@@ -530,17 +539,30 @@ export class SocialVideoGeneratorService {
     return { props, records };
   }
 
-  /* The video's track, downloaded, or silence and why. */
-  private async music(
-    theme: VideoTheme,
-    chosen: Chosen[],
-    library: AssetLibrary | null,
-    config: SocialVideoConfig,
-    history: VideoRecord[],
-    platforms: MusicPlatform[],
-    files: { from: string; to: string }[],
-    trending: TrendingSound[] = [],
-  ) {
+  /* The video's music: Instagram's track for a reel (Instagram adds it, so
+   * the file is silent), else a library track downloaded into the file,
+   * else silence and why. */
+  private async music({
+    theme,
+    chosen,
+    library,
+    config,
+    history,
+    platform,
+    files,
+    trending = [],
+    videoSeconds,
+  }: {
+    theme: VideoTheme;
+    chosen: Chosen[];
+    library: AssetLibrary | null;
+    config: SocialVideoConfig;
+    history: VideoRecord[];
+    platform: MusicPlatform;
+    files: { from: string; to: string }[];
+    trending?: TrendingSound[];
+    videoSeconds: number;
+  }) {
     const profile = musicProfile(
       theme,
       chosen.map(({ event }) => event.venueType),
@@ -549,10 +571,67 @@ export class SocialVideoGeneratorService {
       profile === 'event_venue' || theme === 'culture'
         ? tagGenres(chosen.flatMap(({ event }) => event.tags ?? []))
         : [];
+
+    if (platform === 'instagram' && config.instagramMusic) {
+      const found = await this.instagramMusic.pick({
+        profile,
+        searches: config.instagramMusicSearches,
+        extraSearches: genreSearches(extraGenres),
+        recentAudioIds: history
+          .map((video) => video.music?.instagram?.audioId)
+          .filter((id): id is string => Boolean(id)),
+        recentTitles: history
+          .filter((video) => video.music?.source === 'instagram')
+          .map((video) => video.music?.title)
+          .filter((title): title is string => Boolean(title)),
+        minSeconds: Math.ceil(videoSeconds) + 1,
+        random: this.random,
+      });
+      if ('pick' in found) {
+        const { audio, query, trending: isTrending } = found.pick;
+        const record: VideoMusicRecord = {
+          source: 'instagram',
+          trackId: `instagram:${audio.audioId}`,
+          title: audio.title,
+          artist: audio.artist ?? undefined,
+          license: "Instagram's music library",
+          credit: null,
+          bpm: null,
+          instagram: {
+            audioId: audio.audioId,
+            coverUrl: audio.coverUrl,
+            previewUrl: audio.previewUrl,
+            durationSeconds:
+              audio.durationMs === null
+                ? null
+                : Math.round(audio.durationMs / 1000),
+            query,
+            trending: isTrending,
+            pickedAt: new Date().toISOString(),
+          },
+        };
+        this.log('log', 'instagram-music', {
+          theme,
+          profile,
+          audioId: audio.audioId,
+          title: audio.title,
+          artist: audio.artist,
+          query,
+          trending: isTrending,
+        });
+        return { track: null, record, soundtrack: () => null };
+      }
+      // The file carries a library track instead, if there is one.
+      this.log('warn', 'instagram-music-unavailable', {
+        theme,
+        error: found.error,
+      });
+    }
+
     const choice: MusicChoice = library
       ? pickTrack(library.music, {
           profile,
-          platforms,
+          platforms: [platform],
           extraGenres,
           recentTrackIds: history
             .map((video) => video.music?.trackId)
@@ -560,15 +639,15 @@ export class SocialVideoGeneratorService {
           random: this.random,
         })
       : { source: 'none', reason: EMPTY_LIBRARY_ERROR };
-    const tiktokHint = manualSoundHint(
-      (library?.music.styles ?? {})[profile] ?? {
-        genres: [],
-        moods: [],
-        bpm: [100, 130],
-        energy: 0.7,
-      },
-      trending,
-    );
+    // Only a TikTok post is made by hand, so only it needs the hint.
+    const tiktokHint =
+      platform === 'tiktok'
+        ? manualSoundHint(
+            library?.music.styles[profile] ?? DEFAULT_STYLES[profile],
+            trending,
+            choice.source !== 'none',
+          )
+        : undefined;
 
     if (choice.source === 'none' || !library) {
       const reason =
@@ -596,7 +675,14 @@ export class SocialVideoGeneratorService {
       this.log('warn', 'music-not-downloaded', { trackId: track.id, reason });
       return {
         track: null,
-        record: { source: 'none', reason, tiktokHint } as VideoMusicRecord,
+        record: {
+          source: 'none',
+          reason,
+          tiktokHint:
+            platform === 'tiktok'
+              ? manualSoundHint(library.music.styles[profile], trending, false)
+              : undefined,
+        } as VideoMusicRecord,
         soundtrack: () => null,
       };
     }

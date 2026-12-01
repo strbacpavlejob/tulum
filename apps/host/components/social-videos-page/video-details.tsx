@@ -3,6 +3,7 @@
 import { useTranslation } from "react-i18next";
 import type { SocialVideoEvent, SocialVideoMusic } from "@/lib/api-client";
 import { EventList } from "./event-list";
+import { InstagramTrack } from "./instagram-track";
 
 interface VideoDetailsProps {
   events: SocialVideoEvent[];
@@ -33,6 +34,12 @@ export function VideoDetails({ events, music }: VideoDetailsProps) {
                 reason: music.reason,
               })}
             </p>
+          ) : music.source === "instagram" && music.instagram ? (
+            <InstagramTrack
+              title={music.title}
+              artist={music.artist}
+              track={music.instagram}
+            />
           ) : (
             <p>
               {music.title} — {music.artist}

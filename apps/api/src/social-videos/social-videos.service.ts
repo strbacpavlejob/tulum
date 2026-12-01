@@ -6,6 +6,10 @@ import {
   addCalendarDays,
   calendarDateInZone,
 } from '../scrape/shared/scraper.helpers';
+import {
+  InstagramMusicService,
+  InstagramMusicStatus,
+} from './instagram-music.service';
 import { MusicTrendsService } from './music-trends.service';
 import { SocialVideoAssetsService } from './social-video-assets.service';
 import {
@@ -13,7 +17,11 @@ import {
   SweepResult,
 } from './social-video-cleanup.service';
 import { SocialVideoConfig, socialVideoConfig } from './social-video-config';
-import { SocialVideoGeneratorService } from './social-video-generator.service';
+import {
+  GenerateResult,
+  RenderedVideo,
+  SocialVideoGeneratorService,
+} from './social-video-generator.service';
 import {
   PublicationRecord,
   SocialVideoHistoryMissingError,
@@ -26,10 +34,14 @@ import {
   SocialVideoPublisherService,
 } from './social-video-publisher.service';
 import {
+  FALLBACK_THEME,
   pickTemplate,
   retryDelayMinutes,
   themeOn,
+  tiktokVideoKey,
+  VideoKind,
   videoKey,
+  videoKind,
 } from './social-video-rules';
 import type { VideoTheme } from './video-props';
 import {
@@ -38,19 +50,25 @@ import {
 } from './video-renderer.service';
 
 /*
- * The daily short videos, end to end: a heartbeat every ten minutes renders
- * the day's video once its time has come, tries failed renders again, takes
- * each open publication one step, and deletes the files of videos every
- * platform is done with. Every step is recorded in the history before the
- * next, so a restart resumes where it stopped, and a Redis lock keeps two
- * ticks (or two instances) from working at once. docs/social-videos.md has
- * the rules and settings.
+ * The short videos, end to end. The daily reel: a heartbeat every ten
+ * minutes renders the day's video once its time has come, tries failed
+ * renders again, takes each open publication one step, and deletes the
+ * files as soon as Instagram has the reel. TikTok videos: an admin makes
+ * one on the dashboard whenever they like, it renders in the background,
+ * and they post it by hand. Every step is recorded in the history before
+ * the next, so a restart resumes where it stopped, and a Redis lock keeps
+ * two renders or ticks (or two instances) from working at once.
+ * docs/social-videos.md has the rules and settings.
  */
 
 const LOCK_KEY = 'social-videos:lock';
 const PREVIEW_KEY = 'social-videos:preview';
-/* The latest preview, rendering or done, for the dashboard's Videos page. */
-const LAST_PREVIEW_KEY = 'social-videos:last-preview';
+/* The latest preview and TikTok video, rendering or done, for the
+ * dashboard's Videos page. */
+const LAST_RENDER_KEYS: Record<RenderKind, string> = {
+  preview: 'social-videos:last-preview',
+  tiktok: 'social-videos:last-tiktok',
+};
 const NOT_CONFIGURED_KEY = 'social-videos:not-configured';
 
 /* The history the picks look back over. */
@@ -78,6 +96,7 @@ export interface TickResult {
 /** A video as the admin routes show it. */
 export interface VideoView {
   id: string;
+  kind: VideoKind;
   date: string;
   theme: VideoTheme;
   template: string;
@@ -107,12 +126,21 @@ export interface VideoView {
 }
 
 /**
- * A preview, a dry run nothing is recorded for: rendering in the background
- * or done. The latest one is kept in Redis while its files are, for the
- * dashboard's Videos page.
+ * What renders in the background for the dashboard: a preview of the reel
+ * (a dry run nothing is recorded for) or a TikTok video (recorded, for an
+ * admin to post by hand).
  */
-export interface PreviewState {
+export type RenderKind = 'preview' | 'tiktok';
+
+/**
+ * A render in the background, going or done. The latest of each kind is
+ * kept in Redis while its files are, for the dashboard's Videos page.
+ */
+export interface RenderState {
+  kind: RenderKind;
   status: 'rendering' | 'rendered' | 'too-few-events' | 'failed';
+  /** A TikTok video's row in the history. */
+  videoId: string | null;
   theme: VideoTheme;
   date: string;
   startedAt: string;
@@ -137,9 +165,9 @@ export interface PreviewState {
   } | null;
 }
 
-/** What asking for a preview answers at once; the render goes on behind. */
-export type PreviewStart =
-  | { outcome: 'started'; preview: PreviewState }
+/** What asking for a render answers at once; the render goes on behind. */
+export type RenderStart =
+  | { outcome: 'started'; render: RenderState }
   | { outcome: 'in-progress' }
   | { outcome: 'failed'; error: string };
 
@@ -147,8 +175,8 @@ export type PreviewStart =
 export class SocialVideosService {
   private readonly logger = new Logger(SocialVideosService.name);
   private warned = '';
-  /* The preview rendering in the background; the specs wait for it. */
-  private previewRun: Promise<void> = Promise.resolve();
+  /* The render going on in the background; the specs wait for it. */
+  private backgroundRun: Promise<void> = Promise.resolve();
 
   constructor(
     private readonly generator: SocialVideoGeneratorService,
@@ -157,6 +185,7 @@ export class SocialVideosService {
     private readonly history: SocialVideoHistoryService,
     private readonly assets: SocialVideoAssetsService,
     private readonly trends: MusicTrendsService,
+    private readonly instagramMusic: InstagramMusicService,
     private readonly redisService: RedisService,
     private readonly r2Service: R2Service,
     private readonly graph: InstagramGraphService,
@@ -209,7 +238,7 @@ export class SocialVideosService {
   /**
    * Renders a video now, outside the schedule: today's theme unless one is
    * given. A dry run is a preview: it renders in the background, the answer
-   * comes at once, and latestPreview shows how it gets on and what it made;
+   * comes at once, and latestRender shows how it gets on and what it made;
    * nothing is recorded. Otherwise the video is recorded and published like
    * a scheduled one, and the answer waits for the render.
    */
@@ -221,11 +250,13 @@ export class SocialVideosService {
     theme?: VideoTheme;
     dryRun: boolean;
     now?: Date;
-  }): Promise<PreviewStart | VideoView | TickResult> {
+  }): Promise<RenderStart | VideoView | TickResult> {
     const config = this.settings();
     const date = calendarDateInZone(now, config.timeZone);
     const chosen = theme ?? themeOn(date, config.schedule) ?? 'week';
-    if (dryRun) return this.startPreview(chosen, date, config, now);
+    if (dryRun) {
+      return this.startBackground('preview', chosen, date, config, now);
+    }
     return this.withLock(now, config, async () => {
       await this.history.check();
       const claimed = await this.history.claimVideo({
@@ -240,6 +271,35 @@ export class SocialVideosService {
       const video = await this.history.video(claimed.id);
       return video ? this.view(video) : { outcome: 'failed' as const };
     });
+  }
+
+  /**
+   * Makes a TikTok video now, for an admin to post by hand: today's theme
+   * unless one is given, whatever the schedule and the reels' settings. It
+   * renders in the background like a preview (latestRender says how it
+   * gets on), then is recorded with a manual TikTok publication: its
+   * caption and a sound to add in the TikTok app. Its events may be ones a
+   * reel showed; only earlier TikTok videos' are left out.
+   */
+  async startTikTok({
+    theme,
+    now = new Date(),
+  }: {
+    theme?: VideoTheme;
+    now?: Date;
+  }): Promise<RenderStart> {
+    const config = this.settings();
+    const date = calendarDateInZone(now, config.timeZone);
+    const chosen = theme ?? themeOn(date, config.schedule) ?? 'week';
+    if (!this.r2Service.isConfigured()) {
+      return { outcome: 'failed', error: 'R2 is not set up' };
+    }
+    try {
+      await this.history.check();
+    } catch (error) {
+      return { outcome: 'failed', error: message(error) };
+    }
+    return this.startBackground('tiktok', chosen, date, config, now);
   }
 
   /** An admin approves a video's reel: it goes out at its time, or now. */
@@ -335,18 +395,24 @@ export class SocialVideosService {
   }
 
   /**
-   * The latest preview, rendering or done, or null. One still 'rendering'
-   * long after every timeout ran out was cut off (the API restarted).
+   * The latest preview or TikTok video, rendering or done, or null. One
+   * still 'rendering' long after every timeout ran out was cut off (the API
+   * restarted).
    */
-  async latestPreview(now = new Date()): Promise<PreviewState | null> {
-    const preview = await this.redisService.get<PreviewState>(LAST_PREVIEW_KEY);
-    if (preview?.status !== 'rendering') return preview;
+  async latestRender(
+    kind: RenderKind,
+    now = new Date(),
+  ): Promise<RenderState | null> {
+    const render = await this.redisService.get<RenderState>(
+      LAST_RENDER_KEYS[kind],
+    );
+    if (render?.status !== 'rendering') return render;
     const { renderTimeoutMs } = this.settings();
     const budget =
       RENDER_PREPARE_TIMEOUT_MS + renderTimeoutMs + STALE_RENDER_MARGIN_MS;
-    if (now.getTime() - Date.parse(preview.startedAt) <= budget) return preview;
+    if (now.getTime() - Date.parse(render.startedAt) <= budget) return render;
     return {
-      ...preview,
+      ...render,
       status: 'failed',
       stage: null,
       progress: null,
@@ -373,8 +439,8 @@ export class SocialVideosService {
         enabled: config.enabled,
         dryRun: config.dryRun,
         instagram: config.instagram,
-        tiktok: config.tiktok === true ? 'manual' : false,
         requireApproval: config.requireApproval,
+        instagramMusic: config.instagramMusic,
         schedule: Object.fromEntries(config.schedule.byWeekday),
         timeZone: config.timeZone,
         generateAt: config.generateAt,
@@ -411,6 +477,9 @@ export class SocialVideosService {
       }[],
       assets: null as unknown,
       recent: [] as VideoView[],
+      instagramMusic: config.instagramMusic
+        ? await this.instagramMusic.status(now)
+        : (null as InstagramMusicStatus | null),
       trendingSounds: (await this.trends.trending()).length,
       error: undefined as string | undefined,
     };
@@ -421,7 +490,7 @@ export class SocialVideosService {
       plan.error = message(error);
     }
     const history = plan.configured.history
-      ? await this.recentHistory(today)
+      ? await this.recentHistory(today, 'reel')
       : [];
     plan.recent = history.slice(0, 7).map((v) => this.view(v));
     if (theme) {
@@ -488,6 +557,9 @@ export class SocialVideosService {
   ): Promise<void> {
     const today = calendarDateInZone(now, config.timeZone);
     for (const video of await this.history.unfinishedRenders()) {
+      // An admin makes a TikTok video again by hand: one the API restarted
+      // under is given up, never retried as a reel.
+      const tiktok = videoKind(video.videoKey) === 'tiktok';
       if (video.renderStatus === 'rendering') {
         const started = Date.parse(video.renderStartedAt ?? video.createdAt);
         if (
@@ -498,17 +570,20 @@ export class SocialVideosService {
         ) {
           await this.history.updateVideo(
             video.id,
-            {
-              render_status: 'failed',
-              render_error: 'Interrupted',
-              next_attempt_at: now.toISOString(),
-            },
+            tiktok
+              ? { render_status: 'abandoned', render_error: 'Interrupted' }
+              : {
+                  render_status: 'failed',
+                  render_error: 'Interrupted',
+                  next_attempt_at: now.toISOString(),
+                },
             { render: ['rendering'] },
           );
           this.log('warn', 'render-interrupted', { videoId: video.id });
         }
         continue;
       }
+      if (tiktok) continue;
       if (
         video.nextAttemptAt &&
         Date.parse(video.nextAttemptAt) > now.getTime()
@@ -555,100 +630,74 @@ export class SocialVideosService {
     }
   }
 
-  /* Renders a claimed video and records what came of it. */
+  /* Renders a claimed reel and records what came of it. A day whose theme
+   * has too few events shows the week's instead, so a reel still goes out. */
   private async render(
     video: VideoRecord,
     now: Date,
     config: SocialVideoConfig,
   ): Promise<void> {
     try {
-      const history = (await this.recentHistory(video.videoDate)).filter(
-        (v) => v.id !== video.id,
-      );
-      const result = await this.generator.generate({
-        theme: video.theme,
-        date: video.videoDate,
-        config,
-        history,
-        videoId: video.id,
-        dryRun: false,
-        trending: await this.trends.trending(),
-        now,
-      });
+      const history = (
+        await this.recentHistory(video.videoDate, 'reel')
+      ).filter((v) => v.id !== video.id);
+      const trending = await this.trends.trending();
+      const generate = (theme: VideoTheme) =>
+        this.generator.generate({
+          theme,
+          date: video.videoDate,
+          config,
+          history,
+          videoId: video.id,
+          dryRun: false,
+          platform: 'instagram',
+          trending,
+          now,
+        });
+      let theme = video.theme;
+      let result = await generate(theme);
+      if (result.outcome === 'too-few-events' && theme !== FALLBACK_THEME) {
+        this.log('log', 'theme-fallback', {
+          videoId: video.id,
+          from: theme,
+          to: FALLBACK_THEME,
+          eligible: result.eligible,
+          picked: result.picked,
+        });
+        theme = FALLBACK_THEME;
+        result = await generate(theme);
+      }
       if (result.outcome === 'too-few-events') {
-        await this.history.updateVideo(
-          video.id,
-          {
-            render_status: 'abandoned',
-            render_error: `Too few events: ${result.picked} of at least ${config.minEvents} (${result.eligible} eligible)`,
-          },
-          { render: ['rendering'] },
-        );
+        await this.abandonTooFew(video.id, result, config);
         return;
       }
       const rendered = result.video;
-      const renderedAt = now;
-      await this.history.updateVideo(
-        video.id,
-        {
-          render_status: 'rendered',
-          rendered_at: renderedAt.toISOString(),
-          render_ms: rendered.renderMs,
-          render_error: null,
-          next_attempt_at: null,
-          template: rendered.template,
-          script: rendered.script,
-          event_ids: rendered.events.map((e) => e.id),
-          events: rendered.events,
-          mascots: rendered.mascots,
-          music: rendered.music,
-          video_object_key: rendered.videoObjectKey,
-          cover_object_key: rendered.coverObjectKey,
-          video_bytes: rendered.videoBytes,
-          duration_seconds: rendered.durationSeconds,
-        },
-        { render: ['rendering'] },
-      );
+      await this.recordRendered(video.id, theme, rendered, now);
       const publishAfter = new Date(
-        Math.max(rendered.window.publishAt.getTime(), renderedAt.getTime()),
+        Math.max(rendered.window.publishAt.getTime(), now.getTime()),
       );
-      await this.history.addPublications(video.id, [
-        ...(config.instagram
-          ? [
-              {
-                platform: 'instagram' as const,
-                mode: 'api' as const,
-                status: config.requireApproval
-                  ? ('awaiting_approval' as const)
-                  : ('ready' as const),
-                caption: rendered.captions.instagram,
-                publishAfter,
-              },
-            ]
-          : []),
-        ...(config.tiktok
-          ? [
-              {
-                platform: 'tiktok' as const,
-                mode: 'manual' as const,
-                status: 'manual' as const,
-                caption: rendered.captions.tiktok,
-                publishAfter,
-              },
-            ]
-          : []),
-      ]);
+      if (config.instagram) {
+        await this.history.addPublications(video.id, [
+          {
+            platform: 'instagram',
+            mode: 'api',
+            status: config.requireApproval ? 'awaiting_approval' : 'ready',
+            caption: rendered.captions.instagram,
+            publishAfter,
+          },
+        ]);
+      }
       this.log('log', 'video-ready', {
         videoId: video.id,
-        theme: video.theme,
+        theme,
         date: video.videoDate,
         videoUrl: rendered.videoUrl,
+        music: rendered.music.title ?? `none (${rendered.music.reason})`,
         instagram: config.instagram
           ? config.requireApproval
             ? 'awaiting approval'
             : 'ready'
           : 'off',
-        tiktok: config.tiktok ? 'manual' : 'off',
         publishAfter: publishAfter.toISOString(),
       });
     } catch (error) {
@@ -682,8 +731,54 @@ export class SocialVideosService {
     }
   }
 
-  /* Each open publication one step; a video every platform is done with
-   * loses its files right away. */
+  /* A rendered video's row: what it shows and plays, and its files. */
+  private async recordRendered(
+    videoId: string,
+    theme: VideoTheme,
+    rendered: RenderedVideo,
+    now: Date,
+  ): Promise<void> {
+    await this.history.updateVideo(
+      videoId,
+      {
+        theme,
+        render_status: 'rendered',
+        rendered_at: now.toISOString(),
+        render_ms: rendered.renderMs,
+        render_error: null,
+        next_attempt_at: null,
+        template: rendered.template,
+        script: rendered.script,
+        event_ids: rendered.events.map((e) => e.id),
+        events: rendered.events,
+        mascots: rendered.mascots,
+        music: rendered.music,
+        video_object_key: rendered.videoObjectKey,
+        cover_object_key: rendered.coverObjectKey,
+        video_bytes: rendered.videoBytes,
+        duration_seconds: rendered.durationSeconds,
+      },
+      { render: ['rendering'] },
+    );
+  }
+
+  private async abandonTooFew(
+    videoId: string,
+    result: Extract<GenerateResult, { outcome: 'too-few-events' }>,
+    config: SocialVideoConfig,
+  ): Promise<void> {
+    await this.history.updateVideo(
+      videoId,
+      {
+        render_status: 'abandoned',
+        render_error: `Too few events: ${result.picked} of at least ${config.minEvents} (${result.eligible} eligible)`,
+      },
+      { render: ['rendering'] },
+    );
+  }
+
+  /* Each open publication one step; a reel's files go as soon as Instagram
+   * has it (or it was given up), in the same tick. */
   private async advancePublications(
     now: Date,
     config: SocialVideoConfig,
@@ -739,7 +834,10 @@ export class SocialVideosService {
       2 * 24 * 60 * 60,
     );
     if (!claimed) return { outcome: 'ran', generated: null };
-    const preview = await this.renderPreview(theme, today, config, now);
+    const preview = await this.renderInBackground(
+      newRender('preview', theme, today, now),
+      config,
+    );
     if (preview.status === 'rendered' && preview.video) {
       return { outcome: 'previewed', previewUrl: preview.video.videoUrl };
     }
@@ -749,43 +847,66 @@ export class SocialVideosService {
     return { outcome: 'ran', generated: null };
   }
 
-  /* Takes the lock and renders a preview behind the answer, which says
-   * whether it started. The lock goes when the render ends. */
-  private async startPreview(
+  /* Takes the lock and renders behind the answer, which says whether it
+   * started. A TikTok video's row is claimed first, so the answer can say
+   * why it couldn't be. The lock goes when the render ends. */
+  private async startBackground(
+    kind: RenderKind,
     theme: VideoTheme,
     date: string,
     config: SocialVideoConfig,
     now: Date,
-  ): Promise<PreviewStart> {
+  ): Promise<RenderStart> {
     const locked = await this.acquireLock(now, config);
     if (locked === null) {
       return { outcome: 'failed', error: "Redis didn't answer" };
     }
     if (!locked) return { outcome: 'in-progress' };
-    const preview = newPreview(theme, date, now);
+    let render = newRender(kind, theme, date, now);
+    if (kind === 'tiktok') {
+      let claimed: VideoRecord | null = null;
+      try {
+        claimed = await this.history.claimVideo({
+          videoKey: tiktokVideoKey(date, now.getTime().toString(36)),
+          theme,
+          videoDate: date,
+          template: pickTemplate(theme, date, config.templates),
+          now,
+        });
+      } catch (error) {
+        await this.redisService.del(LOCK_KEY);
+        return { outcome: 'failed', error: message(error) };
+      }
+      if (!claimed) {
+        await this.redisService.del(LOCK_KEY);
+        return { outcome: 'in-progress' };
+      }
+      render = { ...render, videoId: claimed.id };
+    }
     // Its first write, the state below, goes out before this answers.
-    this.previewRun = this.renderPreview(theme, date, config, now, preview)
+    this.backgroundRun = this.renderInBackground(render, config)
       .then(() => undefined)
       .finally(() => this.redisService.del(LOCK_KEY));
-    return { outcome: 'started', preview };
+    return { outcome: 'started', render };
   }
 
-  /* Renders a preview, keeping its state in Redis as it goes: the stage and
-   * how far, then the video, too few events or the error. Never throws. */
-  private async renderPreview(
-    theme: VideoTheme,
-    date: string,
+  /* Renders a preview or a TikTok video, keeping its state in Redis as it
+   * goes: the stage and how far, then the video, too few events or the
+   * error. A TikTok video is recorded too, with its manual publication.
+   * Never throws. */
+  private async renderInBackground(
+    started: RenderState,
     config: SocialVideoConfig,
-    now: Date,
-    started = newPreview(theme, date, now),
-  ): Promise<PreviewState> {
+  ): Promise<RenderState> {
+    const { kind, theme, date, videoId } = started;
+    const now = new Date(started.startedAt);
     let current = started;
     // Writes go one after another, so a late progress write can't land on
     // top of the result.
-    let writes = this.savePreview(current, config);
-    const save = (next: PreviewState) => {
+    let writes = this.saveRender(current, config);
+    const save = (next: RenderState) => {
       current = next;
-      writes = writes.then(() => this.savePreview(next, config));
+      writes = writes.then(() => this.saveRender(next, config));
     };
     let step = '';
     const onProgress: RenderProgress = (stage, progress) => {
@@ -794,7 +915,7 @@ export class SocialVideosService {
       step = tenth;
       save({ ...current, stage, progress: Math.min(1, Math.max(0, progress)) });
     };
-    const done = (changes: Partial<PreviewState>): PreviewState => ({
+    const done = (changes: Partial<RenderState>): RenderState => ({
       ...current,
       stage: null,
       progress: null,
@@ -806,14 +927,21 @@ export class SocialVideosService {
         theme,
         date,
         config,
-        history: await this.recentHistory(date).catch(() => []),
-        videoId: null,
-        dryRun: true,
+        history: await this.recentHistory(
+          date,
+          kind === 'tiktok' ? 'tiktok' : 'reel',
+        )
+          .then((videos) => videos.filter((v) => v.id !== videoId))
+          .catch(() => []),
+        videoId,
+        dryRun: kind === 'preview',
+        platform: kind === 'tiktok' ? 'tiktok' : 'instagram',
         trending: await this.trends.trending(),
         now,
         onProgress,
       });
       if (result.outcome === 'too-few-events') {
+        if (videoId) await this.abandonTooFew(videoId, result, config);
         save(
           done({
             status: 'too-few-events',
@@ -823,6 +951,18 @@ export class SocialVideosService {
         );
       } else {
         const { video } = result;
+        if (videoId) {
+          await this.recordRendered(videoId, theme, video, now);
+          await this.history.addPublications(videoId, [
+            {
+              platform: 'tiktok',
+              mode: 'manual',
+              status: 'manual',
+              caption: video.captions.tiktok,
+              publishAfter: now,
+            },
+          ]);
+        }
         save(
           done({
             status: 'rendered',
@@ -843,17 +983,33 @@ export class SocialVideosService {
             },
           }),
         );
-        this.log('log', 'preview-ready', {
+        this.log('log', kind === 'tiktok' ? 'tiktok-ready' : 'preview-ready', {
           theme,
           date,
+          videoId,
           videoUrl: video.videoUrl,
         });
       }
     } catch (error) {
+      if (videoId) {
+        await this.history
+          .updateVideo(
+            videoId,
+            { render_status: 'abandoned', render_error: message(error) },
+            { render: ['rendering'] },
+          )
+          .catch((writeError: unknown) =>
+            this.log('error', 'history-not-written', {
+              videoId,
+              error: message(writeError),
+            }),
+          );
+      }
       save(done({ status: 'failed', error: message(error) }));
-      this.log('error', 'preview-failed', {
+      this.log('error', `${kind}-failed`, {
         theme,
         date,
+        videoId,
         error: message(error),
       });
     }
@@ -861,14 +1017,14 @@ export class SocialVideosService {
     return current;
   }
 
-  /* Kept as long as the preview's files may be. */
-  private savePreview(
-    preview: PreviewState,
+  /* Kept as long as the render's files may be. */
+  private saveRender(
+    render: RenderState,
     config: SocialVideoConfig,
   ): Promise<void> {
     return this.redisService.set(
-      LAST_PREVIEW_KEY,
-      preview,
+      LAST_RENDER_KEYS[render.kind],
+      render,
       config.retentionHours * 3600,
     );
   }
@@ -926,8 +1082,15 @@ export class SocialVideosService {
     return { outcome: 'not-configured', error };
   }
 
-  private recentHistory(date: string): Promise<VideoRecord[]> {
-    return this.history.videosSince(addCalendarDays(date, -HISTORY_DAYS));
+  /* The last two weeks' videos of a kind: reels and TikTok videos keep
+   * their own repeats, tracks and capybaras. */
+  private async recentHistory(
+    date: string,
+    kind: VideoKind,
+  ): Promise<VideoRecord[]> {
+    return (
+      await this.history.videosSince(addCalendarDays(date, -HISTORY_DAYS))
+    ).filter((video) => videoKind(video.videoKey) === kind);
   }
 
   private async afterChange(videoId: string, now: Date): Promise<VideoView> {
@@ -958,6 +1121,7 @@ export class SocialVideosService {
       key ? `${this.r2Service.publicBaseUrl}/${key}` : null;
     return {
       id: video.id,
+      kind: videoKind(video.videoKey),
       date: video.videoDate,
       theme: video.theme,
       template: video.template,
@@ -1017,9 +1181,16 @@ export class SocialVideosService {
 /** No such video, or it never went to that platform. */
 export class VideoNotFoundError extends Error {}
 
-function newPreview(theme: VideoTheme, date: string, now: Date): PreviewState {
+function newRender(
+  kind: RenderKind,
+  theme: VideoTheme,
+  date: string,
+  now: Date,
+): RenderState {
   return {
+    kind,
     status: 'rendering',
+    videoId: null,
     theme,
     date,
     startedAt: now.toISOString(),

@@ -50,7 +50,9 @@ export interface VideoEventSnapshot {
 }
 
 export interface VideoMusicRecord {
-  source: 'library' | 'default' | 'none';
+  /** instagram: Instagram adds its track when it publishes the reel (the
+   * file is silent); library and default: the file carries the track. */
+  source: 'instagram' | 'library' | 'default' | 'none';
   trackId?: string;
   title?: string;
   artist?: string;
@@ -62,6 +64,24 @@ export interface VideoMusicRecord {
   reason?: string;
   /** For the manual TikTok post: what to pick in the app. */
   tiktokHint?: string;
+  instagram?: InstagramMusicRecord;
+}
+
+/** The track from Instagram's library a reel goes out with. */
+export interface InstagramMusicRecord {
+  audioId: string;
+  coverUrl: string | null;
+  /** Lasts about a day and a half from pickedAt. */
+  previewUrl: string | null;
+  durationSeconds: number | null;
+  /** The search that found it, or "trending". */
+  query: string;
+  trending: boolean;
+  pickedAt: string;
+  /** Why Instagram refused it; the reel then went out without it. */
+  dropped?: string;
+  /** What Instagram says the published reel plays: MUSIC or ORIGINAL_SOUND. */
+  publishedAudio?: string | null;
 }
 
 export interface VideoMascotRecord {

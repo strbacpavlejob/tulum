@@ -18,12 +18,14 @@ import { retryDelayMinutes } from './social-video-rules';
 /*
  * Takes each open publication one step at a time, so that a restart never
  * loses one: every step is written before the next starts. For Instagram:
- * a Reels container for the stored MP4, a poll of its status until
- * Instagram has processed it, then media_publish, the only call that posts.
- * A publication whose media_publish gave no clear answer is reconciled from
- * the container's status before anything is tried again. TikTok's are
- * posted by an admin (see SocialVideosService.confirm), so nothing happens
- * to them here.
+ * a Reels container for the stored MP4, with the track from Instagram's
+ * library the video was given, a poll of its status until Instagram has
+ * processed it, then media_publish, the only call that posts. A
+ * publication whose media_publish gave no clear answer is reconciled from
+ * the container's status before anything is tried again. A reel goes out
+ * without its track rather than not at all: when Instagram refuses the
+ * track, and on the last try after failed ones. TikTok's are posted by an
+ * admin (see SocialVideosService.confirm), so nothing happens to them here.
  */
 
 /* A tick polls a container this many times, this far apart; a container
@@ -41,6 +43,9 @@ const CONTAINER_LIFETIME_MS = 24 * 60 * 60 * 1000;
 const STALE_PUBLISHING_MS = 15 * 60 * 1000;
 
 const OPEN: PublicationStatus[] = ['awaiting_approval', 'ready', 'failed'];
+
+/* An answer about the track rather than the video. */
+const AUDIO_ERROR = /audio/i;
 
 export interface PublicationStep {
   publicationId: string;
@@ -83,9 +88,9 @@ export class SocialVideoPublisherService {
       case 'publishing':
         return this.recoverInterrupted(publication, now);
       case 'processing':
-        return this.poll(publication, config, now);
+        return this.poll(publication, video, config, now);
       case 'unknown':
-        return this.reconcile(publication, config, now);
+        return this.reconcile(publication, video, config, now);
       default:
         return null;
     }
@@ -190,17 +195,30 @@ export class SocialVideoPublisherService {
     );
     if (!claimed) return null;
 
+    const reel = {
+      videoUrl: this.publicUrl(video.videoObjectKey),
+      coverUrl: video.coverObjectKey
+        ? this.publicUrl(video.coverObjectKey)
+        : null,
+      caption: publication.caption ?? '',
+      shareToFeed: config.shareToFeed,
+    };
+    let audioId = reelAudio(video, attempts, config);
     let containerId: string;
     try {
       await this.graph.renewTokenIfDue(now);
-      containerId = await this.graph.createReelContainer({
-        videoUrl: this.publicUrl(video.videoObjectKey),
-        coverUrl: video.coverObjectKey
-          ? this.publicUrl(video.coverObjectKey)
-          : null,
-        caption: publication.caption ?? '',
-        shareToFeed: config.shareToFeed,
-      });
+      try {
+        containerId = await this.graph.createReelContainer({
+          ...reel,
+          audioId,
+        });
+      } catch (error) {
+        // A refused request made nothing, so it can go again without the track.
+        if (!audioId || !isAudioRefusal(error)) throw error;
+        await this.dropAudio(video, error);
+        audioId = null;
+        containerId = await this.graph.createReelContainer(reel);
+      }
     } catch (error) {
       return this.fail(
         { ...publication, attempts },
@@ -219,6 +237,7 @@ export class SocialVideoPublisherService {
       videoId: video.id,
       containerId,
       attempt: attempts,
+      audioId,
     });
     return this.poll(
       {
@@ -228,6 +247,7 @@ export class SocialVideoPublisherService {
         containerId,
         attemptStartedAt: now.toISOString(),
       },
+      video,
       config,
       now,
     );
@@ -236,6 +256,7 @@ export class SocialVideoPublisherService {
   /* Polls the container, and publishes it once Instagram has processed it. */
   private async poll(
     publication: PublicationRecord,
+    video: VideoRecord,
     config: SocialVideoConfig,
     now: Date,
   ): Promise<PublicationStep | null> {
@@ -262,12 +283,16 @@ export class SocialVideoPublisherService {
         return null;
       }
       if (status.statusCode === 'FINISHED') {
-        return this.publish(publication, containerId, config, now);
+        return this.publish(publication, video, containerId, config, now);
       }
       if (status.statusCode === 'PUBLISHED') {
-        return this.markFound(publication, 'processing', now);
+        return this.markFound(publication, video, 'processing', now);
       }
       if (status.statusCode === 'ERROR' || status.statusCode === 'EXPIRED') {
+        // The next try goes without the track if it was the trouble.
+        if (status.status && AUDIO_ERROR.test(status.status)) {
+          await this.dropAudio(video, new Error(status.status));
+        }
         return this.fail(
           { ...publication, containerId: null },
           'processing',
@@ -297,6 +322,7 @@ export class SocialVideoPublisherService {
 
   private async publish(
     publication: PublicationRecord,
+    video: VideoRecord,
     containerId: string,
     config: SocialVideoConfig,
     now: Date,
@@ -304,6 +330,7 @@ export class SocialVideoPublisherService {
     const result: PublishResult =
       await this.graph.publishReadyContainer(containerId);
     if (result.status === 'published') {
+      await this.checkAudio(video, result.mediaId);
       const done = await this.history.updatePublication(
         publication.id,
         ['processing'],
@@ -349,6 +376,7 @@ export class SocialVideoPublisherService {
    * went out. */
   private async reconcile(
     publication: PublicationRecord,
+    video: VideoRecord,
     config: SocialVideoConfig,
     now: Date,
   ): Promise<PublicationStep | null> {
@@ -364,7 +392,7 @@ export class SocialVideoPublisherService {
       return null;
     }
     if (status.statusCode === 'PUBLISHED') {
-      return this.markFound(publication, 'unknown', now);
+      return this.markFound(publication, video, 'unknown', now);
     }
     if (status.statusCode === 'FINISHED') {
       // Not posted: publishing the same container again can't post twice.
@@ -378,6 +406,7 @@ export class SocialVideoPublisherService {
       return reopened
         ? this.publish(
             { ...publication, status: 'processing' },
+            video,
             publication.containerId,
             config,
             now,
@@ -399,6 +428,7 @@ export class SocialVideoPublisherService {
   /* The container is published: find the reel for its link. */
   private async markFound(
     publication: PublicationRecord,
+    video: VideoRecord,
     from: PublicationStatus,
     now: Date,
   ): Promise<PublicationStep | null> {
@@ -409,6 +439,7 @@ export class SocialVideoPublisherService {
     const found = await this.graph
       .findRecentVideo(since, firstLine)
       .catch(() => null);
+    if (found) await this.checkAudio(video, found.mediaId);
     const done = await this.history.updatePublication(publication.id, [from], {
       status: 'published',
       media_id: found?.mediaId ?? null,
@@ -477,6 +508,54 @@ export class SocialVideoPublisherService {
     return this.step(publication, last ? 'abandoned' : 'failed', message);
   }
 
+  /* Instagram refused the video's track: later tries go without it. */
+  private async dropAudio(video: VideoRecord, error: unknown): Promise<void> {
+    const latest = await this.history.video(video.id);
+    const music = latest?.music;
+    if (!music?.instagram || music.instagram.dropped) return;
+    const reason = instagramErrorMessage(error);
+    await this.history.updateVideo(video.id, {
+      music: { ...music, instagram: { ...music.instagram, dropped: reason } },
+    });
+    this.log('warn', 'audio-dropped', {
+      videoId: video.id,
+      audioId: music.instagram.audioId,
+      error: reason,
+    });
+  }
+
+  /* Whether the published reel plays Instagram's track, for the history
+   * and the logs; reading it never holds the publication up. */
+  private async checkAudio(video: VideoRecord, mediaId: string): Promise<void> {
+    if (video.music?.source !== 'instagram') return;
+    try {
+      const type = await this.graph.mediaAudioType(mediaId);
+      const latest = await this.history.video(video.id);
+      const music = latest?.music;
+      if (music?.instagram) {
+        await this.history.updateVideo(video.id, {
+          music: {
+            ...music,
+            instagram: { ...music.instagram, publishedAudio: type },
+          },
+        });
+      }
+      this.log(type === 'MUSIC' ? 'log' : 'warn', 'reel-audio', {
+        videoId: video.id,
+        mediaId,
+        mediaAudioType: type,
+        audioId: music?.instagram?.audioId,
+        dropped: Boolean(music?.instagram?.dropped),
+      });
+    } catch (error) {
+      this.log('warn', 'reel-audio-unread', {
+        videoId: video.id,
+        mediaId,
+        error: instagramErrorMessage(error),
+      });
+    }
+  }
+
   private publicUrl(key: string): string {
     return `${this.r2Service.publicBaseUrl}/${key}`;
   }
@@ -511,4 +590,30 @@ export class SocialVideoPublisherService {
   ): void {
     this.logger[level](`social-videos.${event} ${JSON.stringify(fields)}`);
   }
+}
+
+/**
+ * The track from Instagram's library an attempt sends: none for a video
+ * without one or whose track Instagram refused, and none on the last try
+ * after failed ones, in case the track was why they failed.
+ */
+function reelAudio(
+  video: VideoRecord,
+  attempt: number,
+  config: SocialVideoConfig,
+): string | null {
+  const music = video.music?.instagram;
+  if (video.music?.source !== 'instagram' || !music || music.dropped) {
+    return null;
+  }
+  if (attempt > 1 && attempt >= config.maxRetries) return null;
+  return music.audioId;
+}
+
+function isAudioRefusal(error: unknown): boolean {
+  return (
+    error instanceof InstagramApiError &&
+    error.refused &&
+    AUDIO_ERROR.test(error.message)
+  );
 }

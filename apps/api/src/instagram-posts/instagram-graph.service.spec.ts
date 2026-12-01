@@ -112,6 +112,29 @@ function graphApi(behaviour: GraphBehaviour = {}): Call[] {
             data: { permalink: 'https://www.instagram.com/p/abc/' },
           });
         }
+        if (call.params.fields === 'media_audio_type') {
+          return Promise.resolve({ data: { media_audio_type: 'MUSIC' } });
+        }
+        if (call.path === '/ig_audio') {
+          return Promise.resolve({
+            data: {
+              audio: [
+                {
+                  audio_id: 587784541076604,
+                  title: call.params.search_query ? 'Disco Nights' : 'Fire',
+                  display_artist: 'Scott Dugdale',
+                  duration_in_ms: 102_000,
+                  cover_artwork_thumbnail_uri: 'https://scontent.example/c.jpg',
+                  download_url: 'https://scontent.example/p.m4a',
+                  audio_type: 'music',
+                },
+                { title: 'No id' },
+                { audio_id: '2', title: 'Untitled artist' },
+              ],
+              paging: { cursors: { after: 'abc' } },
+            },
+          });
+        }
         return Promise.reject(new Error(`Unexpected GET ${call.path}`));
       },
     );
@@ -694,6 +717,81 @@ describe('InstagramGraphService', () => {
         serviceWith().service.createReelContainer(REEL),
       ).rejects.toThrow('INSTAGRAM_ACCESS_TOKEN is not set');
       expect(calls).toHaveLength(0);
+    });
+
+    it("adds a track from Instagram's library to the container", async () => {
+      const calls = graphApi();
+
+      await serviceWith().service.createReelContainer({
+        ...REEL,
+        audioId: '587784541076604',
+      });
+
+      const create = calls.find((call) => call.path === '/1789/media');
+      expect(create?.params.audio_configuration).toBe(
+        '{"audio_id":"587784541076604"}',
+      );
+    });
+
+    it('reads what a published reel plays', async () => {
+      graphApi();
+
+      await expect(
+        serviceWith().service.mediaAudioType('media-1'),
+      ).resolves.toBe('MUSIC');
+    });
+  });
+
+  describe('searchMusic', () => {
+    it("searches Instagram's music library, and lists what trends without a search", async () => {
+      const calls = graphApi();
+      const { service } = serviceWith();
+
+      const found = await service.searchMusic('disco');
+      const trending = await service.searchMusic(null, 50);
+
+      expect(found).toEqual([
+        {
+          audioId: '587784541076604',
+          title: 'Disco Nights',
+          artist: 'Scott Dugdale',
+          durationMs: 102_000,
+          coverUrl: 'https://scontent.example/c.jpg',
+          previewUrl: 'https://scontent.example/p.m4a',
+        },
+        {
+          audioId: '2',
+          title: 'Untitled artist',
+          artist: null,
+          durationMs: null,
+          coverUrl: null,
+          previewUrl: null,
+        },
+      ]);
+      expect(trending[0].title).toBe('Fire');
+      const searches = calls.filter((call) => call.path === '/ig_audio');
+      expect(searches.map((call) => call.url)).toEqual([
+        'https://graph.facebook.com/v27.0/ig_audio',
+        'https://graph.facebook.com/v27.0/ig_audio',
+      ]);
+      expect(searches[0].params).toMatchObject({
+        audio_type: 'music',
+        user_id: '1789',
+        search_query: 'disco',
+        limit: '25',
+      });
+      expect(searches[1].params).toMatchObject({ limit: '50' });
+      expect(searches[1].params.search_query).toBeUndefined();
+    });
+
+    it('refuses an Instagram Login token: the Audio API needs Unified login', async () => {
+      process.env.INSTAGRAM_ACCESS_TOKEN = IG_TOKEN;
+      const calls = graphApi();
+
+      await expect(serviceWith().service.searchMusic('disco')).rejects.toThrow(
+        /Unified login/,
+      );
+      expect(calls.some((call) => call.path === '/ig_audio')).toBe(false);
     });
   });
 });

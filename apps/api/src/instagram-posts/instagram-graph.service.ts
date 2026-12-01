@@ -78,6 +78,29 @@ export interface ReelUpload {
   caption: string;
   /** Show it in the feed grid too, not only under Reels. */
   shareToFeed: boolean;
+  /** A track from Instagram's music library (searchMusic), which Instagram
+   * adds over the video's own sound. */
+  audioId?: string | null;
+}
+
+/** A track in Instagram's music library, which the Audio API can put on a reel. */
+export interface InstagramAudio {
+  audioId: string;
+  title: string;
+  artist: string | null;
+  durationMs: number | null;
+  coverUrl: string | null;
+  /** A preview of the track that lasts about a day and a half. */
+  previewUrl: string | null;
+}
+
+interface AudioItem {
+  audio_id?: string | number;
+  title?: string;
+  display_artist?: string;
+  duration_in_ms?: number;
+  cover_artwork_thumbnail_uri?: string;
+  download_url?: string;
 }
 
 export type PublishResult =
@@ -274,9 +297,79 @@ export class InstagramGraphService {
         caption: reel.caption,
         share_to_feed: String(reel.shareToFeed),
         ...(reel.coverUrl ? { cover_url: reel.coverUrl } : {}),
+        // Both volumes default to full; the videos carry no sound of their own.
+        ...(reel.audioId
+          ? {
+              audio_configuration: JSON.stringify({ audio_id: reel.audioId }),
+            }
+          : {}),
       },
       token,
     );
+  }
+
+  /**
+   * Music from Instagram's own library (the Audio API, June 2026): the
+   * tracks a keyword search finds, or without one the trending tracks. It
+   * holds only what Meta licenses for use by apps, so any of them may go on
+   * a reel (ReelUpload.audioId). Unified login has the Audio API; Instagram
+   * Login doesn't, so its tokens are refused here.
+   */
+  async searchMusic(
+    query: string | null,
+    limit = 25,
+  ): Promise<InstagramAudio[]> {
+    const token = await this.requireToken();
+    if (tokenKind(token) !== 'unified') {
+      throw new InstagramApiError(
+        "Instagram's music needs a Unified login token: the Audio API isn't on Instagram Login",
+        true,
+      );
+    }
+    const accountId = await this.account(token);
+    const answer = await this.retryTransient(() =>
+      this.get<{ audio?: AudioItem[]; data?: AudioItem[] }>(
+        '/ig_audio',
+        {
+          audio_type: 'music',
+          user_id: accountId,
+          limit: String(limit),
+          ...(query ? { search_query: query } : {}),
+        },
+        token,
+      ),
+    );
+    return (answer.audio ?? answer.data ?? []).flatMap((item) =>
+      item.audio_id !== undefined && item.title
+        ? [
+            {
+              audioId: String(item.audio_id),
+              title: item.title,
+              artist: item.display_artist || null,
+              durationMs:
+                typeof item.duration_in_ms === 'number'
+                  ? item.duration_in_ms
+                  : null,
+              coverUrl: item.cover_artwork_thumbnail_uri || null,
+              previewUrl: item.download_url || null,
+            },
+          ]
+        : [],
+    );
+  }
+
+  /**
+   * What a published reel's sound is, as Instagram sees it: MUSIC (a track
+   * from its library) or ORIGINAL_SOUND; null when it doesn't say.
+   */
+  async mediaAudioType(mediaId: string): Promise<string | null> {
+    const token = await this.requireToken();
+    const media = await this.get<{ media_audio_type?: string }>(
+      `/${mediaId}`,
+      { fields: 'media_audio_type' },
+      token,
+    );
+    return media.media_audio_type ?? null;
   }
 
   /**

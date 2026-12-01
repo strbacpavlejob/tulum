@@ -1,10 +1,11 @@
 /**
- * The daily videos end to end: the heartbeat, rendering, approval,
- * publishing to Instagram, the manual TikTok post, retries, restarts and
- * the temporary files' cleanup. The history is an in-memory copy of the two
- * tables with the same compare-and-set rules; the publisher and the cleanup
- * are the real services; Meta, R2, Redis and the renderer are fakes, so
- * nothing leaves the test.
+ * The videos end to end: the daily reel's heartbeat, rendering and its
+ * fallback, publishing to Instagram with Instagram's music, retries,
+ * restarts and the temporary files' cleanup; previews and TikTok videos
+ * made on the dashboard and posted by hand. The history is an in-memory
+ * copy of the two tables with the same compare-and-set rules; the publisher
+ * and the cleanup are the real services; Meta, R2, Redis and the renderer
+ * are fakes, so nothing leaves the test.
  */
 import {
   afterEach,
@@ -21,6 +22,7 @@ import {
 } from '../instagram-posts/instagram-graph.service';
 import { R2Service, StoredObjectInfo } from '../r2/r2.service';
 import { RedisService } from '../redis/redis.service';
+import { InstagramMusicService } from './instagram-music.service';
 import { MusicTrendsService } from './music-trends.service';
 import { SocialVideoAssetsService } from './social-video-assets.service';
 import { SocialVideoCleanupService } from './social-video-cleanup.service';
@@ -284,6 +286,31 @@ function rendered(id = 'video-1'): RenderedVideo {
   };
 }
 
+/* A reel given a track from Instagram's library. */
+function withInstagramMusic(id = 'video-1'): RenderedVideo {
+  return {
+    ...rendered(id),
+    music: {
+      source: 'instagram',
+      trackId: 'instagram:audio-1',
+      title: 'Vecherai Rado',
+      artist: 'Azam Ali',
+      license: "Instagram's music library",
+      credit: null,
+      bpm: null,
+      instagram: {
+        audioId: 'audio-1',
+        coverUrl: null,
+        previewUrl: null,
+        durationSeconds: 229,
+        query: 'narodna',
+        trending: false,
+        pickedAt: at('09:10').toISOString(),
+      },
+    },
+  };
+}
+
 interface Fakes {
   history: FakeHistory;
   generate: jest.Mock<(input: GenerateInput) => Promise<GenerateResult>>;
@@ -298,6 +325,7 @@ interface Fakes {
     findRecentVideo: jest.Mock<
       () => Promise<{ mediaId: string; permalink: string | null } | null>
     >;
+    mediaAudioType: jest.Mock<(id: string) => Promise<string | null>>;
   };
   r2: {
     deleted: string[];
@@ -346,6 +374,7 @@ function setup({
         permalink: 'https://www.instagram.com/reel/found/',
       }),
     ),
+    mediaAudioType: jest.fn(() => Promise.resolve<string | null>('MUSIC')),
   };
   const r2 = {
     deleted: [] as string[],
@@ -394,6 +423,10 @@ function setup({
     trending: () => Promise.resolve([]),
     refreshIfDue: () => Promise.resolve('disabled'),
   } as unknown as MusicTrendsService;
+  const instagramMusic = {
+    status: () =>
+      Promise.resolve({ available: true, checkedAt: '', trending: [] }),
+  } as unknown as InstagramMusicService;
   const service = new SocialVideosService(
     {
       generate,
@@ -404,6 +437,7 @@ function setup({
     historyService,
     {} as SocialVideoAssetsService,
     trends,
+    instagramMusic,
     redisService,
     r2Service,
     graphService,
@@ -411,30 +445,19 @@ function setup({
   return { history, generate, graph, r2, redis, service, cleanup };
 }
 
-const ENV = {
-  SOCIAL_VIDEO_ENABLED: 'true',
-  SOCIAL_VIDEO_DRY_RUN: 'false',
-  SOCIAL_VIDEO_INSTAGRAM_ENABLED: 'true',
-  SOCIAL_VIDEO_TIKTOK_ENABLED: 'true',
-};
-
-function setEnv(values: Record<string, string>) {
-  for (const [key, value] of Object.entries(values)) process.env[key] = value;
-}
-
-/* Waits for the preview rendering in the background. */
-const previewDone = (service: SocialVideosService) =>
-  (service as unknown as { previewRun: Promise<void> }).previewRun;
+/* Waits for the preview or TikTok video rendering in the background. */
+const backgroundDone = (service: SocialVideosService) =>
+  (service as unknown as { backgroundRun: Promise<void> }).backgroundRun;
 
 /* Lets the promise callbacks waiting now run. */
 const settle = () => new Promise((resolve) => setImmediate(resolve));
 
 describe('SocialVideosService', () => {
+  // The defaults: the daily reel goes out without anyone's approval.
   beforeEach(() => {
     for (const key of Object.keys(process.env)) {
       if (key.startsWith('SOCIAL_VIDEO_')) delete process.env[key];
     }
-    setEnv(ENV);
   });
 
   afterEach(() => {
@@ -445,7 +468,7 @@ describe('SocialVideosService', () => {
 
   describe('the heartbeat', () => {
     it('does nothing while SOCIAL_VIDEO_ENABLED is off', async () => {
-      delete process.env.SOCIAL_VIDEO_ENABLED;
+      process.env.SOCIAL_VIDEO_ENABLED = 'false';
       const { service, generate, redis } = setup();
 
       await expect(service.tick(at('09:10'))).resolves.toEqual({
@@ -483,6 +506,7 @@ describe('SocialVideosService', () => {
         theme: 'culture',
         date: '2026-12-01',
         dryRun: false,
+        platform: 'instagram',
         videoId: 'video-1',
       });
       expect(history.videos).toHaveLength(1);
@@ -520,9 +544,31 @@ describe('SocialVideosService', () => {
       expect(redis.has('social-videos:lock')).toBe(false);
     });
 
-    it('gives the day up when too few events are left', async () => {
+    it("shows the week's events when the day's theme has too few", async () => {
       const { service, generate, history } = setup();
       generate.mockResolvedValueOnce({
+        outcome: 'too-few-events',
+        eligible: 2,
+        picked: 2,
+      });
+
+      await service.tick(at('09:10'));
+
+      expect(generate.mock.calls.map(([input]) => input.theme)).toEqual([
+        'culture',
+        'week',
+      ]);
+      expect(history.videos[0]).toMatchObject({
+        videoKey: 'video:2026-12-01',
+        theme: 'week',
+        renderStatus: 'rendered',
+      });
+      expect(history.publication('instagram')?.status).toBe('ready');
+    });
+
+    it('gives the day up when the week has too few events too', async () => {
+      const { service, generate, history } = setup();
+      generate.mockResolvedValue({
         outcome: 'too-few-events',
         eligible: 2,
         picked: 2,
@@ -533,7 +579,7 @@ describe('SocialVideosService', () => {
 
       expect(history.videos[0]).toMatchObject({ renderStatus: 'abandoned' });
       expect(history.videos[0].publications).toEqual([]);
-      expect(generate).toHaveBeenCalledTimes(1);
+      expect(generate).toHaveBeenCalledTimes(2);
     });
   });
 
@@ -557,60 +603,33 @@ describe('SocialVideosService', () => {
   });
 
   describe('publishing', () => {
-    it('waits for approval, then publishes at its time and keeps the file for TikTok', async () => {
+    it("publishes the reel at its time without anyone's approval, then deletes its files", async () => {
       const { service, history, graph, r2 } = setup();
       await service.tick(at('09:10'));
 
+      expect(history.videos[0].publications).toHaveLength(1);
       expect(history.publication('instagram')).toMatchObject({
-        status: 'awaiting_approval',
+        status: 'ready',
+        mode: 'api',
         caption: 'SAVE THIS FOR LATER 📌\nReel',
         publishAfter: at('12:00').toISOString(),
       });
-      expect(history.publication('tiktok')).toMatchObject({
-        status: 'manual',
-        mode: 'manual',
-        caption: 'TikTok caption',
-      });
 
       await service.tick(at('12:10'));
-      expect(graph.createReelContainer).not.toHaveBeenCalled();
-
-      await service.approve('video-1', at('12:15'));
-      await service.tick(at('12:20'));
 
       expect(graph.createReelContainer).toHaveBeenCalledWith({
         videoUrl: `${BASE}/${TEMP}videos/video-1-run.mp4`,
         coverUrl: `${BASE}/${TEMP}covers/video-1-run.jpg`,
         caption: 'SAVE THIS FOR LATER 📌\nReel',
         shareToFeed: true,
+        audioId: null,
       });
       expect(history.publication('instagram')).toMatchObject({
         status: 'published',
         mediaId: 'media-1',
         permalink: 'https://www.instagram.com/reel/abc/',
       });
-      // TikTok hasn't been posted yet: the file stays.
-      expect(r2.deleted).toEqual([]);
-      expect(history.videos[0].videoObjectKey).not.toBeNull();
-    });
-
-    it('deletes the files as soon as the manual TikTok post is confirmed too', async () => {
-      process.env.SOCIAL_VIDEO_REQUIRE_APPROVAL = 'false';
-      const { service, history, r2 } = setup();
-      await service.tick(at('09:10'));
-      await service.tick(at('12:10'));
-
-      await service.confirm(
-        'video-1',
-        'tiktok',
-        'https://www.tiktok.com/@tulum_app/video/1',
-        at('13:00'),
-      );
-
-      expect(history.publication('tiktok')).toMatchObject({
-        status: 'published',
-        permalink: 'https://www.tiktok.com/@tulum_app/video/1',
-      });
+      // In the same tick: Instagram has the reel, so R2 needn't keep it.
       expect(r2.deleted.sort()).toEqual([
         `${TEMP}covers/video-1-run.jpg`,
         `${TEMP}videos/video-1-run.mp4`,
@@ -619,28 +638,31 @@ describe('SocialVideosService', () => {
         cleanupStatus: 'cleaned_up',
         videoObjectKey: null,
         coverObjectKey: null,
-        assetsDeletedAt: at('13:00').toISOString(),
+        assetsDeletedAt: at('12:10').toISOString(),
         // The history stays.
         renderStatus: 'rendered',
         eventIds: ['e1'],
       });
     });
 
-    it('deletes the files right after publishing when Instagram is the only platform', async () => {
-      process.env.SOCIAL_VIDEO_TIKTOK_ENABLED = 'false';
-      process.env.SOCIAL_VIDEO_REQUIRE_APPROVAL = 'false';
-      const { service, history, r2 } = setup();
-
+    it("waits for an admin's approval when SOCIAL_VIDEO_REQUIRE_APPROVAL is on", async () => {
+      process.env.SOCIAL_VIDEO_REQUIRE_APPROVAL = 'true';
+      const { service, history, graph } = setup();
       await service.tick(at('09:10'));
-      await service.tick(at('12:10'));
+      expect(history.publication('instagram')?.status).toBe(
+        'awaiting_approval',
+      );
 
-      expect(history.videos[0].publications).toHaveLength(1);
+      await service.tick(at('12:10'));
+      expect(graph.createReelContainer).not.toHaveBeenCalled();
+
+      await service.approve('video-1', at('12:15'));
+      await service.tick(at('12:20'));
+
       expect(history.publication('instagram')?.status).toBe('published');
-      expect(r2.deleted).toHaveLength(2);
     });
 
     it("doesn't publish before its time", async () => {
-      process.env.SOCIAL_VIDEO_REQUIRE_APPROVAL = 'false';
       const { service, graph } = setup();
 
       await service.tick(at('09:10'));
@@ -650,8 +672,6 @@ describe('SocialVideosService', () => {
     });
 
     it('keeps polling a container Instagram is still processing, and keeps the file', async () => {
-      process.env.SOCIAL_VIDEO_REQUIRE_APPROVAL = 'false';
-      process.env.SOCIAL_VIDEO_TIKTOK_ENABLED = 'false';
       const { service, history, graph, r2 } = setup({
         statuses: Array<string>(7).fill('IN_PROGRESS').concat('FINISHED'),
       });
@@ -672,7 +692,6 @@ describe('SocialVideosService', () => {
     });
 
     it('tries a refused publication again later from the same file, without rendering again', async () => {
-      process.env.SOCIAL_VIDEO_REQUIRE_APPROVAL = 'false';
       const { service, history, graph, generate, r2 } = setup();
       graph.createReelContainer.mockRejectedValueOnce(
         new InstagramApiError('The video could not be fetched', true, 9004),
@@ -696,14 +715,11 @@ describe('SocialVideosService', () => {
         attempts: 2,
       });
       expect(generate).toHaveBeenCalledTimes(1);
-      // TikTok is still waiting for its manual post.
-      expect(r2.deleted).toEqual([]);
+      expect(r2.deleted).toHaveLength(2);
     });
 
     it('gives a publication up after its last try', async () => {
-      process.env.SOCIAL_VIDEO_REQUIRE_APPROVAL = 'false';
       process.env.SOCIAL_VIDEO_MAX_RETRIES = '2';
-      process.env.SOCIAL_VIDEO_TIKTOK_ENABLED = 'false';
       const { service, history, graph, r2 } = setup();
       graph.createReelContainer.mockRejectedValue(
         new InstagramApiError('Invalid video', true, 2207026),
@@ -722,8 +738,6 @@ describe('SocialVideosService', () => {
     });
 
     it('reconciles an unclear media_publish from the container instead of posting again', async () => {
-      process.env.SOCIAL_VIDEO_REQUIRE_APPROVAL = 'false';
-      process.env.SOCIAL_VIDEO_TIKTOK_ENABLED = 'false';
       const { service, history, graph } = setup({
         statuses: ['FINISHED', 'PUBLISHED'],
       });
@@ -746,7 +760,6 @@ describe('SocialVideosService', () => {
     });
 
     it('publishes the same container again when the unclear media_publish did nothing', async () => {
-      process.env.SOCIAL_VIDEO_REQUIRE_APPROVAL = 'false';
       const { service, history, graph } = setup({ statuses: ['FINISHED'] });
       graph.publishReadyContainer.mockResolvedValueOnce({
         status: 'unknown',
@@ -764,7 +777,6 @@ describe('SocialVideosService', () => {
     });
 
     it('makes a new container when Instagram could not process the first', async () => {
-      process.env.SOCIAL_VIDEO_REQUIRE_APPROVAL = 'false';
       const { service, history, graph } = setup({
         statuses: ['ERROR', 'FINISHED'],
       });
@@ -779,7 +791,6 @@ describe('SocialVideosService', () => {
     });
 
     it("leaves a publication alone while Instagram isn't set up", async () => {
-      process.env.SOCIAL_VIDEO_REQUIRE_APPROVAL = 'false';
       const { service, history, graph } = setup();
       graph.isConfigured.mockReturnValue(false);
       await service.tick(at('09:10'));
@@ -788,20 +799,104 @@ describe('SocialVideosService', () => {
 
       expect(history.publication('instagram')?.status).toBe('ready');
     });
+  });
 
-    it('a failure on one platform holds nothing up on the other', async () => {
-      process.env.SOCIAL_VIDEO_REQUIRE_APPROVAL = 'false';
-      const { service, history, graph } = setup();
-      graph.createReelContainer.mockRejectedValue(
-        new InstagramApiError('Rate limited', true, 4),
-      );
+  describe("Instagram's music", () => {
+    it('publishes the reel with its track and checks Instagram plays it', async () => {
+      const { service, history, graph, generate } = setup();
+      generate.mockResolvedValueOnce({
+        outcome: 'rendered',
+        video: withInstagramMusic(),
+      });
       await service.tick(at('09:10'));
+
       await service.tick(at('12:10'));
 
-      await service.confirm('video-1', 'tiktok', null, at('12:30'));
+      expect(graph.createReelContainer.mock.calls[0][0]).toMatchObject({
+        audioId: 'audio-1',
+      });
+      expect(graph.mediaAudioType).toHaveBeenCalledWith('media-1');
+      expect(history.publication('instagram')?.status).toBe('published');
+      expect(history.videos[0].music?.instagram).toMatchObject({
+        audioId: 'audio-1',
+        publishedAudio: 'MUSIC',
+      });
+      expect(history.videos[0].music?.instagram?.dropped).toBeUndefined();
+    });
 
-      expect(history.publication('tiktok')?.status).toBe('published');
+    it('publishes the reel without the track when Instagram refuses it', async () => {
+      const { service, history, graph, generate } = setup();
+      generate.mockResolvedValueOnce({
+        outcome: 'rendered',
+        video: withInstagramMusic(),
+      });
+      graph.createReelContainer.mockRejectedValueOnce(
+        new InstagramApiError(
+          'Invalid parameter (audio_configuration)',
+          true,
+          100,
+        ),
+      );
+      await service.tick(at('09:10'));
+
+      await service.tick(at('12:10'));
+
+      expect(graph.createReelContainer).toHaveBeenCalledTimes(2);
+      expect(graph.createReelContainer.mock.calls[1][0]).not.toHaveProperty(
+        'audioId',
+      );
+      expect(history.publication('instagram')).toMatchObject({
+        status: 'published',
+        attempts: 1,
+      });
+      expect(history.videos[0].music?.instagram?.dropped).toBe(
+        'Invalid parameter (audio_configuration) [100]',
+      );
+    });
+
+    it('drops the track for the next try when Instagram could not process it', async () => {
+      const { service, history, graph, generate } = setup();
+      generate.mockResolvedValueOnce({
+        outcome: 'rendered',
+        video: withInstagramMusic(),
+      });
+      graph.containerStatus.mockResolvedValueOnce({
+        statusCode: 'ERROR',
+        status: 'The audio is not available',
+      });
+      await service.tick(at('09:10'));
+
+      await service.tick(at('12:10'));
       expect(history.publication('instagram')?.status).toBe('failed');
+      await service.tick(at('12:40'));
+
+      expect(graph.createReelContainer.mock.calls.map(([r]) => r)).toEqual([
+        expect.objectContaining({ audioId: 'audio-1' }),
+        expect.objectContaining({ audioId: null }),
+      ]);
+      expect(history.publication('instagram')?.status).toBe('published');
+    });
+
+    it('leaves the track off the last try, in case it was the trouble', async () => {
+      process.env.SOCIAL_VIDEO_MAX_RETRIES = '2';
+      const { service, history, graph, generate } = setup();
+      generate.mockResolvedValueOnce({
+        outcome: 'rendered',
+        video: withInstagramMusic(),
+      });
+      graph.createReelContainer.mockRejectedValueOnce(
+        new InstagramApiError('The video could not be fetched', true, 9004),
+      );
+      await service.tick(at('09:10'));
+
+      await service.tick(at('12:10'));
+      await service.tick(at('12:40'));
+
+      expect(graph.createReelContainer.mock.calls.map(([r]) => r)).toEqual([
+        expect.objectContaining({ audioId: 'audio-1' }),
+        expect.objectContaining({ audioId: null }),
+      ]);
+      expect(history.publication('instagram')?.status).toBe('published');
     });
   });
 
@@ -880,7 +975,6 @@ describe('SocialVideosService', () => {
     });
 
     it('tries a publication a restart interrupted before its container', async () => {
-      process.env.SOCIAL_VIDEO_REQUIRE_APPROVAL = 'false';
       const { service, history, graph } = setup();
       await service.tick(at('09:10'));
       const publication = history.publication('instagram')!;
@@ -904,6 +998,7 @@ describe('SocialVideosService', () => {
 
   describe('the hourly sweep', () => {
     it('abandons what waited past the retention and deletes the files', async () => {
+      process.env.SOCIAL_VIDEO_REQUIRE_APPROVAL = 'true';
       const { service, history, r2 } = setup();
       await service.tick(at('09:10'));
 
@@ -915,14 +1010,11 @@ describe('SocialVideosService', () => {
         status: 'abandoned',
         error: 'Not published within 72 hours',
       });
-      expect(history.publication('tiktok')?.status).toBe('abandoned');
       expect(r2.deleted).toHaveLength(2);
       expect(history.videos[0].cleanupStatus).toBe('cleaned_up');
     });
 
     it('keeps the file of a publication Instagram is still working on', async () => {
-      process.env.SOCIAL_VIDEO_REQUIRE_APPROVAL = 'false';
-      process.env.SOCIAL_VIDEO_TIKTOK_ENABLED = 'false';
       const { service, history, r2 } = setup({ statuses: ['IN_PROGRESS'] });
       await service.tick(at('09:10'));
       await service.tick(at('12:10'));
@@ -934,8 +1026,6 @@ describe('SocialVideosService', () => {
     });
 
     it('tries a failed deletion again', async () => {
-      process.env.SOCIAL_VIDEO_REQUIRE_APPROVAL = 'false';
-      process.env.SOCIAL_VIDEO_TIKTOK_ENABLED = 'false';
       const { service, history, r2 } = setup();
       r2.failDeletes = true;
       await service.tick(at('09:10'));
@@ -984,8 +1074,6 @@ describe('SocialVideosService', () => {
     });
 
     it('never deletes a file outside the temporary folder', async () => {
-      process.env.SOCIAL_VIDEO_REQUIRE_APPROVAL = 'false';
-      process.env.SOCIAL_VIDEO_TIKTOK_ENABLED = 'false';
       const { service, history, r2, generate } = setup();
       generate.mockResolvedValueOnce({
         outcome: 'rendered',
@@ -1006,24 +1094,20 @@ describe('SocialVideosService', () => {
   });
 
   describe('admin actions', () => {
-    it('abandons a platform and keeps the other', async () => {
+    it('gives a reel up before it goes out, and deletes its files', async () => {
       const { service, history, r2 } = setup();
       await service.tick(at('09:10'));
 
-      await service.abandon('video-1', 'tiktok', at('10:00'));
+      await service.abandon('video-1', 'instagram', at('10:00'));
 
-      expect(history.publication('tiktok')?.status).toBe('abandoned');
-      expect(history.publication('instagram')?.status).toBe(
-        'awaiting_approval',
-      );
-      expect(r2.deleted).toEqual([]);
-
-      await service.abandon('video-1', undefined, at('10:05'));
+      expect(history.publication('instagram')).toMatchObject({
+        status: 'abandoned',
+        error: 'Abandoned by an admin',
+      });
       expect(r2.deleted).toHaveLength(2);
     });
 
     it('records a manual video and publishes it like a scheduled one', async () => {
-      process.env.SOCIAL_VIDEO_REQUIRE_APPROVAL = 'false';
       const { service, history, generate } = setup();
 
       await service.generateNow({
@@ -1037,18 +1121,20 @@ describe('SocialVideosService', () => {
         dryRun: false,
       });
       expect(history.videos[0].videoKey).toMatch(/^video:2026-12-01:manual-/);
+      expect(history.videos[0].publications).toHaveLength(1);
       expect(history.publication('instagram')?.status).toBe('ready');
     });
 
-    it('previews without recording anything', async () => {
+    it('previews the reel without recording anything', async () => {
       const { service, history, generate } = setup();
 
       await service.generateNow({ dryRun: true, now: at('15:00') });
-      await previewDone(service);
+      await backgroundDone(service);
 
       expect(generate.mock.calls[0][0]).toMatchObject({
         theme: 'culture',
         dryRun: true,
+        platform: 'instagram',
       });
       expect(history.videos).toEqual([]);
     });
@@ -1074,10 +1160,10 @@ describe('SocialVideosService', () => {
 
       expect(answer).toMatchObject({
         outcome: 'started',
-        preview: { status: 'rendering', theme: 'clubs' },
+        render: { kind: 'preview', status: 'rendering', theme: 'clubs' },
       });
       await settle();
-      expect(await service.latestPreview(at('15:01'))).toMatchObject({
+      expect(await service.latestRender('preview', at('15:01'))).toMatchObject({
         status: 'rendering',
         stage: 'browser',
         progress: 0.5,
@@ -1085,9 +1171,9 @@ describe('SocialVideosService', () => {
       expect(redis.has('social-videos:lock')).toBe(true);
 
       finish();
-      await previewDone(service);
+      await backgroundDone(service);
 
-      expect(await service.latestPreview(at('15:05'))).toMatchObject({
+      expect(await service.latestRender('preview', at('15:05'))).toMatchObject({
         status: 'rendered',
         stage: null,
         video: {
@@ -1113,9 +1199,9 @@ describe('SocialVideosService', () => {
       generate.mockRejectedValueOnce(new Error('Chrome would not start'));
 
       await service.generateNow({ dryRun: true, now: at('15:00') });
-      await previewDone(service);
+      await backgroundDone(service);
 
-      expect(await service.latestPreview(at('15:05'))).toMatchObject({
+      expect(await service.latestRender('preview', at('15:05'))).toMatchObject({
         status: 'failed',
         error: 'Chrome would not start',
       });
@@ -1131,9 +1217,9 @@ describe('SocialVideosService', () => {
       });
 
       await service.generateNow({ dryRun: true, now: at('15:00') });
-      await previewDone(service);
+      await backgroundDone(service);
 
-      expect(await service.latestPreview(at('15:05'))).toMatchObject({
+      expect(await service.latestRender('preview', at('15:05'))).toMatchObject({
         status: 'too-few-events',
         eligible: 2,
         picked: 2,
@@ -1151,10 +1237,10 @@ describe('SocialVideosService', () => {
         progress: 0.4,
       });
 
-      expect(await service.latestPreview(at('09:30'))).toMatchObject({
+      expect(await service.latestRender('preview', at('09:30'))).toMatchObject({
         status: 'rendering',
       });
-      expect(await service.latestPreview(at('11:00'))).toMatchObject({
+      expect(await service.latestRender('preview', at('11:00'))).toMatchObject({
         status: 'failed',
         stage: null,
       });
@@ -1166,9 +1252,203 @@ describe('SocialVideosService', () => {
 
       await service.tick(at('09:10'));
 
-      expect(await service.latestPreview(at('09:20'))).toMatchObject({
+      expect(await service.latestRender('preview', at('09:20'))).toMatchObject({
         status: 'rendered',
       });
+    });
+  });
+  // TikTok's API can't post for Tulum, so an admin makes a TikTok video on
+  // the dashboard whenever they like and posts it by hand.
+  describe('TikTok videos from the dashboard', () => {
+    it('renders one in the background, whatever the settings, and records it to post by hand', async () => {
+      process.env.SOCIAL_VIDEO_ENABLED = 'false';
+      process.env.SOCIAL_VIDEO_INSTAGRAM_ENABLED = 'false';
+      const { service, generate, history, redis } = setup();
+
+      const answer = await service.startTikTok({
+        theme: 'bars',
+        now: at('15:00'),
+      });
+      expect(answer).toMatchObject({
+        outcome: 'started',
+        render: {
+          kind: 'tiktok',
+          status: 'rendering',
+          theme: 'bars',
+          videoId: 'video-1',
+        },
+      });
+      await backgroundDone(service);
+
+      expect(generate.mock.calls[0][0]).toMatchObject({
+        theme: 'bars',
+        platform: 'tiktok',
+        dryRun: false,
+        videoId: 'video-1',
+      });
+      expect(history.videos[0]).toMatchObject({
+        videoKey: expect.stringMatching(/^tiktok:2026-12-01:/),
+        theme: 'bars',
+        renderStatus: 'rendered',
+      });
+      expect(history.videos[0].publications).toEqual([
+        expect.objectContaining({
+          platform: 'tiktok',
+          mode: 'manual',
+          status: 'manual',
+          caption: 'TikTok caption',
+        }),
+      ]);
+      expect(await service.latestRender('tiktok', at('15:05'))).toMatchObject({
+        kind: 'tiktok',
+        status: 'rendered',
+        videoId: 'video-1',
+        video: { captions: { tiktok: 'TikTok caption' } },
+      });
+      expect((await service.list(at('15:05')))[0]).toMatchObject({
+        kind: 'tiktok',
+      });
+      expect(redis.has('social-videos:lock')).toBe(false);
+    });
+
+    it('deletes its files once it is confirmed posted', async () => {
+      const { service, history, r2 } = setup();
+      await service.startTikTok({ now: at('15:00') });
+      await backgroundDone(service);
+
+      await service.confirm(
+        'video-1',
+        'tiktok',
+        'https://www.tiktok.com/@tulum_app/video/1',
+        at('16:00'),
+      );
+
+      expect(history.publication('tiktok')).toMatchObject({
+        status: 'published',
+        permalink: 'https://www.tiktok.com/@tulum_app/video/1',
+      });
+      expect(r2.deleted).toHaveLength(2);
+      expect(history.videos[0].cleanupStatus).toBe('cleaned_up');
+    });
+
+    it('gives one up when it waited past the retention, and deletes its files', async () => {
+      const { service, history, r2 } = setup();
+      await service.startTikTok({ now: at('15:00') });
+      await backgroundDone(service);
+
+      await service.sweep(at('15:30', '2026-12-04'));
+
+      expect(history.publication('tiktok')).toMatchObject({
+        status: 'abandoned',
+        error: 'Not published within 72 hours',
+      });
+      expect(r2.deleted).toHaveLength(2);
+    });
+
+    it("keeps its own history: a reel's events may show again, and the reel's don't count its", async () => {
+      const { service, generate, history } = setup();
+      await service.tick(at('09:10'));
+
+      await service.startTikTok({ now: at('15:00') });
+      await backgroundDone(service);
+      expect(generate.mock.calls[1][0].history).toEqual([]);
+
+      // The next day's reel looks back over reels only.
+      await service.tick(at('09:10', '2026-12-02'));
+      expect(
+        generate.mock.calls[2][0].history.map((video) => video.videoKey),
+      ).toEqual(['video:2026-12-01']);
+      expect(history.videos).toHaveLength(3);
+    });
+
+    it('is never published or rendered again by the cron', async () => {
+      const { service, history, graph } = setup();
+      await service.startTikTok({ now: at('08:00') });
+      await backgroundDone(service);
+
+      await service.tick(at('12:10'));
+      await service.tick(at('12:20'));
+
+      expect(history.videos[0].publications).toEqual([
+        expect.objectContaining({ platform: 'tiktok', status: 'manual' }),
+      ]);
+      // Only the day's reel went to Instagram.
+      expect(graph.createReelContainer).toHaveBeenCalledTimes(1);
+    });
+
+    it('gives up a TikTok render a restart interrupted, and never makes it a reel', async () => {
+      const { service, generate, history } = setup();
+      await history.claimVideo({
+        videoKey: 'tiktok:2026-12-01:run',
+        theme: 'bars',
+        videoDate: '2026-12-01',
+        template: 'night',
+        now: at('08:00'),
+      });
+
+      await service.tick(at('09:10'));
+      await service.tick(at('09:20'));
+
+      expect(history.videos[0]).toMatchObject({
+        renderStatus: 'abandoned',
+        renderError: 'Interrupted',
+        publications: [],
+      });
+      // Only the day's reel was rendered.
+      expect(generate).toHaveBeenCalledTimes(1);
+      expect(generate.mock.calls[0][0].videoId).toBe('video-2');
+    });
+
+    it('records too few events and a failed render as given up', async () => {
+      const { service, generate, history } = setup();
+      generate
+        .mockResolvedValueOnce({
+          outcome: 'too-few-events',
+          eligible: 1,
+          picked: 1,
+        })
+        .mockRejectedValueOnce(new Error('Chrome would not start'));
+
+      await service.startTikTok({ theme: 'clubs', now: at('15:00') });
+      await backgroundDone(service);
+      expect(await service.latestRender('tiktok', at('15:01'))).toMatchObject({
+        status: 'too-few-events',
+        eligible: 1,
+        picked: 1,
+      });
+
+      await service.startTikTok({ theme: 'week', now: at('15:10') });
+      await backgroundDone(service);
+      expect(await service.latestRender('tiktok', at('15:11'))).toMatchObject({
+        status: 'failed',
+        error: 'Chrome would not start',
+      });
+
+      expect(history.videos.map((v) => v.renderStatus)).toEqual([
+        'abandoned',
+        'abandoned',
+      ]);
+      expect(history.videos[1].renderError).toBe('Chrome would not start');
+    });
+
+    it("says why it can't start, and that another render is running", async () => {
+      const { service, history, redis, generate } = setup();
+
+      history.missing = true;
+      await expect(
+        service.startTikTok({ now: at('15:00') }),
+      ).resolves.toMatchObject({
+        outcome: 'failed',
+        error: expect.stringContaining('social_media_videos is missing'),
+      });
+
+      history.missing = false;
+      redis.set('social-videos:lock', { at: 'earlier' });
+      await expect(service.startTikTok({ now: at('15:00') })).resolves.toEqual({
+        outcome: 'in-progress',
+      });
+      expect(history.videos).toEqual([]);
+      expect(generate).not.toHaveBeenCalled();
     });
   });
 });

@@ -1,16 +1,18 @@
 import { describe, expect, it } from '@jest/globals';
-import { enabledPlatforms, socialVideoConfig } from './social-video-config';
+import { INSTAGRAM_MUSIC_SEARCHES } from './instagram-music';
+import { socialVideoConfig } from './social-video-config';
 
 describe('socialVideoConfig', () => {
-  it('publishes and spends nothing until it is set up', () => {
+  it('publishes the daily reel with Instagram music, and spends nothing', () => {
     const { config, warnings } = socialVideoConfig({});
 
     expect(config).toMatchObject({
-      enabled: false,
-      dryRun: true,
-      instagram: false,
-      tiktok: false,
-      requireApproval: true,
+      enabled: true,
+      dryRun: false,
+      instagram: true,
+      requireApproval: false,
+      instagramMusic: true,
+      instagramMusicSearches: INSTAGRAM_MUSIC_SEARCHES,
       trendingMusic: false,
       apify: false,
       monthlyApiBudgetUsd: 0,
@@ -35,17 +37,19 @@ describe('socialVideoConfig', () => {
       parallelEncoding: false,
     });
     expect(config.schedule.byWeekday.size).toBe(6);
-    expect(enabledPlatforms(config)).toEqual([]);
+    expect(config).not.toHaveProperty('tiktok');
     expect(warnings).toEqual([]);
   });
 
   it('reads every setting', () => {
     const { config, warnings } = socialVideoConfig({
-      SOCIAL_VIDEO_ENABLED: 'true',
-      SOCIAL_VIDEO_DRY_RUN: 'false',
-      SOCIAL_VIDEO_INSTAGRAM_ENABLED: '1',
-      SOCIAL_VIDEO_TIKTOK_ENABLED: 'yes',
-      SOCIAL_VIDEO_REQUIRE_APPROVAL: 'off',
+      SOCIAL_VIDEO_ENABLED: 'false',
+      SOCIAL_VIDEO_DRY_RUN: 'true',
+      SOCIAL_VIDEO_INSTAGRAM_ENABLED: '0',
+      SOCIAL_VIDEO_REQUIRE_APPROVAL: 'on',
+      SOCIAL_VIDEO_INSTAGRAM_MUSIC: 'no',
+      SOCIAL_VIDEO_INSTAGRAM_MUSIC_SEARCHES:
+        '{"tavern":["narodna"," kafana "]}',
       SOCIAL_VIDEO_SCHEDULE: 'fri:clubs',
       SOCIAL_VIDEO_GENERATE_AT: '8:30',
       SOCIAL_VIDEO_PUBLISH_AT: '13:15',
@@ -63,9 +67,11 @@ describe('socialVideoConfig', () => {
 
     expect(warnings).toEqual([]);
     expect(config).toMatchObject({
-      enabled: true,
-      dryRun: false,
-      requireApproval: false,
+      enabled: false,
+      dryRun: true,
+      instagram: false,
+      requireApproval: true,
+      instagramMusic: false,
       generateAt: '08:30',
       publishAt: '13:15',
       minEvents: 2,
@@ -79,7 +85,10 @@ describe('socialVideoConfig', () => {
       remotionLicenseKey: 'rm_sec_x',
       chromiumGl: 'swangle',
     });
-    expect(enabledPlatforms(config)).toEqual(['instagram', 'tiktok']);
+    expect(config.instagramMusicSearches.tavern).toEqual(['narodna', 'kafana']);
+    expect(config.instagramMusicSearches.club).toEqual(
+      INSTAGRAM_MUSIC_SEARCHES.club,
+    );
   });
 
   it('warns about values it cannot use and keeps the defaults', () => {
@@ -89,15 +98,20 @@ describe('socialVideoConfig', () => {
       SOCIAL_VIDEO_PUBLISH_AT: 'noon',
       SOCIAL_VIDEO_TIMEZONE: 'Mars/Olympus',
       SOCIAL_VIDEO_TRENDS_APIFY_INPUT: '[1]',
+      SOCIAL_VIDEO_INSTAGRAM_MUSIC_SEARCHES: '{"discotheque":["x"]}',
     });
 
     expect(config).toMatchObject({
-      enabled: false,
+      enabled: true,
       maxEvents: 5,
       publishAt: '12:00',
       timeZone: 'Europe/Belgrade',
+      instagramMusicSearches: INSTAGRAM_MUSIC_SEARCHES,
     });
-    expect(warnings).toHaveLength(5);
+    expect(warnings).toHaveLength(6);
+    expect(warnings).toContain(
+      'SOCIAL_VIDEO_INSTAGRAM_MUSIC_SEARCHES left out discotheque',
+    );
   });
 
   it('never lets the temporary folder reach the permanent assets', () => {

@@ -177,12 +177,14 @@ optional variables (`INSTAGRAM_POSTS_*`, `INSTAGRAM_STORIES_SCHEDULE`,
 [instagram-posts.md](instagram-posts.md#setup). The app's Unified login
 token never expires; a token that stops working is reported in the logs.
 
-The daily Reels and TikTok videos use the same token and are off until
-`SOCIAL_VIDEO_*` variables turn them on; they need their migration
-(`20261130105932_social_media_videos.sql`) and music in R2. The first render
+The daily reels use the same token and are on by default: rendered at
+09:00 and published from 12:00 with a track from Instagram's music library
+(`SOCIAL_VIDEO_ENABLED=false` stops them). They need their migration
+(`20261130105932_social_media_videos.sql`, applied). The first render
 after each deploy downloads Chrome Headless Shell (about 100 MB) and bundles
-the composition; a render then takes about 1.2 GB for three minutes, in a
-child process of the API. See [social-videos.md](social-videos.md).
+the composition; a render then takes about 1.2 to 2.5 GB for two or three
+minutes, in a child process of the API. See
+[social-videos.md](social-videos.md).
 
 ## DNS
 

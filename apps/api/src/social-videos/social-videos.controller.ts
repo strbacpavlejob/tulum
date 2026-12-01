@@ -15,6 +15,7 @@ import { ApiOperation, ApiQuery, ApiTags } from '@nestjs/swagger';
 import { AdminGuard } from '../common/guards/admin.guard';
 import type { VideoPlatform } from './social-video-history.service';
 import { isVideoTheme, VIDEO_THEMES } from './social-video-rules';
+import type { VideoTheme } from './video-props';
 import {
   SocialVideosService,
   VideoNotFoundError,
@@ -22,7 +23,8 @@ import {
 
 const PLATFORMS: VideoPlatform[] = ['instagram', 'tiktok'];
 
-// The daily Reels and TikTok videos — admin-only. docs/social-videos.md.
+// The daily reels and the TikTok videos made on the dashboard — admin-only.
+// docs/social-videos.md.
 @ApiTags('social-videos')
 @UseGuards(AdminGuard)
 @Controller('social-videos')
@@ -43,7 +45,7 @@ export class SocialVideosController {
   @ApiOperation({
     summary: "List the last month's videos",
     description:
-      'Each video with its events, music, capybaras, file links (while they exist) and where it went: per platform its status, caption, link and errors.',
+      'Reels and TikTok videos (kind), each with its events, music, capybaras, file links (while they exist) and where it went: per platform its status, caption, link and errors.',
   })
   list() {
     return this.socialVideosService.list();
@@ -57,7 +59,29 @@ export class SocialVideosController {
   })
   async preview() {
     // Wrapped: a bare null would go out as an empty body, which isn't JSON.
-    return { preview: await this.socialVideosService.latestPreview() };
+    return { preview: await this.socialVideosService.latestRender('preview') };
+  }
+
+  @Get('tiktok')
+  @ApiOperation({
+    summary: 'Show the latest TikTok video made here',
+    description:
+      'Rendering (with its stage and progress) or done (the video and its row, too few events, or the error); render is null when there is none. Changes nothing.',
+  })
+  async latestTikTok() {
+    return { render: await this.socialVideosService.latestRender('tiktok') };
+  }
+
+  @Post('tiktok')
+  @HttpCode(HttpStatus.OK)
+  @ApiOperation({
+    summary: 'Make a TikTok video now',
+    description:
+      "Today's theme unless one is given, any day, whatever the reels' settings. The answer comes at once ('started', or 'in-progress' while another render runs); the video renders in the background into R2 and is recorded with a manual TikTok publication (its caption and a sound to add in the app), to post by hand and confirm. GET /social-videos/tiktok shows how it gets on.",
+  })
+  @ApiQuery({ name: 'theme', required: false, enum: VIDEO_THEMES })
+  tiktok(@Query('theme') theme?: string) {
+    return this.socialVideosService.startTikTok({ theme: parseTheme(theme) });
   }
 
   @Post('generate')
@@ -65,18 +89,13 @@ export class SocialVideosController {
   @ApiOperation({
     summary: 'Render a video now',
     description:
-      "Today's theme unless one is given. With dryRun=true it is a preview: the answer comes at once ('started', or 'in-progress' while another render runs), the video renders in the background into R2, nothing is recorded or published, and GET /social-videos/preview shows how it gets on. Otherwise the video is recorded and published like a scheduled one (approval included), and the answer waits for the render.",
+      "Today's theme unless one is given. With dryRun=true it is a preview of the reel: the answer comes at once ('started', or 'in-progress' while another render runs), the video renders in the background into R2, nothing is recorded or published, and GET /social-videos/preview shows how it gets on. Otherwise the video is recorded and published as a reel like a scheduled one, and the answer waits for the render.",
   })
   @ApiQuery({ name: 'theme', required: false, enum: VIDEO_THEMES })
   @ApiQuery({ name: 'dryRun', required: false, type: Boolean })
   generate(@Query('theme') theme?: string, @Query('dryRun') dryRun?: string) {
-    if (theme !== undefined && theme !== '' && !isVideoTheme(theme)) {
-      throw new BadRequestException(
-        `theme is one of ${VIDEO_THEMES.join(', ')}`,
-      );
-    }
     return this.socialVideosService.generateNow({
-      theme: isVideoTheme(theme) ? theme : undefined,
+      theme: parseTheme(theme),
       dryRun: dryRun !== 'false',
     });
   }
@@ -165,6 +184,14 @@ export class SocialVideosController {
       throw error;
     }
   }
+}
+
+function parseTheme(value: string | undefined): VideoTheme | undefined {
+  if (value === undefined || value === '') return undefined;
+  if (!isVideoTheme(value)) {
+    throw new BadRequestException(`theme is one of ${VIDEO_THEMES.join(', ')}`);
+  }
+  return value;
 }
 
 function parsePlatform(value: string): VideoPlatform {

@@ -3,6 +3,7 @@ import { InstagramPostsModule } from '../instagram-posts/instagram-posts.module'
 import { R2Module } from '../r2/r2.module';
 import { SupabaseModule } from '../supabase/supabase.module';
 import { UsersModule } from '../users/users.module';
+import { InstagramMusicService } from './instagram-music.service';
 import { MusicTrendsService } from './music-trends.service';
 import { SocialVideoAssetsService } from './social-video-assets.service';
 import { SocialVideoCleanupService } from './social-video-cleanup.service';
@@ -15,9 +16,10 @@ import { SocialVideosService } from './social-videos.service';
 import { VideoRendererService } from './video-renderer.service';
 
 /*
- * The daily short videos for Instagram Reels and TikTok, rendered with
- * Remotion (apps/api/video-composition) from the events the Instagram posts pick
- * from. docs/social-videos.md.
+ * The short videos, rendered with Remotion (apps/api/video-composition)
+ * from the events the Instagram posts pick from: the daily reel, which the
+ * cron publishes with Instagram's music, and TikTok videos made on the
+ * dashboard. docs/social-videos.md.
  */
 @Module({
   imports: [SupabaseModule, R2Module, UsersModule, InstagramPostsModule],
@@ -32,6 +34,7 @@ import { VideoRendererService } from './video-renderer.service';
     SocialVideoAssetsService,
     VideoRendererService,
     MusicTrendsService,
+    InstagramMusicService,
   ],
 })
 export class SocialVideosModule {}

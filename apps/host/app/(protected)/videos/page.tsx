@@ -5,7 +5,7 @@ import { useTranslation } from "react-i18next";
 import "../../../i18n";
 import { AppSidebar } from "@/components/app-sidebar";
 import { SiteHeader } from "@/components/site-header";
-import { PreviewPanel } from "@/components/social-videos-page/preview-panel";
+import { RenderPanel } from "@/components/social-videos-page/render-panel";
 import { SetupPanel } from "@/components/social-videos-page/setup-panel";
 import { useSocialVideos } from "@/components/social-videos-page/use-social-videos";
 import { VideoCard } from "@/components/social-videos-page/video-card";
@@ -20,10 +20,10 @@ import { SidebarInset, SidebarProvider } from "@/components/ui/sidebar";
 import { Spinner } from "@/components/ui/spinner";
 
 /**
- * The daily Reels and TikTok videos, for Tulum admins
- * (docs/social-videos.md): approve a reel, post the TikTok by hand and
- * confirm it, give a platform up or try it again, and render a preview. The
- * API answers 403 to anyone who isn't an admin.
+ * The short videos, for Tulum admins (docs/social-videos.md): the daily
+ * reels the API publishes by itself, TikTok videos made here whenever an
+ * admin likes (download, post in the TikTok app, confirm), and previews of
+ * the reel. The API answers 403 to anyone who isn't an admin.
  */
 export default function SocialVideosPage() {
   const { t } = useTranslation();
@@ -96,7 +96,14 @@ export default function SocialVideosPage() {
             {state === "ready" ? (
               <>
                 <SetupPanel plan={plan} />
-                <PreviewPanel
+                <RenderPanel
+                  kind="tiktok"
+                  todayTheme={plan?.today.theme ?? null}
+                  canRender={plan?.configured.r2 !== false}
+                  onFinished={reload}
+                />
+                <RenderPanel
+                  kind="preview"
                   todayTheme={plan?.today.theme ?? null}
                   canRender={plan?.configured.r2 !== false}
                 />
