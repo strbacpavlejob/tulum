@@ -40,6 +40,8 @@ interface GraphBehaviour {
   renewal?: 'fail';
   /** The account's media list, for reconciling a reel. */
   recentMedia?: object[];
+  /** content_publishing_limit answers without its config. */
+  quotaWithoutConfig?: boolean;
 }
 
 function graphError(
@@ -114,6 +116,17 @@ function graphApi(behaviour: GraphBehaviour = {}): Call[] {
         }
         if (call.params.fields === 'media_audio_type') {
           return Promise.resolve({ data: { media_audio_type: 'MUSIC' } });
+        }
+        if (call.path === '/1789/content_publishing_limit') {
+          return Promise.resolve({
+            data: {
+              data: [
+                behaviour.quotaWithoutConfig
+                  ? { quota_usage: 4 }
+                  : { quota_usage: 12, config: { quota_total: 100 } },
+              ],
+            },
+          });
         }
         if (call.path === '/ig_audio') {
           return Promise.resolve({
@@ -739,6 +752,41 @@ describe('InstagramGraphService', () => {
       await expect(
         serviceWith().service.mediaAudioType('media-1'),
       ).resolves.toBe('MUSIC');
+    });
+  });
+
+  describe('publishingQuota', () => {
+    it("reads the account's posts of the last 24 hours and its limit", async () => {
+      const calls = graphApi();
+
+      await expect(serviceWith().service.publishingQuota()).resolves.toEqual({
+        used: 12,
+        total: 100,
+      });
+      expect(calls.at(-1)).toMatchObject({
+        method: 'get',
+        path: '/1789/content_publishing_limit',
+        params: { fields: 'quota_usage,config' },
+      });
+    });
+
+    it("takes Meta's 50 when the answer has no limit", async () => {
+      graphApi({ quotaWithoutConfig: true });
+
+      await expect(serviceWith().service.publishingQuota()).resolves.toEqual({
+        used: 4,
+        total: 50,
+      });
+    });
+
+    it('answers null without a token or an answer, so runs go ahead', async () => {
+      jest
+        .spyOn(axios, 'get')
+        .mockRejectedValue(new AxiosError('socket hang up', 'ECONNRESET'));
+      await expect(serviceWith().service.publishingQuota()).resolves.toBeNull();
+
+      delete process.env.INSTAGRAM_ACCESS_TOKEN;
+      await expect(serviceWith().service.publishingQuota()).resolves.toBeNull();
     });
   });
 

@@ -360,4 +360,20 @@ describe('withoutPromoted', () => {
       ]).map((e) => e.id),
     ).toEqual(['c', 'd']);
   });
+
+  it('tells Cyrillic titles apart, and leaves out one promoted elsewhere', () => {
+    const events = [
+      event({ id: 'a', title: 'Горан Вандерас' }),
+      event({ id: 'b', title: 'Здравко Чолић' }),
+      event({ id: 'c', title: 'горан  вандерас' }),
+    ];
+
+    expect(
+      withoutPromoted(events, [
+        { eventId: 'elsewhere', title: 'Горан Вандерас' },
+      ]).map((e) => e.id),
+    ).toEqual(['b']);
+    // Two acts in Cyrillic fit one post.
+    expect(pickEvents(events.slice(0, 2), 'bars', 8)).toHaveLength(2);
+  });
 });

@@ -4,12 +4,14 @@ import satori from 'satori';
 import sharp from 'sharp';
 import {
   BRAND,
+  GOLD,
   GROUP_COLORS,
   ICONS,
   LILAC,
   logoSvg,
   NIGHT,
   NIGHT_BACKGROUND,
+  PINK,
   VIOLET,
   WHITE,
 } from './brand';
@@ -58,8 +60,30 @@ export type Slide =
       /** The groups the post's events are in, for the week's cover. */
       groups: EventGroup[];
     }
+  | {
+      type: 'new-year-cover';
+      /** The year that begins. */
+      year: number;
+      /** Whether the eve is over and the post shows New Year's Day. */
+      newYearsDay: boolean;
+      /** "New Year's Matinée", when the post's events all fit a theme. */
+      theme: string | null;
+      /** "31 Dec – 1 Jan" */
+      dateRange: string;
+      /** "12 days to go", "Tomorrow", "Tonight"; null on New Year's Day. */
+      countdown: string | null;
+      eventCount: number;
+      groups: EventGroup[];
+    }
   | { type: 'event'; event: PostEvent; picture: Buffer }
-  | { type: 'closing' };
+  | { type: 'closing' }
+  | { type: 'new-year-closing' };
+
+/**
+ * How the pictures look: the everyday way, or the New Year campaign's, with
+ * the capybaras in Santa hats, gold and confetti.
+ */
+export type SlideLook = 'standard' | 'new-year';
 
 export interface Story {
   event: PostEvent;
@@ -81,7 +105,8 @@ const PADDING = 64;
 
 /* The capybara on an event's slide, by its venue's type; a group's cover
  * shows its first type's. The week's cover and the closing slide have the
- * landing page's (apps/host/public/images/mascots). */
+ * landing page's (apps/host/public/images/mascots). The New Year look has
+ * the same ones in Santa hats, under the same names in xmas/. */
 const MASCOT_FILES: Record<VenueType | 'week' | 'app', string> = {
   bar: 'mascot-bar.webp',
   tavern: 'mascot-tavern.webp',
@@ -102,6 +127,15 @@ const ASSETS_DIR = path.join(
   'assets',
   'instagram-posts',
 );
+
+const MASCOT_FOLDERS: Record<SlideLook, string> = {
+  standard: ASSETS_DIR,
+  'new-year': path.join(ASSETS_DIR, 'xmas'),
+};
+
+/* The most a capybara is drawn at (a group's cover, 760 px wide). Larger
+ * files are scaled down once, as they load. */
+const MASCOT_MAX_SIZE = 800;
 
 /* Nunito comes as one file per alphabet. Satori falls back from one font to
  * the next only when their names differ, so each file has its own name and
@@ -139,43 +173,65 @@ interface Size {
 const SLIDE_SIZE: Size = { width: SLIDE_WIDTH, height: SLIDE_HEIGHT };
 const STORY_SIZE: Size = { width: STORY_WIDTH, height: STORY_HEIGHT };
 
+type Fonts = {
+  name: string;
+  data: Buffer;
+  weight: (typeof FONT_WEIGHTS)[number];
+  style: 'normal';
+}[];
+
+type Mascots = Record<Mascot, string>;
+
 interface SlideAssets {
-  fonts: {
-    name: string;
-    data: Buffer;
-    weight: (typeof FONT_WEIGHTS)[number];
-    style: 'normal';
-  }[];
-  /** Each capybara as a PNG data URI. */
-  mascots: Record<Mascot, string>;
+  fonts: Fonts;
+  /** Each capybara of the look as a PNG data URI. */
+  mascots: Mascots;
   logo: string;
+  look: SlideLook;
 }
 
-let assets: Promise<SlideAssets> | null = null;
+let fontsAndLogo: Promise<{ fonts: Fonts; logo: string }> | null = null;
+const mascotSets = new Map<SlideLook, Promise<Mascots>>();
 
 /** Draws a slide as a JPEG. */
 export async function renderSlide(
   slide: Slide,
   page: SlidePage,
+  look: SlideLook = 'standard',
 ): Promise<Buffer> {
-  const loaded = await loadAssets();
-  const tree =
-    slide.type === 'cover'
-      ? coverSlide(slide, page, loaded)
-      : slide.type === 'event'
-        ? eventSlide(
-            slide.event,
-            await eventPicture(slide.picture, SLIDE_SIZE),
-            page,
-            loaded,
-          )
-        : closingSlide(page, loaded);
+  const loaded = await loadAssets(look);
+  let tree: SlideNode;
+  switch (slide.type) {
+    case 'cover':
+      tree = coverSlide(slide, page, loaded);
+      break;
+    case 'new-year-cover':
+      tree = newYearCoverSlide(slide, page, loaded);
+      break;
+    case 'event':
+      tree = eventSlide(
+        slide.event,
+        await eventPicture(slide.picture, SLIDE_SIZE),
+        page,
+        loaded,
+      );
+      break;
+    case 'closing':
+      tree = closingSlide(page, loaded);
+      break;
+    case 'new-year-closing':
+      tree = newYearClosingSlide(page, loaded);
+      break;
+  }
   return draw(tree, SLIDE_SIZE, loaded);
 }
 
 /** Draws a story as a JPEG. */
-export async function renderStory(story: Story): Promise<Buffer> {
-  const loaded = await loadAssets();
+export async function renderStory(
+  story: Story,
+  look: SlideLook = 'standard',
+): Promise<Buffer> {
+  const loaded = await loadAssets(look);
   const picture = await eventPicture(story.picture, STORY_SIZE);
   return draw(storyFrame(story, picture, loaded), STORY_SIZE, loaded);
 }
@@ -196,16 +252,25 @@ async function draw(
     .toBuffer();
 }
 
-function loadAssets(): Promise<SlideAssets> {
-  assets ??= readAssets().catch((error: unknown) => {
+async function loadAssets(look: SlideLook): Promise<SlideAssets> {
+  fontsAndLogo ??= readFontsAndLogo().catch((error: unknown) => {
     // Let the next post try again.
-    assets = null;
+    fontsAndLogo = null;
     throw error;
   });
-  return assets;
+  let mascots = mascotSets.get(look);
+  if (!mascots) {
+    mascots = readMascots(MASCOT_FOLDERS[look]).catch((error: unknown) => {
+      mascotSets.delete(look);
+      throw error;
+    });
+    mascotSets.set(look, mascots);
+  }
+  const [{ fonts, logo }, loaded] = await Promise.all([fontsAndLogo, mascots]);
+  return { fonts, logo, mascots: loaded, look };
 }
 
-async function readAssets(): Promise<SlideAssets> {
+async function readFontsAndLogo(): Promise<{ fonts: Fonts; logo: string }> {
   const fontDir = path.join(
     path.dirname(require.resolve('@fontsource/nunito/package.json')),
     'files',
@@ -223,12 +288,22 @@ async function readAssets(): Promise<SlideAssets> {
     ),
   );
 
-  const mascots = {} as Record<Mascot, string>;
+  return { fonts, logo: svgDataUri(LOGO_SVG) };
+}
+
+async function readMascots(folder: string): Promise<Mascots> {
+  const mascots = {} as Mascots;
   for (const [mascot, file] of Object.entries(MASCOT_FILES)) {
-    const png = await sharp(path.join(ASSETS_DIR, file)).png().toBuffer();
+    const png = await sharp(path.join(folder, file))
+      .resize(MASCOT_MAX_SIZE, MASCOT_MAX_SIZE, {
+        fit: 'inside',
+        withoutEnlargement: true,
+      })
+      .png()
+      .toBuffer();
     mascots[mascot as Mascot] = dataUri('image/png', png);
   }
-  return { fonts, mascots, logo: svgDataUri(LOGO_SVG) };
+  return mascots;
 }
 
 /* The event's picture for its card, and blurred and darkened for the
@@ -354,6 +429,82 @@ function coverSlide(
   );
 }
 
+/*
+ * The New Year campaign's cover: its theme, or where and when, over "Ring in
+ * 2027" (on New Year's Day "Hello 2027") in gold, the days and the
+ * countdown, the ticket capybara in its Santa hat, confetti, and the groups
+ * as on the week's cover.
+ */
+function newYearCoverSlide(
+  slide: Extract<Slide, { type: 'new-year-cover' }>,
+  page: SlidePage,
+  { mascots, logo }: SlideAssets,
+): SlideNode {
+  const kicker = (
+    slide.theme ??
+    (slide.newYearsDay
+      ? "New Year's Day in Belgrade"
+      : "New Year's Eve in Belgrade")
+  ).toUpperCase();
+  return frame(
+    NIGHT_BACKGROUND,
+    [
+      glow(-160, 180, 620, 'rgba(139, 92, 246, 0.55)'),
+      glow(560, -80, 620, 'rgba(255, 209, 102, 0.28)'),
+      glow(620, 760, 640, 'rgba(236, 72, 153, 0.35)'),
+      ...confetti(COVER_CONFETTI),
+      image(mascots.week, {
+        position: 'absolute',
+        left: -40,
+        bottom: 150,
+        width: 720,
+        height: 600,
+      }),
+    ],
+    header(page, logo),
+    box(
+      {
+        marginTop: 56,
+        // The longest themes take a smaller size to stay on one line.
+        fontSize: kicker.length > 28 ? 31 : 36,
+        fontWeight: 900,
+        letterSpacing: kicker.length > 28 ? 3 : 5,
+        color: GOLD,
+      },
+      kicker,
+    ),
+    box(
+      {
+        display: 'flex',
+        alignItems: 'center',
+        gap: 28,
+        marginTop: 22,
+        fontSize: 124,
+        fontWeight: 900,
+        lineHeight: 1,
+      },
+      slide.newYearsDay ? 'Hello' : 'Ring in',
+      highlight(String(slide.year), 124, GOLD_HIGHLIGHT),
+    ),
+    box(
+      { display: 'flex', alignItems: 'center', gap: 16, marginTop: 40 },
+      dateChip(slide.dateRange, 44, { marginTop: 0 }),
+      slide.countdown !== null && countdownChip(slide.countdown, 44),
+    ),
+    box({ flexGrow: 1 }),
+    box(
+      { display: 'flex', alignSelf: 'flex-end', marginBottom: 44 },
+      swipePill(`${slide.eventCount} picks`, BRAND, WHITE),
+    ),
+    box(
+      { display: 'flex', gap: 12, flexWrap: 'wrap' },
+      ...slide.groups.map((group) =>
+        chip(group, GROUP_SHORT_LABELS[group], 30, '12px 22px'),
+      ),
+    ),
+  );
+}
+
 function eventSlide(
   event: PostEvent,
   picture: { card: string; backdrop: string },
@@ -464,17 +615,59 @@ function closingSlide(
   );
 }
 
+/* The New Year campaign's closing slide: the phone capybara in its Santa
+ * hat, confetti, and what Tulum is for on the night. */
+function newYearClosingSlide(
+  page: SlidePage,
+  { mascots, logo }: SlideAssets,
+): SlideNode {
+  const line = { fontSize: 100, fontWeight: 900, lineHeight: 1.08 };
+  return frame(
+    NIGHT_BACKGROUND,
+    [
+      glow(-200, 120, 680, 'rgba(139, 92, 246, 0.5)'),
+      glow(560, 760, 680, 'rgba(255, 209, 102, 0.26)'),
+      ...confetti(CLOSING_CONFETTI),
+      // A little smaller than the everyday one, so the hat clears the text.
+      image(mascots.app, {
+        position: 'absolute',
+        left: 312,
+        bottom: 150,
+        width: 456,
+        height: 684,
+      }),
+    ],
+    header(page, logo),
+    box(
+      { display: 'flex', flexDirection: 'column', marginTop: 64 },
+      box(line, 'New year.'),
+      box(line, 'New people.'),
+      box(
+        { ...line, display: 'flex', alignItems: 'center', gap: 24 },
+        'Find',
+        highlight('your vibe.', 100, GOLD_HIGHLIGHT),
+      ),
+    ),
+    box({ flexGrow: 1 }),
+    box(
+      { display: 'flex', alignSelf: 'center' },
+      swipePill('tulum-app.com', BRAND, WHITE, 52),
+    ),
+  );
+}
+
 /*
  * A story: the event's picture over a blur of it, its group, title, day and
  * time and venue, its venue type's capybara, and the call to action. The
  * text starts below STORY_SAFE_TOP, and the call to action and the capybara
- * sit at the bottom.
+ * sit at the bottom. The New Year look adds confetti and a gold day.
  */
 function storyFrame(
   { event, day }: Story,
   picture: { card: string; backdrop: string },
-  { mascots, logo }: SlideAssets,
+  { mascots, logo, look }: SlideAssets,
 ): SlideNode {
+  const newYear = look === 'new-year';
   const title = slideText(event.title);
   const time = formatTime(event.startsAt);
   // Midnight is what the sources store when they give no time.
@@ -505,6 +698,7 @@ function storyFrame(
           'linear-gradient(180deg, rgba(20, 10, 48, 0.6) 0%, rgba(20, 10, 48, 0.62) 30%, rgba(20, 10, 48, 0.92) 58%, rgba(20, 10, 48, 0.98) 100%)',
       }),
       glow(-220, 60, 640, 'rgba(139, 92, 246, 0.45)'),
+      ...(newYear ? confetti(STORY_CONFETTI) : []),
       image(mascots[event.venueType], {
         position: 'absolute',
         right: -60,
@@ -523,7 +717,7 @@ function storyFrame(
       brand(logo),
       box(
         { display: 'flex', fontSize: 46, fontWeight: 900 },
-        highlight(day, 46),
+        highlight(day, 46, newYear ? GOLD_HIGHLIGHT : VIOLET_HIGHLIGHT),
       ),
     ),
     image(picture.card, {
@@ -655,21 +849,48 @@ function glow(left: number, top: number, size: number, color: string) {
   });
 }
 
-/* A word on a glowing violet pill, as in "in Belgrade". */
-function highlight(text: string, fontSize: number): SlideNode {
+interface HighlightColors {
+  background: string;
+  text: string;
+  glow: string;
+}
+
+const VIOLET_HIGHLIGHT: HighlightColors = {
+  background: VIOLET,
+  text: WHITE,
+  glow: 'rgba(139, 92, 246, 0.85)',
+};
+
+const GOLD_HIGHLIGHT: HighlightColors = {
+  background: GOLD,
+  text: NIGHT,
+  glow: 'rgba(255, 209, 102, 0.7)',
+};
+
+/* A word on a glowing pill, as in "in Belgrade". */
+function highlight(
+  text: string,
+  fontSize: number,
+  colors = VIOLET_HIGHLIGHT,
+): SlideNode {
   return box(
     {
       display: 'flex',
       padding: `${Math.round(fontSize * 0.04)}px ${Math.round(fontSize * 0.24)}px ${Math.round(fontSize * 0.1)}px`,
       borderRadius: Math.round(fontSize * 0.36),
-      backgroundColor: VIOLET,
-      boxShadow: '0 0 48px rgba(139, 92, 246, 0.85)',
+      backgroundColor: colors.background,
+      color: colors.text,
+      boxShadow: `0 0 48px ${colors.glow}`,
     },
     text,
   );
 }
 
-function dateChip(text: string, fontSize: number): SlideNode {
+function dateChip(
+  text: string,
+  fontSize: number,
+  style: Style = {},
+): SlideNode {
   return box(
     {
       display: 'flex',
@@ -682,9 +903,95 @@ function dateChip(text: string, fontSize: number): SlideNode {
       backgroundColor: 'rgba(255, 255, 255, 0.14)',
       fontSize,
       fontWeight: 800,
+      ...style,
     },
     icon('calendar', WHITE, fontSize),
     text,
+  );
+}
+
+/* The New Year countdown: "12 days to go" on a gold pill. */
+function countdownChip(text: string, fontSize: number): SlideNode {
+  return box(
+    {
+      display: 'flex',
+      alignItems: 'center',
+      gap: 14,
+      padding: '14px 30px',
+      borderRadius: 999,
+      backgroundColor: GOLD,
+      color: NIGHT,
+      fontSize,
+      fontWeight: 900,
+      boxShadow: '0 0 40px rgba(255, 209, 102, 0.6)',
+    },
+    icon('sparkles', NIGHT, fontSize),
+    text,
+  );
+}
+
+/* A piece of confetti: left, top, width and height, colour and turn in
+ * degrees. A square piece is round. */
+type Confetti = [number, number, number, number, string, number];
+
+/* Over the cover's right side, around the title and above the groups. */
+const COVER_CONFETTI: readonly Confetti[] = [
+  [930, 150, 12, 34, GOLD, 24],
+  [1004, 214, 16, 16, PINK, 0],
+  [884, 252, 10, 28, LILAC, -32],
+  [968, 400, 12, 34, PINK, 58],
+  [818, 470, 14, 14, GOLD, 0],
+  [1010, 520, 10, 30, WHITE, -18],
+  [742, 588, 12, 34, VIOLET, 40],
+  [900, 640, 18, 18, GOLD, 0],
+  [1012, 708, 12, 36, GOLD, -50],
+  [790, 760, 10, 28, PINK, 12],
+  [944, 840, 14, 14, LILAC, 0],
+  [736, 900, 12, 34, GOLD, -26],
+  [1000, 958, 10, 28, WHITE, 70],
+  [860, 1010, 16, 16, PINK, 0],
+];
+
+/* Around the closing slide's capybara. */
+const CLOSING_CONFETTI: readonly Confetti[] = [
+  [96, 640, 12, 34, GOLD, 22],
+  [212, 720, 16, 16, PINK, 0],
+  [60, 820, 10, 30, LILAC, -36],
+  [176, 900, 14, 14, GOLD, 0],
+  [90, 1000, 12, 34, WHITE, 52],
+  [236, 1060, 10, 28, GOLD, -14],
+  [850, 600, 12, 34, PINK, -24],
+  [962, 690, 16, 16, GOLD, 0],
+  [880, 790, 10, 30, WHITE, 30],
+  [1000, 880, 12, 34, GOLD, -60],
+  [846, 960, 14, 14, LILAC, 0],
+  [960, 1040, 10, 28, PINK, 18],
+];
+
+/* On either side of a story's picture. */
+const STORY_CONFETTI: readonly Confetti[] = [
+  [40, 420, 12, 34, GOLD, 24],
+  [70, 560, 14, 14, PINK, 0],
+  [30, 700, 10, 30, LILAC, -36],
+  [76, 860, 16, 16, GOLD, 0],
+  [1004, 400, 12, 34, PINK, -30],
+  [1030, 540, 16, 16, GOLD, 0],
+  [994, 680, 10, 30, WHITE, 44],
+  [1036, 830, 12, 34, GOLD, -16],
+];
+
+function confetti(pieces: readonly Confetti[]): SlideNode[] {
+  return pieces.map(([left, top, width, height, color, turn]) =>
+    box({
+      position: 'absolute',
+      left,
+      top,
+      width,
+      height,
+      borderRadius: width === height ? width / 2 : 4,
+      backgroundColor: color,
+      transform: `rotate(${turn}deg)`,
+    }),
   );
 }
 
