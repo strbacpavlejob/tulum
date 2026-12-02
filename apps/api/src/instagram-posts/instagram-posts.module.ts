@@ -5,6 +5,7 @@ import { UsersModule } from '../users/users.module';
 import { InstagramGraphService } from './instagram-graph.service';
 import { InstagramNewYearController } from './instagram-new-year.controller';
 import { InstagramNewYearCronService } from './instagram-new-year-cron.service';
+import { InstagramNewYearService } from './instagram-new-year.service';
 import { InstagramPostsController } from './instagram-posts.controller';
 import { InstagramPostsCronService } from './instagram-posts-cron.service';
 import { InstagramPostsDataService } from './instagram-posts-data.service';
@@ -29,6 +30,7 @@ import { PublicationHistoryService } from './publication-history.service';
     InstagramStoriesService,
     InstagramStoriesCronService,
     InstagramNewYearCronService,
+    InstagramNewYearService,
     PublicationHistoryService,
   ],
   // The short videos (social-videos) publish reels with the same client and

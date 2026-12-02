@@ -1,35 +1,49 @@
 import { describe, expect, it } from '@jest/globals';
 import {
   buildNewYearCaption,
+  campaignDay,
+  DEFAULT_NEW_YEAR_COOLDOWNS,
   DEFAULT_NEW_YEAR_POSTS,
   DEFAULT_NEW_YEAR_STORIES,
   dueNewYearSlot,
-  KEPT_FOR_THE_EVE,
+  estimateDailyUsage,
+  isLiveMusic,
+  newYearBalance,
   newYearCampaign,
+  newYearCooldowns,
   newYearCountdown,
+  newYearCoverage,
   newYearDateRange,
   newYearPart,
   newYearPostWindow,
+  NewYearPromotion,
   newYearReservation,
   newYearSchedules,
+  newYearSlots,
   newYearStoryDay,
-  newYearStoryEvents,
   newYearStoryWindow,
-  nextNewYearSlot,
+  newYearTiers,
+  nextNewYearSlots,
   parseNewYearSchedule,
-  usableEvents,
+  pickNewYearPost,
+  pickNewYearStories,
+  themeOrder,
   withoutReserved,
 } from './instagram-new-year-rules';
 import {
+  EventGroup,
   GROUP_VENUE_TYPES,
-  pickEvents,
   PostEvent,
+  titleKey,
 } from './instagram-post-rules';
+import { calendarDateInZone } from '../scrape/shared/scraper.helpers';
 
 // In December Belgrade is an hour ahead of UTC.
 const EVE_START = new Date('2026-12-30T23:00:00Z');
 const NEW_YEARS_DAY_END = new Date('2027-01-01T23:00:00Z');
 const CAMPAIGN = newYearCampaign(new Date('2026-12-02T12:00:00Z'));
+const COOLDOWNS = DEFAULT_NEW_YEAR_COOLDOWNS;
+const GROUPS: EventGroup[] = ['clubs', 'bars', 'taverns', 'culture', 'food'];
 
 function event(
   overrides: Partial<PostEvent> & Pick<PostEvent, 'id'>,
@@ -49,6 +63,39 @@ function event(
   };
 }
 
+/* count New Year events at as many venues, every group in turns, from the
+ * eve's 13:00 to its 23:00 (Belgrade) and every fifth on New Year's Day. */
+function newYearEvents(count: number): PostEvent[] {
+  return Array.from({ length: count }, (_, i) =>
+    event({
+      id: `nye-${i}`,
+      group: GROUPS[i % GROUPS.length],
+      startsAt:
+        i % 5 === 4
+          ? `2027-01-01T${String(10 + (i % 12)).padStart(2, '0')}:00:00Z`
+          : `2026-12-31T${String(12 + (i % 11)).padStart(2, '0')}:00:00Z`,
+    }),
+  );
+}
+
+function shown(
+  eventId: string,
+  format: 'feed' | 'story',
+  at: string,
+  title = `Event ${eventId}`,
+): NewYearPromotion {
+  return { eventId, title, format, at };
+}
+
+/* A repeatable stand-in for Math.random. */
+function seeded(seed = 1): () => number {
+  let state = seed;
+  return () => {
+    state = (state * 16807) % 2147483647;
+    return (state - 1) / 2147483646;
+  };
+}
+
 describe('newYearCampaign', () => {
   it("covers New Year's Eve and Day in Belgrade, from December on", () => {
     expect(CAMPAIGN).toEqual({
@@ -64,49 +111,96 @@ describe('newYearCampaign', () => {
     expect(newYearCampaign(new Date('2027-01-01T12:00:00Z')).year).toBe(2026);
     expect(newYearCampaign(new Date('2027-03-01T12:00:00Z')).year).toBe(2027);
   });
+
+  it("counts days from the eve by Belgrade's date", () => {
+    expect(campaignDay(new Date('2026-12-03T12:00:00Z'), CAMPAIGN)).toBe(-28);
+    // 00:30 on the eve in Belgrade, still the 30th in UTC.
+    expect(campaignDay(new Date('2026-12-30T23:30:00Z'), CAMPAIGN)).toBe(0);
+    expect(campaignDay(new Date('2027-01-01T12:00:00Z'), CAMPAIGN)).toBe(1);
+  });
 });
 
-describe('parseNewYearSchedule', () => {
-  it('posts and tells stories more often as the night comes closer', () => {
-    const posts = parseNewYearSchedule(undefined, DEFAULT_NEW_YEAR_POSTS);
-    expect(posts.invalid).toEqual([]);
-    expect(posts.times).toEqual([
-      { day: -13, time: '20:00' },
-      { day: -10, time: '20:00' },
-      { day: -7, time: '20:00' },
-      { day: -4, time: '20:00' },
-      { day: -2, time: '20:00' },
-      { day: -1, time: '20:00' },
-      { day: 0, time: '11:00' },
-      { day: 1, time: '13:00' },
-    ]);
+describe('the schedules', () => {
+  const posts = parseNewYearSchedule(undefined, DEFAULT_NEW_YEAR_POSTS, 5);
+  const stories = parseNewYearSchedule(undefined, DEFAULT_NEW_YEAR_STORIES, 3);
+  const perDay = (times: typeof posts.times, day: number) =>
+    times.filter((time) => time.day === day);
 
-    const stories = parseNewYearSchedule(undefined, DEFAULT_NEW_YEAR_STORIES);
-    expect(stories.invalid).toEqual([]);
-    const perDay = new Map<number, number>();
-    for (const { day } of stories.times) {
-      perDay.set(day, (perDay.get(day) ?? 0) + 1);
-    }
-    expect(perDay.get(-10)).toBe(1);
-    expect(perDay.get(-1)).toBe(3);
-    expect(perDay.get(0)).toBe(4);
-    expect(perDay.get(1)).toBe(2);
-    expect(stories.times).toHaveLength(22);
+  it('posts a carousel of five every evening from 3 December, twice on the eve and once on New Year’s Day', () => {
+    expect(posts.invalid).toEqual([]);
+    expect(posts.times).toHaveLength(31);
+    expect(posts.times[0]).toEqual({ day: -28, time: '20:00', events: 5 });
+    expect(perDay(posts.times, -1)).toEqual([
+      { day: -1, time: '20:00', events: 5 },
+    ]);
+    expect(perDay(posts.times, 0)).toEqual([
+      { day: 0, time: '11:00', events: 5 },
+      { day: 0, time: '16:00', events: 5 },
+    ]);
+    expect(perDay(posts.times, 1)).toEqual([
+      { day: 1, time: '13:00', events: 5 },
+    ]);
   });
 
-  it('reads lists, ranges across the new year and times in any order, without repeats', () => {
+  it('tells more stories as the night comes closer, phase by phase', () => {
+    expect(stories.invalid).toEqual([]);
+    // 3–10 December: two events at 19:00.
+    expect(perDay(stories.times, -28)).toEqual([
+      { day: -28, time: '19:00', events: 2 },
+    ]);
+    expect(perDay(stories.times, -21)).toEqual([
+      { day: -21, time: '19:00', events: 2 },
+    ]);
+    // 11–20 December: three at 19:00.
+    expect(perDay(stories.times, -20)).toEqual([
+      { day: -20, time: '19:00', events: 3 },
+    ]);
+    expect(perDay(stories.times, -11)).toEqual([
+      { day: -11, time: '19:00', events: 3 },
+    ]);
+    // 21–27 December: two a run at 12:00 and 18:00.
+    expect(perDay(stories.times, -10)).toEqual([
+      { day: -10, time: '12:00', events: 2 },
+      { day: -10, time: '18:00', events: 2 },
+    ]);
+    // 28–30 December: three a run at 12:00, 17:00 and 21:00.
+    expect(perDay(stories.times, -3).map((time) => time.time)).toEqual([
+      '12:00',
+      '17:00',
+      '21:00',
+    ]);
+    expect(perDay(stories.times, -1).every((time) => time.events === 3)).toBe(
+      true,
+    );
+    // The eve: four runs of three; New Year's Day: two.
+    expect(perDay(stories.times, 0).map((time) => time.time)).toEqual([
+      '10:00',
+      '13:00',
+      '16:00',
+      '19:00',
+    ]);
+    expect(perDay(stories.times, 1).map((time) => time.time)).toEqual([
+      '12:00',
+      '18:00',
+    ]);
+    expect(stories.times).toHaveLength(47);
+    expect(stories.times.reduce((sum, time) => sum + time.events, 0)).toBe(119);
+  });
+
+  it('reads lists, ranges across the new year, times in any order and event counts', () => {
     expect(
       parseNewYearSchedule(
-        '12-31@16:00, 11:00; 12-30..01-01@9:30; 12-31@11:00',
+        '12-31@16:00, 11:00x4; 12-30..01-01@9:30; 12-31@11:00 x 2',
         '',
+        3,
       ),
     ).toEqual({
       times: [
-        { day: -1, time: '09:30' },
-        { day: 0, time: '09:30' },
-        { day: 0, time: '11:00' },
-        { day: 0, time: '16:00' },
-        { day: 1, time: '09:30' },
+        { day: -1, time: '09:30', events: 3 },
+        { day: 0, time: '09:30', events: 3 },
+        { day: 0, time: '11:00', events: 2 },
+        { day: 0, time: '16:00', events: 4 },
+        { day: 1, time: '09:30', events: 3 },
       ],
       invalid: [],
     });
@@ -115,64 +209,110 @@ describe('parseNewYearSchedule', () => {
   it('reports the entries it leaves out', () => {
     expect(
       parseNewYearSchedule(
-        '12-30..12-28@20:00; 11-30@20:00; 12-31@25:00; 12-31; 01-02@10:00; 12-29@20:00',
+        '12-30..12-28@20:00; 11-30@20:00; 12-31@25:00; 12-31; 01-02@10:00; 12-31@10:00x0; 12-31@10:00x11; 12-29@20:00x5',
         '',
+        5,
       ),
     ).toEqual({
-      times: [{ day: -2, time: '20:00' }],
+      times: [{ day: -2, time: '20:00', events: 5 }],
       invalid: [
         '12-30..12-28@20:00',
         '11-30@20:00',
         '12-31@25:00',
         '12-31',
         '01-02@10:00',
+        '12-31@10:00x0',
+        '12-31@10:00x11',
       ],
     });
   });
 
-  it('has no times for "off" or an empty value', () => {
-    expect(parseNewYearSchedule('off', DEFAULT_NEW_YEAR_POSTS).times).toEqual(
+  it('has no times for "off" or an empty value, and reads the environment', () => {
+    expect(
+      parseNewYearSchedule('off', DEFAULT_NEW_YEAR_POSTS, 5).times,
+    ).toEqual([]);
+    expect(parseNewYearSchedule(' ', DEFAULT_NEW_YEAR_POSTS, 5).times).toEqual(
       [],
     );
-    expect(parseNewYearSchedule(' ', DEFAULT_NEW_YEAR_POSTS).times).toEqual([]);
-  });
-
-  it('reads the environment, and how many stories a run shows', () => {
     expect(
       newYearSchedules({ INSTAGRAM_NEW_YEAR_POSTS: 'off' }).posts.times,
     ).toEqual([]);
-    expect(newYearSchedules({}).stories.times).toHaveLength(22);
-    expect(newYearStoryEvents(undefined)).toEqual({ min: 3, max: 3 });
-    expect(newYearStoryEvents('2-4')).toEqual({ min: 2, max: 4 });
+    expect(newYearSchedules({}).stories.times).toHaveLength(47);
+  });
+
+  it('reads the cooldowns, and keeps the defaults for values out of range', () => {
+    expect(newYearCooldowns({})).toEqual({
+      feed: 7,
+      story: 3,
+      lastMinuteFrom: -3,
+    });
+    expect(
+      newYearCooldowns({
+        INSTAGRAM_NEW_YEAR_POST_COOLDOWN_DAYS: '5',
+        INSTAGRAM_NEW_YEAR_STORY_COOLDOWN_DAYS: '2',
+        INSTAGRAM_NEW_YEAR_LAST_MINUTE_FROM: '12-29',
+      }),
+    ).toEqual({ feed: 5, story: 2, lastMinuteFrom: -2 });
+    expect(
+      newYearCooldowns({
+        INSTAGRAM_NEW_YEAR_POST_COOLDOWN_DAYS: '0',
+        INSTAGRAM_NEW_YEAR_STORY_COOLDOWN_DAYS: 'soon',
+        INSTAGRAM_NEW_YEAR_LAST_MINUTE_FROM: '11-28',
+      }),
+    ).toEqual(DEFAULT_NEW_YEAR_COOLDOWNS);
   });
 });
 
 describe('the slots', () => {
-  const posts = parseNewYearSchedule(undefined, DEFAULT_NEW_YEAR_POSTS).times;
+  const posts = parseNewYearSchedule(
+    undefined,
+    DEFAULT_NEW_YEAR_POSTS,
+    5,
+  ).times;
+  const stories = parseNewYearSchedule(
+    undefined,
+    DEFAULT_NEW_YEAR_STORIES,
+    3,
+  ).times;
 
-  it('runs a slot from its time until 45 minutes after, Belgrade time', () => {
-    expect(
-      dueNewYearSlot(new Date('2026-12-18T19:20:00Z'), posts),
-    ).toMatchObject({
-      key: '2026-12-18T20:00',
-      at: new Date('2026-12-18T19:00:00Z'),
+  it('runs a slot from its time until 45 minutes after, Belgrade time, with its events', () => {
+    expect(dueNewYearSlot(new Date('2026-12-03T19:20:00Z'), posts)).toEqual({
+      key: '2026-12-03T20:00',
+      date: '2026-12-03',
+      time: '20:00',
+      at: new Date('2026-12-03T19:00:00Z'),
+      events: 5,
     });
-    expect(dueNewYearSlot(new Date('2026-12-18T18:55:00Z'), posts)).toBeNull();
-    expect(dueNewYearSlot(new Date('2026-12-18T19:45:00Z'), posts)).toBeNull();
-    // New Year's Day still belongs to the campaign of the night before.
+    expect(dueNewYearSlot(new Date('2026-12-03T18:05:00Z'), stories)).toEqual(
+      expect.objectContaining({ key: '2026-12-03T19:00', events: 2 }),
+    );
+    expect(dueNewYearSlot(new Date('2026-12-03T18:55:00Z'), posts)).toBeNull();
+    expect(dueNewYearSlot(new Date('2026-12-03T19:45:00Z'), posts)).toBeNull();
+    // Nothing before 3 December.
+    expect(dueNewYearSlot(new Date('2026-12-02T19:10:00Z'), posts)).toBeNull();
+  });
+
+  it('crosses into the new year: New Year’s Day belongs to the night before', () => {
     expect(dueNewYearSlot(new Date('2027-01-01T12:10:00Z'), posts)?.key).toBe(
       '2027-01-01T13:00',
     );
+    expect(
+      nextNewYearSlots(new Date('2026-12-31T18:30:00Z'), stories, 3).map(
+        (slot) => slot.key,
+      ),
+    ).toEqual(['2027-01-01T12:00', '2027-01-01T18:00']);
+    expect(nextNewYearSlots(new Date('2027-01-01T17:30:00Z'), stories)).toEqual(
+      [],
+    );
   });
 
-  it('knows the next slot, until the last has passed', () => {
-    expect(nextNewYearSlot(new Date('2026-12-02T12:00:00Z'), posts)?.key).toBe(
-      '2026-12-18T20:00',
-    );
-    expect(nextNewYearSlot(new Date('2026-12-31T09:00:00Z'), posts)?.key).toBe(
-      '2026-12-31T11:00',
-    );
-    expect(nextNewYearSlot(new Date('2027-01-01T13:00:00Z'), posts)).toBeNull();
+  it('lists the next slots', () => {
+    expect(
+      nextNewYearSlots(new Date('2026-12-02T12:00:00Z'), posts, 2).map(
+        (slot) => slot.key,
+      ),
+    ).toEqual(['2026-12-03T20:00', '2026-12-04T20:00']);
+    expect(newYearSlots(CAMPAIGN, posts)).toHaveLength(31);
   });
 });
 
@@ -209,9 +349,9 @@ describe('newYearReservation', () => {
 });
 
 describe('what a run shows', () => {
-  it("shows the events still to come on New Year's Eve and Day", () => {
+  it("shows the events still to come on New Year's Eve and Day, never ones that started", () => {
     expect(
-      newYearPostWindow(new Date('2026-12-29T19:00:00Z'), CAMPAIGN),
+      newYearPostWindow(new Date('2026-12-03T19:00:00Z'), CAMPAIGN),
     ).toEqual({ from: EVE_START, until: NEW_YEARS_DAY_END });
     const eveMorning = new Date('2026-12-31T10:00:00Z');
     expect(newYearPostWindow(eveMorning, CAMPAIGN).from).toEqual(eveMorning);
@@ -222,19 +362,9 @@ describe('what a run shows', () => {
     });
   });
 
-  it('leaves some events to the eve until it comes', () => {
-    const day = (date: string) => new Date(`${date}T12:00:00Z`);
-    expect(usableEvents(20, day('2026-12-30'), CAMPAIGN)).toBe(
-      20 - KEPT_FOR_THE_EVE,
-    );
-    expect(usableEvents(5, day('2026-12-30'), CAMPAIGN)).toBe(0);
-    expect(usableEvents(20, day('2026-12-31'), CAMPAIGN)).toBe(20);
-    expect(usableEvents(20, day('2027-01-01'), CAMPAIGN)).toBe(20);
-  });
-
   it('counts the days down to the eve', () => {
-    expect(newYearCountdown(new Date('2026-12-18T19:00:00Z'), CAMPAIGN)).toBe(
-      '13 days to go',
+    expect(newYearCountdown(new Date('2026-12-03T19:00:00Z'), CAMPAIGN)).toBe(
+      '28 days to go',
     );
     expect(newYearCountdown(new Date('2026-12-30T19:00:00Z'), CAMPAIGN)).toBe(
       'Tomorrow',
@@ -258,7 +388,7 @@ describe('what a run shows', () => {
     expect(range('2027-01-01T11:00:00Z')).toBe('1 Jan');
   });
 
-  it("tells the eve's matinées and night from New Year's Day", () => {
+  it("tells the eve's matinées, its night, live music and New Year's Day apart", () => {
     const part = (startsAt: string) => newYearPart({ startsAt });
     expect(part('2026-12-31T12:00:00Z')).toBe('matinee');
     expect(part('2026-12-31T21:00:00Z')).toBe('night');
@@ -271,22 +401,300 @@ describe('what a run shows', () => {
     expect(newYearStoryDay('2026-12-31T12:00:00Z')).toBe("New Year's Eve");
     expect(newYearStoryDay('2027-01-01T01:00:00Z')).toBe("New Year's Eve");
     expect(newYearStoryDay('2027-01-01T18:00:00Z')).toBe("New Year's Day");
+
+    expect(isLiveMusic(event({ id: 'gig', group: 'culture' }))).toBe(true);
+    expect(
+      isLiveMusic(event({ id: 'band', title: 'Doček uz Neverne Bebe bend' })),
+    ).toBe(true);
+    expect(isLiveMusic(event({ id: 'tag', tags: ['Live music'] }))).toBe(true);
+    expect(isLiveMusic(event({ id: 'dj', title: 'Techno NYE' }))).toBe(false);
+    expect(newYearBalance(event({ id: 'gig', group: 'culture' }))).toBe(
+      'live-music',
+    );
+  });
+});
+
+describe('newYearTiers', () => {
+  // Saturday 12 December, 20:00 in Belgrade.
+  const SAT = new Date('2026-12-12T19:00:00Z');
+  const tiersAt = (
+    now: Date,
+    promotions: NewYearPromotion[],
+    format: 'feed' | 'story',
+    events = newYearEvents(6),
+  ) => newYearTiers(events, promotions, format, now, CAMPAIGN, COOLDOWNS);
+  const ids = (events: PostEvent[]) => events.map((e) => e.id);
+
+  it('takes never-shown events first, then those new to the format, then repeats shown longest ago', () => {
+    const tiers = tiersAt(
+      SAT,
+      [
+        shown('nye-1', 'story', '2026-12-10T18:00:00Z'),
+        shown('nye-2', 'feed', '2026-12-04T19:00:00Z'),
+        shown('nye-3', 'feed', '2026-12-03T19:00:00Z'),
+        shown('nye-3', 'story', '2026-12-08T18:00:00Z'),
+      ],
+      'feed',
+    );
+    expect(ids(tiers.unshown)).toEqual(['nye-0', 'nye-4', 'nye-5']);
+    expect(ids(tiers.newToFormat)).toEqual(['nye-1']);
+    // nye-2 was last shown on the 4th, nye-3 on the 8th.
+    expect(ids(tiers.repeats)).toEqual(['nye-2', 'nye-3']);
   });
 
-  it('spreads a post over the matinées, the night and New Year’s Day', () => {
-    const events = [
-      event({ id: 'mat-1', startsAt: '2026-12-31T11:00:00Z' }),
-      event({ id: 'mat-2', startsAt: '2026-12-31T12:00:00Z' }),
-      event({ id: 'mat-3', startsAt: '2026-12-31T13:00:00Z' }),
-      event({ id: 'mat-4', startsAt: '2026-12-31T14:00:00Z' }),
-      event({ id: 'night-1', startsAt: '2026-12-31T21:00:00Z' }),
-      event({ id: 'night-2', startsAt: '2026-12-31T22:00:00Z' }),
-      event({ id: 'day-1', startsAt: '2027-01-01T18:00:00Z' }),
-    ];
-    const parts = pickEvents(events, 'bars', 4, newYearPart).map((e) =>
-      newYearPart(e),
+  it('never shows an event twice a day, in a carousel and a story alike', () => {
+    const tiers = tiersAt(
+      SAT,
+      [
+        shown('nye-1', 'story', '2026-12-12T18:00:00Z'),
+        // 00:30 on the 12th in Belgrade, the 11th in UTC.
+        shown('nye-2', 'feed', '2026-12-11T23:30:00Z'),
+      ],
+      'feed',
     );
-    expect(parts).toEqual(['matinee', 'matinee', 'night', 'new-years-day']);
+    expect(ids(tiers.shownToday)).toEqual(['nye-1', 'nye-2']);
+    expect(ids(tiers.unshown)).not.toContain('nye-1');
+  });
+
+  it('waits a week for a carousel and three days for a story to repeat an event', () => {
+    const promotions = [
+      shown('nye-1', 'feed', '2026-12-06T19:00:00Z'),
+      shown('nye-2', 'feed', '2026-12-05T19:00:00Z'),
+      shown('nye-3', 'story', '2026-12-10T18:00:00Z'),
+      shown('nye-4', 'story', '2026-12-09T18:00:00Z'),
+    ];
+    const feed = tiersAt(SAT, promotions, 'feed');
+    expect(ids(feed.coolingDown)).toEqual(['nye-1']);
+    expect(ids(feed.repeats)).toEqual(['nye-2']);
+
+    const story = tiersAt(SAT, promotions, 'story');
+    expect(ids(story.coolingDown)).toEqual(['nye-3']);
+    expect(ids(story.repeats)).toEqual(['nye-4']);
+  });
+
+  it('lets any event repeat the next day from 28 December', () => {
+    const promotions = [
+      shown('nye-1', 'feed', '2026-12-27T19:00:00Z'),
+      shown('nye-2', 'story', '2026-12-28T11:00:00Z'),
+    ];
+    // 29 December, 20:00.
+    const lastMinute = new Date('2026-12-29T19:00:00Z');
+    expect(ids(tiersAt(lastMinute, promotions, 'feed').repeats)).toEqual([
+      'nye-1',
+    ]);
+    expect(ids(tiersAt(lastMinute, promotions, 'story').repeats)).toEqual([
+      'nye-2',
+    ]);
+    // On the 27th itself the week still holds.
+    expect(
+      ids(
+        tiersAt(
+          new Date('2026-12-27T19:00:00Z'),
+          [shown('nye-1', 'feed', '2026-12-26T19:00:00Z')],
+          'feed',
+        ).coolingDown,
+      ),
+    ).toEqual(['nye-1']);
+  });
+
+  it('counts an act shown at another venue as shown, Cyrillic titles included', () => {
+    const events = [
+      event({ id: 'a', title: 'Горан Вандерас' }),
+      event({ id: 'b', title: 'Горан Вандерас', venueId: 'other' }),
+      event({ id: 'c', title: 'Здравко Чолић' }),
+    ];
+    const tiers = tiersAt(
+      SAT,
+      [shown('a', 'feed', '2026-12-04T19:00:00Z', 'Горан Вандерас')],
+      'feed',
+      events,
+    );
+    expect(ids(tiers.repeats)).toEqual(['a', 'b']);
+    expect(ids(tiers.unshown)).toEqual(['c']);
+    expect(titleKey('Горан Вандерас')).not.toBe(titleKey('Здравко Чолић'));
+  });
+});
+
+describe('themeOrder', () => {
+  const at = (date: string, time = '20:00') => ({ date, time });
+
+  it('takes the five themes in turns, a day at a time', () => {
+    const firsts = [
+      '2026-12-03',
+      '2026-12-04',
+      '2026-12-05',
+      '2026-12-06',
+      '2026-12-07',
+    ].map((date) => themeOrder(at(date), 0, CAMPAIGN)[0]);
+    expect(new Set(firsts).size).toBe(5);
+    expect(themeOrder(at('2026-12-03'), 0, CAMPAIGN)).toHaveLength(5);
+  });
+
+  it('leads with the last-minute plans on 30 December and the eve’s afternoon, and the matinées on its morning', () => {
+    expect(themeOrder(at('2026-12-30'), 0, CAMPAIGN)[0]).toBe('last-minute');
+    expect(
+      themeOrder(at('2026-12-31', '11:00'), 0, CAMPAIGN).slice(0, 2),
+    ).toEqual(['matinee', 'last-minute']);
+    expect(themeOrder(at('2026-12-31', '16:00'), 1, CAMPAIGN)[0]).toBe(
+      'last-minute',
+    );
+    expect(themeOrder(at('2027-01-01', '13:00'), 0, CAMPAIGN)).toEqual([
+      'new-years-day',
+    ]);
+  });
+});
+
+describe('pickNewYearPost', () => {
+  const NOW = new Date('2026-12-12T19:00:00Z');
+  const tiers = (events: PostEvent[], promotions: NewYearPromotion[] = []) =>
+    newYearTiers(events, promotions, 'feed', NOW, CAMPAIGN, COOLDOWNS);
+
+  it('shows five never-shown events of one theme when enough fit it', () => {
+    const events = [
+      ...Array.from({ length: 6 }, (_, i) =>
+        event({ id: `club-${i}`, group: 'clubs' }),
+      ),
+      event({ id: 'bar-1' }),
+    ];
+    const pick = pickNewYearPost(tiers(events), 5, ['club', 'matinee']);
+    expect(pick.theme).toBe('club');
+    expect(pick.events).toHaveLength(5);
+    expect(pick.events.every((e) => e.group === 'clubs')).toBe(true);
+  });
+
+  it('mixes the groups and parts of the night when no theme has enough', () => {
+    const events = newYearEvents(8);
+    const pick = pickNewYearPost(tiers(events), 5, ['club', 'live-music']);
+    expect(pick.theme).toBeNull();
+    expect(pick.events).toHaveLength(5);
+    expect(new Set(pick.events.map((e) => e.group)).size).toBe(5);
+  });
+
+  it('never lets a theme pass over a never-shown event for a repeat', () => {
+    const events = newYearEvents(6);
+    const promotions = events
+      .slice(0, 3)
+      .map((e) => shown(e.id, 'feed', '2026-12-04T19:00:00Z'));
+    const pick = pickNewYearPost(tiers(events, promotions), 5, ['club']);
+    const fresh = new Set(events.slice(3).map((e) => e.id));
+    // Every never-shown event is in, then the repeats.
+    expect(pick.events.filter((e) => fresh.has(e.id))).toHaveLength(3);
+    expect(pick.events).toHaveLength(5);
+  });
+
+  it('fills up with events new to carousels, then the repeats shown longest ago', () => {
+    const events = newYearEvents(5);
+    const pick = pickNewYearPost(
+      tiers(events, [
+        shown('nye-0', 'story', '2026-12-10T18:00:00Z'),
+        shown('nye-1', 'feed', '2026-12-05T19:00:00Z'),
+        shown('nye-2', 'feed', '2026-12-03T19:00:00Z'),
+        shown('nye-3', 'feed', '2026-12-04T19:00:00Z'),
+      ]),
+      3,
+      [],
+    );
+    expect(pick.events.map((e) => e.id).sort()).toEqual([
+      'nye-0',
+      'nye-2',
+      'nye-4',
+    ]);
+  });
+
+  it('shows a venue once, and fewer events when no more can be shown', () => {
+    const events = [
+      event({ id: 'a', venueId: 'same' }),
+      event({ id: 'b', venueId: 'same', title: 'Another night' }),
+      event({ id: 'c' }),
+    ];
+    const pick = pickNewYearPost(tiers(events), 5, []);
+    expect(pick.events.map((e) => e.id).sort()).toEqual(['a', 'c']);
+  });
+});
+
+describe('pickNewYearStories', () => {
+  const NOW = new Date('2026-12-12T18:00:00Z');
+
+  it('picks never-shown events first, then events new to stories, then repeats', () => {
+    const events = newYearEvents(4);
+    const tiers = newYearTiers(
+      events,
+      [
+        shown('nye-0', 'feed', '2026-12-05T19:00:00Z'),
+        shown('nye-1', 'story', '2026-12-04T18:00:00Z'),
+        shown('nye-2', 'story', '2026-12-06T18:00:00Z'),
+      ],
+      'story',
+      NOW,
+      CAMPAIGN,
+      COOLDOWNS,
+    );
+    const picks = pickNewYearStories(tiers, 3, { random: seeded() });
+    expect(picks.map((e) => e.id).sort()).toEqual(['nye-0', 'nye-1', 'nye-3']);
+  });
+
+  it('adds to a run’s earlier picks without repeating their venue', () => {
+    const events = newYearEvents(3);
+    const tiers = newYearTiers(events, [], 'story', NOW, CAMPAIGN, COOLDOWNS);
+    const picks = pickNewYearStories(tiers, 2, {
+      picked: [events[0]],
+      random: seeded(),
+    });
+    expect(picks).toHaveLength(1);
+    expect(picks[0].id).not.toBe('nye-0');
+  });
+});
+
+describe('newYearCoverage', () => {
+  it('counts the events shown, those left, the repeats and each format', () => {
+    const events = newYearEvents(10);
+    const coverage = newYearCoverage(events, [
+      shown('nye-0', 'feed', '2026-12-03T19:00:00Z'),
+      shown('nye-1', 'feed', '2026-12-03T19:00:00Z'),
+      shown('nye-1', 'story', '2026-12-05T18:00:00Z'),
+      shown('nye-2', 'story', '2026-12-04T18:00:00Z'),
+      shown('nye-0', 'feed', '2026-12-12T19:00:00Z'),
+    ]);
+    expect(coverage).toEqual({
+      available: 10,
+      promoted: 3,
+      remaining: 7,
+      percent: 30,
+      repeats: 2,
+      byFormat: {
+        feed: { events: 2, showings: 3 },
+        story: { events: 2, showings: 2 },
+      },
+    });
+    expect(newYearCoverage([], []).percent).toBe(0);
+  });
+});
+
+describe('estimateDailyUsage', () => {
+  it('stays far below 50 posts a day, the busiest being the eve', () => {
+    const days = estimateDailyUsage(CAMPAIGN, newYearSchedules({}), {
+      dailyStoryRuns: 3,
+      dailyStoryEvents: 3,
+      weeklyPostWeekdays: new Set([1, 2, 3, 4, 5, 6]),
+      reelsPerDay: 1,
+    });
+    expect(days[0]).toEqual({
+      date: '2026-12-03',
+      campaignPosts: 1,
+      campaignStories: 2,
+      dailyStories: 9,
+      weeklyPost: 1,
+      reel: 1,
+      total: 14,
+    });
+    const eve = days.find((day) => day.date === '2026-12-31');
+    expect(eve).toMatchObject({
+      campaignPosts: 2,
+      campaignStories: 12,
+      total: 25,
+    });
+    expect(Math.max(...days.map((day) => day.total))).toBe(25);
+    expect(days).toHaveLength(30);
   });
 });
 
@@ -335,6 +743,18 @@ describe('buildNewYearCaption', () => {
     );
   });
 
+  it('names its theme in the heading', () => {
+    const caption = buildNewYearCaption(events, {
+      campaign: CAMPAIGN,
+      window,
+      at: new Date('2026-12-05T19:00:00Z'),
+      theme: 'club',
+    });
+    expect(caption.split('\n')[1]).toBe(
+      "New Year's Eve: Club Edition 🪩 31 Dec – 1 Jan · 26 days to go",
+    );
+  });
+
   it('takes turns between asks by the hour, one of them naming the new year', () => {
     const hooks = [19, 20, 21].map(
       (hour) =>
@@ -373,5 +793,123 @@ describe('buildNewYearCaption', () => {
       "THE PARTY ISN'T OVER 🥂",
       "New Year's Day in Belgrade 🥂 1 Jan",
     ]);
+  });
+});
+
+/*
+ * The whole campaign, slot by slot, over a set of events: what each run
+ * would show with the default schedules and cooldowns.
+ */
+function simulate(
+  events: readonly PostEvent[],
+  { stories = true }: { stories?: boolean } = {},
+) {
+  const schedules = newYearSchedules({});
+  const slots = [
+    ...newYearSlots(CAMPAIGN, schedules.posts.times).map((slot) => ({
+      ...slot,
+      format: 'feed' as const,
+    })),
+    ...(stories
+      ? newYearSlots(CAMPAIGN, schedules.stories.times).map((slot) => ({
+          ...slot,
+          format: 'story' as const,
+        }))
+      : []),
+  ].sort(
+    (a, b) =>
+      a.at.getTime() - b.at.getTime() || a.format.localeCompare(b.format),
+  );
+  const promotions: NewYearPromotion[] = [];
+  const random = seeded(7);
+  const firstShown = new Map<string, string>();
+
+  for (const slot of slots) {
+    const window =
+      slot.format === 'feed'
+        ? newYearPostWindow(slot.at, CAMPAIGN)
+        : newYearStoryWindow(slot.at, CAMPAIGN);
+    const open = events.filter(
+      (e) =>
+        Date.parse(e.startsAt) >= window.from.getTime() &&
+        Date.parse(e.startsAt) < window.until.getTime(),
+    );
+    const tiers = newYearTiers(
+      open,
+      promotions,
+      slot.format,
+      slot.at,
+      CAMPAIGN,
+      COOLDOWNS,
+    );
+    const picks =
+      slot.format === 'feed'
+        ? pickNewYearPost(tiers, slot.events, themeOrder(slot, 0, CAMPAIGN))
+            .events
+        : pickNewYearStories(tiers, slot.events, { random });
+    for (const pick of picks) {
+      promotions.push(shown(pick.id, slot.format, slot.at.toISOString()));
+      if (!firstShown.has(pick.id)) firstShown.set(pick.id, slot.date);
+    }
+  }
+  return { promotions, firstShown };
+}
+
+describe('the campaign as a whole', () => {
+  it('covers 100 events with its carousels alone in 20 days', () => {
+    const events = newYearEvents(100);
+    const { firstShown } = simulate(events, { stories: false });
+    expect(firstShown.size).toBe(100);
+    expect([...firstShown.values()].sort().at(-1)).toBe('2026-12-22');
+  });
+
+  it('shows every one of 100 events sooner with the stories, and repeats only after that', () => {
+    const events = newYearEvents(100);
+    const { promotions, firstShown } = simulate(events);
+    const lastFirst = [...firstShown.values()].sort().at(-1) as string;
+    expect(firstShown.size).toBe(100);
+    expect(lastFirst < '2026-12-20').toBe(true);
+
+    // No event is shown twice on a day, in either format.
+    const perDay = new Set<string>();
+    for (const promotion of promotions) {
+      const key = `${promotion.eventId} ${calendarDateInZone(new Date(promotion.at), 'Europe/Belgrade')}`;
+      expect(perDay.has(key)).toBe(false);
+      perDay.add(key);
+    }
+    // The first repeat comes only once every event has been shown.
+    const seen = new Set<string>();
+    const firstRepeat = promotions.find((promotion) => {
+      if (seen.has(promotion.eventId)) return true;
+      seen.add(promotion.eventId);
+      return false;
+    });
+    expect(firstRepeat).toBeDefined();
+    expect(
+      calendarDateInZone(new Date(firstRepeat!.at), 'Europe/Belgrade') >=
+        lastFirst,
+    ).toBe(true);
+  });
+
+  it('shows newly imported events in the next runs', () => {
+    const early = newYearEvents(10);
+    const late = newYearEvents(15).slice(10);
+    const schedules = newYearSchedules({});
+    const promotions = early.map((e) =>
+      shown(e.id, 'feed', '2026-12-04T19:00:00Z'),
+    );
+    const slot = newYearSlots(CAMPAIGN, schedules.posts.times)[2];
+    const tiers = newYearTiers(
+      [...early, ...late],
+      promotions,
+      'feed',
+      slot.at,
+      CAMPAIGN,
+      COOLDOWNS,
+    );
+    const pick = pickNewYearPost(tiers, slot.events, []);
+    expect(pick.events.map((e) => e.id).sort()).toEqual(
+      late.map((e) => e.id).sort(),
+    );
   });
 });

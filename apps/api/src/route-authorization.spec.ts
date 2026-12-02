@@ -36,6 +36,7 @@ import { InstagramPostsController } from './instagram-posts/instagram-posts.cont
 import { InstagramPostsService } from './instagram-posts/instagram-posts.service';
 import { InstagramStoriesController } from './instagram-posts/instagram-stories.controller';
 import { InstagramNewYearController } from './instagram-posts/instagram-new-year.controller';
+import { InstagramNewYearService } from './instagram-posts/instagram-new-year.service';
 import { InstagramStoriesService } from './instagram-posts/instagram-stories.service';
 import { SocialVideosController } from './social-videos/social-videos.controller';
 import { SocialVideosService } from './social-videos/social-videos.service';
@@ -177,6 +178,7 @@ const instagramStoriesService = {
   planNewYearStories: resolved({}),
   publishNewYearStories: resolved({}),
 };
+const instagramNewYearService = { overview: resolved({}) };
 
 const socialVideosService = {
   plan: resolved({}),
@@ -261,6 +263,7 @@ describe('Route authorization (BUG-004)', () => {
         },
         { provide: InstagramPostsService, useValue: instagramPostsService },
         { provide: InstagramStoriesService, useValue: instagramStoriesService },
+        { provide: InstagramNewYearService, useValue: instagramNewYearService },
         { provide: SocialVideosService, useValue: socialVideosService },
       ],
     }).compile();

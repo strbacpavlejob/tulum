@@ -66,6 +66,8 @@ export type Slide =
       year: number;
       /** Whether the eve is over and the post shows New Year's Day. */
       newYearsDay: boolean;
+      /** "New Year's Matinée", when the post's events all fit a theme. */
+      theme: string | null;
       /** "31 Dec – 1 Jan" */
       dateRange: string;
       /** "12 days to go", "Tomorrow", "Tonight"; null on New Year's Day. */
@@ -428,15 +430,22 @@ function coverSlide(
 }
 
 /*
- * The New Year campaign's cover: "Ring in 2027" (on New Year's Day "Hello
- * 2027") in gold, the days and the countdown, the ticket capybara in its
- * Santa hat, confetti, and the groups as on the week's cover.
+ * The New Year campaign's cover: its theme, or where and when, over "Ring in
+ * 2027" (on New Year's Day "Hello 2027") in gold, the days and the
+ * countdown, the ticket capybara in its Santa hat, confetti, and the groups
+ * as on the week's cover.
  */
 function newYearCoverSlide(
   slide: Extract<Slide, { type: 'new-year-cover' }>,
   page: SlidePage,
   { mascots, logo }: SlideAssets,
 ): SlideNode {
+  const kicker = (
+    slide.theme ??
+    (slide.newYearsDay
+      ? "New Year's Day in Belgrade"
+      : "New Year's Eve in Belgrade")
+  ).toUpperCase();
   return frame(
     NIGHT_BACKGROUND,
     [
@@ -456,14 +465,13 @@ function newYearCoverSlide(
     box(
       {
         marginTop: 56,
-        fontSize: 36,
+        // The longest themes take a smaller size to stay on one line.
+        fontSize: kicker.length > 28 ? 31 : 36,
         fontWeight: 900,
-        letterSpacing: 5,
+        letterSpacing: kicker.length > 28 ? 3 : 5,
         color: GOLD,
       },
-      slide.newYearsDay
-        ? "NEW YEAR'S DAY IN BELGRADE"
-        : "NEW YEAR'S EVE IN BELGRADE",
+      kicker,
     ),
     box(
       {

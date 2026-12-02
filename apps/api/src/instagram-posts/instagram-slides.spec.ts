@@ -189,6 +189,8 @@ describe('the New Year look', () => {
             type: 'new-year-cover',
             year: 2027,
             newYearsDay,
+            // The longest theme's name, on one line.
+            theme: newYearsDay ? null : "Last-Minute New Year's Eve Plans",
             dateRange: newYearsDay ? '1 Jan' : '31 Dec – 1 Jan',
             countdown: newYearsDay ? null : '13 days to go',
             eventCount: 8,

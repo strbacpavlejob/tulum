@@ -10,27 +10,36 @@ import {
 } from './instagram-graph.service';
 import {
   buildNewYearCaption,
+  DEFAULT_POST_EVENTS,
   dueNewYearSlot,
   isNewYearsDay,
+  NEW_YEAR_THEMES,
+  NewYearCampaign,
   newYearCampaign,
+  newYearCooldowns,
   newYearCountdown,
   newYearDateRange,
-  newYearPart,
+  NewYearPromotion,
   newYearPostWindow,
   newYearReservation,
   NewYearSchedule,
   newYearSchedules,
+  NewYearSlot,
   newYearSlots,
-  nextNewYearSlot,
-  usableEvents,
+  NewYearTheme,
+  newYearTiers,
+  nextNewYearSlots,
+  pickNewYearPost,
+  themeOrder,
   withoutReserved,
 } from './instagram-new-year-rules';
+import { InstagramNewYearService } from './instagram-new-year.service';
 import {
   buildCaption,
-  eventDate,
   EventGroup,
   EventWindow,
   formatDateRange,
+  formatTime,
   GROUP_ORDER,
   maxSlides,
   MIN_EVENTS_PER_POST,
@@ -45,13 +54,15 @@ import {
   withoutPromoted,
 } from './instagram-post-rules';
 import { InstagramPostsDataService } from './instagram-posts-data.service';
+import { publishingAllowance } from './instagram-publishing-budget';
+import { withPublishingLock } from './instagram-publishing-lock';
 import {
   renderSlide,
   Slide,
   SlideLook,
   VENUE_TAG_POSITION,
 } from './instagram-slides';
-import { retryAt, StorySlot } from './instagram-story-rules';
+import { retryAt } from './instagram-story-rules';
 import {
   PublicationHistoryMissingError,
   PublicationHistoryService,
@@ -69,6 +80,8 @@ export type InstagramPostOutcome =
   | 'nothing-scheduled'
   /** INSTAGRAM_ACCESS_TOKEN or R2 isn't set up. */
   | 'not-configured'
+  /** The account reached Instagram's publishing limit for 24 hours. */
+  | 'over-budget'
   | 'failed'
   /** media_publish got no clear answer: look at the account before posting again. */
   | 'unknown'
@@ -93,6 +106,10 @@ export interface InstagramPostRun {
   kind: PostKind | null;
   /** A New Year campaign post's slot ("2026-12-28T20:00"), or "manual". */
   newYearSlot?: string;
+  /** A New Year post's theme, when its events all fit one. */
+  theme?: NewYearTheme | null;
+  /** A New Year post's events that had been shown before. */
+  repeats?: number;
   dryRun: boolean;
   outcome: InstagramPostOutcome;
   events: PlannedEvent[];
@@ -121,22 +138,22 @@ export interface InstagramPostPlan {
 }
 
 export interface NewYearPostPlan {
-  /** New Year's Eve, YYYY-MM-DD. */
-  eve: string;
-  /** The campaign's post slots, from INSTAGRAM_NEW_YEAR_POSTS or the default. */
-  schedule: string[];
-  /** Schedule entries left out. */
-  invalid: string[];
   configured: { instagram: boolean; r2: boolean };
   /** The slot running now, if one is, and its record. */
   dueSlot: { slot: string; record: NewYearSlotRecord | null } | null;
   nextSlot: string | null;
-  /** Events a post now could show… */
-  available: number;
-  /** …less those left to the eve itself, before it. */
-  keptForTheEve: number;
+  /** Events a carousel now could show… */
+  candidates: number;
+  /** …of which never shown… */
+  unshown: number;
+  /** …and those left out: shown today, or too recently in a carousel. */
+  held: { shownToday: number; coolingDown: number };
+  /** What a carousel now would show. */
+  theme: NewYearTheme | null;
   events: PlannedEvent[];
+  repeats: number;
   caption: string | null;
+  error?: string;
 }
 
 /** What happened to a day's post, so that no later run posts it again. */
@@ -163,6 +180,17 @@ export interface NewYearSlotRecord {
 interface EventWithPicture {
   event: PostEvent;
   picture: Buffer;
+}
+
+/* A post's events, and what the campaign's picks say about them. */
+interface PostSelection {
+  events: PostEvent[];
+  theme: NewYearTheme | null;
+  /** Events shown before (the campaign's). */
+  repeats: number;
+  /** Events left out: shown today, or too recently (the campaign's). */
+  held: { shownToday: number; coolingDown: number };
+  unshown: number;
 }
 
 /* A post's events in the history the posts share with the Stories, while
@@ -197,18 +225,28 @@ interface CarouselPost {
   /** Events it leaves out: the New Year campaign's, for the weekly posts. */
   reserved: EventWindow | null;
   look: SlideLook;
-  /** The most events it shows, of `available` candidates. */
-  maxEvents: (available: number) => number;
-  /** What its picks are spread over, as in pickEvents. */
-  spreadBy: (event: PostEvent) => string;
-  caption: (events: readonly PostEvent[]) => string;
-  cover: (events: readonly PostEvent[]) => Slide;
+  /** The fewest events it goes out with. */
+  minEvents: number;
+  /** Picks its events from the candidates. */
+  pick: (candidates: readonly PostEvent[]) => PostSelection;
+  caption: (selection: PostSelection) => string;
+  cover: (selection: PostSelection) => Slide;
   closing: Slide;
+  /**
+   * A New Year campaign's post. The campaign shows events again, so events
+   * the history has stay candidates, its claims only record first
+   * showings, and its own record keeps every showing.
+   */
+  newYear?: { campaign: NewYearCampaign };
 }
 
 const RECORD_KEY_PREFIX = 'instagram-posts:published';
 
 const NEW_YEAR_SLOT_KEY_PREFIX = 'instagram-posts:new-year-slot';
+
+/* A campaign carousel goes out with this few events, rather than none,
+ * when no more can be shown. */
+const NEW_YEAR_MIN_POST_EVENTS = 2;
 
 /* A run's claim on the day's post. If the process dies while publishing, the
  * claim runs out before the next hourly run, which tries again. */
@@ -237,10 +275,10 @@ const WEEKDAY_NAMES = ['sun', 'mon', 'tue', 'wed', 'thu', 'fri', 'sat'];
  * The weekly Instagram posts and the New Year campaign's: picks the events
  * for a post, draws its slides, stores them in R2 for Instagram to fetch,
  * and publishes them as a carousel. A day's post goes out once, however
- * many runs try, and an event is promoted once: a post leaves out the
+ * many runs try. A weekly post shows an event once: it leaves out the
  * events the Stories or an earlier post showed, through the history they
- * share. While the New Year campaign is on, the weekly posts leave New
- * Year's Eve and Day to it.
+ * share. The campaign shows events again after a cooldown, and the weekly
+ * posts leave New Year's Eve and Day to it.
  */
 @Injectable()
 export class InstagramPostsService {
@@ -252,6 +290,7 @@ export class InstagramPostsService {
     private readonly r2Service: R2Service,
     private readonly redisService: RedisService,
     private readonly history: PublicationHistoryService,
+    private readonly newYear: InstagramNewYearService,
   ) {}
 
   /** Today's scheduled post, unless it went out already: the cron's run. */
@@ -274,13 +313,15 @@ export class InstagramPostsService {
     const schedule = this.schedule();
     const planned = kind ?? schedule.byWeekday.get(window.weekday) ?? null;
     const post = planned ? this.weeklyPost(planned, now) : null;
-    const events = post
-      ? pickEvents(
-          await this.candidates(post.window, post.reserved),
-          post.kind,
-          maxEventsPerPost(),
+    const selection = post
+      ? post.pick(
+          await this.candidates(
+            post.window,
+            post.reserved,
+            Boolean(post.newYear),
+          ),
         )
-      : [];
+      : null;
 
     return {
       date: window.date,
@@ -295,10 +336,10 @@ export class InstagramPostsService {
         instagram: this.graph.isConfigured(),
         r2: this.r2Service.isConfigured(),
       },
-      events: events.map(plannedEvent),
+      events: selection?.events.map(plannedEvent) ?? [],
       caption:
-        post && events.length >= MIN_EVENTS_PER_POST
-          ? post.caption(events)
+        post && selection && selection.events.length >= post.minEvents
+          ? post.caption(selection)
           : null,
       record: post
         ? await this.redisService.get<PostRecord>(post.recordKey)
@@ -320,12 +361,14 @@ export class InstagramPostsService {
   /**
    * The New Year campaign's post due now, unless its slot has run: the
    * campaign's cron looks every five minutes. Null when none is due. A
-   * failed slot is tried again 10 and 30 minutes after its time.
+   * slot that failed, or found the account at its publishing limit, is tried
+   * again 10 and 30 minutes after its time.
    */
   async publishDueNewYearPost(
     now = new Date(),
   ): Promise<InstagramPostRun | null> {
-    const slot = dueNewYearSlot(now, this.newYearSchedule().times);
+    const schedule = this.newYearSchedule();
+    const slot = dueNewYearSlot(now, schedule.times);
     if (!slot) return null;
 
     const key = `${NEW_YEAR_SLOT_KEY_PREFIX}:${slot.key}`;
@@ -343,15 +386,13 @@ export class InstagramPostsService {
       };
     }
 
-    const run = await this.publishCarousel(this.newYearPost(now, slot), {
-      dryRun: false,
-      now,
-    });
+    const run = await this.publishNewYear(now, slot, schedule);
     // The run publishing it records the slot when it is done.
     if (run.outcome === 'in-progress') return run;
 
     const attempts = (recorded?.attempts ?? 0) + 1;
-    const next = run.outcome === 'failed' ? retryAt(slot, attempts) : null;
+    const retryable = run.outcome === 'failed' || run.outcome === 'over-budget';
+    const next = retryable ? retryAt(slot, attempts) : null;
     const record: NewYearSlotRecord = {
       status: next ? 'retrying' : 'done',
       outcome: run.outcome,
@@ -367,45 +408,43 @@ export class InstagramPostsService {
       record,
       next ? SLOT_RETRYING_TTL_SECONDS : SLOT_DONE_TTL_SECONDS,
     );
-    if (run.outcome === 'failed') {
-      this.logger.error(
-        next
-          ? `Instagram New Year post for ${slot.key} is tried again at ${record.retryAt}`
-          : `Instagram New Year post for ${slot.key} given up after ${attempts} tries`,
-      );
+    if (retryable || run.outcome === 'not-enough-events') {
+      this.newYear.log(retryable ? 'warn' : 'log', 'slot-skipped', {
+        format: 'post',
+        slot: slot.key,
+        reason: run.outcome,
+        attempts,
+        retryAt: record.retryAt,
+        error: run.error,
+      });
     }
     return { ...run, attempts, retryAt: record.retryAt };
   }
 
   /**
    * A New Year campaign post now, outside its schedule (once a day), under
-   * the same rules. With dryRun the slides are only stored to look at.
+   * the same rules. With dryRun the slides are only stored to look at: no
+   * history is written and no slot used.
    */
   async publishNewYearPost({
     dryRun = false,
     now = new Date(),
   }: { dryRun?: boolean; now?: Date } = {}): Promise<InstagramPostRun> {
-    return this.publishCarousel(this.newYearPost(now, null), { dryRun, now });
+    const schedule = this.newYearSchedule();
+    if (!dryRun) return this.publishNewYear(now, null, schedule);
+    const campaign = newYearCampaign(now);
+    const promotions = await this.newYear.promotions(campaign);
+    return this.publishCarousel(
+      this.newYearPost(now, null, promotions, schedule),
+      { dryRun: true, now },
+    );
   }
 
-  /** The campaign's post schedule and what a post now would show. */
+  /** What a campaign carousel now would show, and why. Changes nothing. */
   async planNewYearPost(now = new Date()): Promise<NewYearPostPlan> {
     const schedule = this.newYearSchedule();
-    const campaign = newYearCampaign(now);
     const slot = dueNewYearSlot(now, schedule.times);
-    const post = this.newYearPost(now, slot);
-    const candidates = await this.candidates(post.window, post.reserved);
-    const events = pickEvents(
-      candidates,
-      post.kind,
-      post.maxEvents(candidates.length),
-      post.spreadBy,
-    );
-
-    return {
-      eve: campaign.eve,
-      schedule: newYearSlots(campaign, schedule.times).map((s) => s.key),
-      invalid: schedule.invalid,
+    const plan: NewYearPostPlan = {
       configured: {
         instagram: this.graph.isConfigured(),
         r2: this.r2Service.isConfigured(),
@@ -418,14 +457,42 @@ export class InstagramPostsService {
             ),
           }
         : null,
-      nextSlot: nextNewYearSlot(now, schedule.times)?.key ?? null,
-      available: candidates.length,
-      keptForTheEve:
-        candidates.length - usableEvents(candidates.length, now, campaign),
-      events: events.map(plannedEvent),
-      caption:
-        events.length >= MIN_EVENTS_PER_POST ? post.caption(events) : null,
+      nextSlot: nextNewYearSlots(now, schedule.times)[0]?.key ?? null,
+      candidates: 0,
+      unshown: 0,
+      held: { shownToday: 0, coolingDown: 0 },
+      theme: null,
+      events: [],
+      repeats: 0,
+      caption: null,
     };
+
+    try {
+      const promotions = await this.newYear.promotions(newYearCampaign(now));
+      const post = this.newYearPost(
+        now,
+        slot ?? nextNewYearSlots(now, schedule.times)[0] ?? null,
+        promotions,
+        schedule,
+      );
+      const candidates = await this.candidates(post.window, null, true);
+      const selection = post.pick(candidates);
+      return {
+        ...plan,
+        candidates: candidates.length,
+        unshown: selection.unshown,
+        held: selection.held,
+        theme: selection.theme,
+        events: selection.events.map(plannedEvent),
+        repeats: selection.repeats,
+        caption:
+          selection.events.length >= post.minEvents
+            ? post.caption(selection)
+            : null,
+      };
+    } catch (error) {
+      return { ...plan, error: message(error) };
+    }
   }
 
   /* A weekly post of kind: the rest of the week's events, the week's slides
@@ -442,10 +509,16 @@ export class InstagramPostsService {
       window,
       reserved: newYearReservation(now, newYearSchedules()),
       look: 'standard',
-      maxEvents: () => maxEventsPerPost(),
-      spreadBy: eventDate,
-      caption: (events) => buildCaption(kind, events, window),
-      cover: (events) => ({
+      minEvents: MIN_EVENTS_PER_POST,
+      pick: (candidates) => ({
+        events: pickEvents(candidates, kind, maxEventsPerPost()),
+        theme: null,
+        repeats: 0,
+        held: { shownToday: 0, coolingDown: 0 },
+        unshown: candidates.length,
+      }),
+      caption: ({ events }) => buildCaption(kind, events, window),
+      cover: ({ events }) => ({
         type: 'cover',
         kind,
         dateRange: formatDateRange(window),
@@ -456,16 +529,36 @@ export class InstagramPostsService {
     };
   }
 
-  /* A New Year campaign post: New Year's Eve's and Day's events still to
-   * come, every group in turns and spread over the matinées, the night and
-   * New Year's Day, in the campaign's look. A slot's post goes out once;
-   * one made by hand once a day. */
-  private newYearPost(now: Date, slot: StorySlot | null): CarouselPost {
+  /* A New Year campaign post: up to the slot's events of New Year's Eve and
+   * Day still to come, never-shown ones first, in the campaign's look. A
+   * slot's post goes out once; one made by hand once a day. */
+  private newYearPost(
+    now: Date,
+    slot: NewYearSlot | null,
+    promotions: NewYearPromotion[],
+    schedule: NewYearSchedule,
+  ): CarouselPost {
     const campaign = newYearCampaign(now);
     const window = newYearPostWindow(now, campaign);
+    const cooldowns = newYearCooldowns();
     const date = calendarDateInZone(now, POST_TIME_ZONE);
     const name = slot?.key ?? 'manual';
     const at = slot?.at ?? now;
+    const count = Math.min(
+      slot?.events ?? DEFAULT_POST_EVENTS,
+      maxEventsPerPost(),
+    );
+    const nthToday = slot
+      ? newYearSlots(campaign, schedule.times).filter(
+          (other) => other.date === slot.date && other.at < slot.at,
+        ).length
+      : 0;
+    const themes = themeOrder(
+      slot ?? { date, time: formatTime(now.toISOString()) },
+      nthToday,
+      campaign,
+    );
+
     return {
       date,
       kind: 'week',
@@ -477,22 +570,81 @@ export class InstagramPostsService {
       window,
       reserved: null,
       look: 'new-year',
-      maxEvents: (available) =>
-        Math.min(maxEventsPerPost(), usableEvents(available, now, campaign)),
-      spreadBy: newYearPart,
-      caption: (events) =>
-        buildNewYearCaption(events, { campaign, window, at }),
-      cover: (events) => ({
+      minEvents: NEW_YEAR_MIN_POST_EVENTS,
+      pick: (candidates) => {
+        const tiers = newYearTiers(
+          candidates,
+          promotions,
+          'feed',
+          now,
+          campaign,
+          cooldowns,
+        );
+        const picked = pickNewYearPost(tiers, count, themes);
+        const unshown = new Set(tiers.unshown.map((event) => event.id));
+        return {
+          ...picked,
+          repeats: picked.events.filter((event) => !unshown.has(event.id))
+            .length,
+          held: {
+            shownToday: tiers.shownToday.length,
+            coolingDown: tiers.coolingDown.length,
+          },
+          unshown: unshown.size,
+        };
+      },
+      caption: ({ events, theme }) =>
+        buildNewYearCaption(events, { campaign, window, at, theme }),
+      cover: ({ events, theme }) => ({
         type: 'new-year-cover',
         year: campaign.year + 1,
         newYearsDay: isNewYearsDay(window.from, campaign),
+        theme: theme ? NEW_YEAR_THEMES[theme].title : null,
         dateRange: newYearDateRange(window, campaign),
         countdown: newYearCountdown(at, campaign),
         eventCount: events.length,
         groups: groupsOf(events),
       }),
       closing: { type: 'new-year-closing' },
+      newYear: { campaign },
     };
+  }
+
+  /* A campaign post run, holding the lock the campaign's stories hold too,
+   * so that the two read and add to its history one after another. */
+  private async publishNewYear(
+    now: Date,
+    slot: NewYearSlot | null,
+    schedule: NewYearSchedule,
+  ): Promise<InstagramPostRun> {
+    const date = calendarDateInZone(now, POST_TIME_ZONE);
+    const run = (outcome: InstagramPostOutcome, error?: string) => ({
+      ...emptyRun(date, 'week', outcome),
+      newYearSlot: slot?.key ?? 'manual',
+      error,
+    });
+    const result = await withPublishingLock(
+      this.redisService,
+      `new-year-post:${slot?.key ?? 'manual'}`,
+      now,
+      async () => {
+        let promotions: NewYearPromotion[];
+        try {
+          promotions = await this.newYear.promotions(newYearCampaign(now));
+        } catch (error) {
+          return run('failed', message(error));
+        }
+        return this.publishCarousel(
+          this.newYearPost(now, slot, promotions, schedule),
+          { dryRun: false, now },
+        );
+      },
+    );
+    if (result === 'busy') return run('in-progress');
+    if (result === 'unavailable') {
+      return run('failed', "Redis didn't answer, so nothing was posted");
+    }
+    return result;
   }
 
   /* Picks a post's events, draws it and publishes it, once: its record in
@@ -527,17 +679,56 @@ export class InstagramPostsService {
       // The runs after the post stop here, before any work.
       const record = await this.redisService.get<PostRecord>(key);
       if (record) return recordedRun(run, record);
+
+      const quota = await this.graph.publishingQuota();
+      if (publishingAllowance(quota, 'feed', 1) === 0) {
+        const error = `the account published ${quota?.used} of its ${quota?.total} posts in 24 hours`;
+        if (post.newYear) {
+          this.newYear.log('warn', 'publishing-limit', {
+            format: 'post',
+            slot: post.newYearSlot,
+            ...quota,
+          });
+        } else {
+          this.logger.warn(`Instagram ${post.name} waits: ${error}`);
+        }
+        return { ...run, outcome: 'over-budget', error };
+      }
     }
 
-    let picked = await this.pickWithPictures(post);
+    let { picked, selection } = await this.pickWithPictures(post);
     run.events = picked.map(({ event }) => plannedEvent(event));
-    if (picked.length < MIN_EVENTS_PER_POST) {
-      this.logger.log(
-        `Instagram ${post.name}: ${picked.length} events, too few to post`,
-      );
+    if (post.newYear) {
+      Object.assign(run, {
+        theme: selection.theme,
+        repeats: selection.repeats,
+      });
+      const { shownToday, coolingDown } = selection.held;
+      if (shownToday + coolingDown > 0) {
+        this.newYear.log('log', 'cooldown', {
+          format: 'post',
+          slot: post.newYearSlot,
+          shownToday,
+          coolingDown,
+        });
+      }
+    }
+    if (picked.length < post.minEvents) {
+      if (post.newYear) {
+        this.newYear.log('log', 'not-enough-events', {
+          format: 'post',
+          slot: post.newYearSlot,
+          available: picked.length,
+          needed: post.minEvents,
+        });
+      } else {
+        this.logger.log(
+          `Instagram ${post.name}: ${picked.length} events, too few to post`,
+        );
+      }
       return { ...run, outcome: 'not-enough-events' };
     }
-    let caption = post.caption(picked.map(({ event }) => event));
+    let caption = post.caption(selection);
     run.caption = caption;
     const id = runId();
 
@@ -547,6 +738,7 @@ export class InstagramPostsService {
         `${PREVIEW_FOLDER}${post.folder}-${id}/`,
         post,
         picked,
+        selection,
       );
       return {
         ...run,
@@ -574,30 +766,40 @@ export class InstagramPostsService {
       return recordedRun(run, await this.redisService.get<PostRecord>(key));
     }
 
+    const runKey = `${post.runKey}:${id}`;
     let historyClaim: HistoryClaim | null;
     try {
       historyClaim = await this.claimEvents(
         picked.map(({ event }) => event.id),
-        `${post.runKey}:${id}`,
+        runKey,
       );
     } catch (error) {
       // Without the claim, a story could show the same events meanwhile.
       await this.redisService.del(key);
-      const message = error instanceof Error ? error.message : String(error);
-      this.logger.error(`Instagram ${post.name} not posted: ${message}`);
-      return { ...run, outcome: 'failed', error: message };
+      this.logger.error(`Instagram ${post.name} not posted: ${message(error)}`);
+      return { ...run, outcome: 'failed', error: message(error) };
     }
-    if (historyClaim && historyClaim.eventIds.length < picked.length) {
+    // The campaign shows events again: its claims only record first
+    // showings, and its runs hold the lock against each other.
+    if (
+      historyClaim &&
+      !post.newYear &&
+      historyClaim.eventIds.length < picked.length
+    ) {
       // A story claimed some of them since they were picked.
       const claimedIds = new Set(historyClaim.eventIds);
       picked = picked.filter(({ event }) => claimedIds.has(event.id));
+      selection = {
+        ...selection,
+        events: picked.map(({ event }) => event),
+      };
       run.events = picked.map(({ event }) => plannedEvent(event));
-      if (picked.length < MIN_EVENTS_PER_POST) {
+      if (picked.length < post.minEvents) {
         await this.releaseEvents(historyClaim);
         await this.redisService.del(key);
         return { ...run, outcome: 'not-enough-events', caption: null };
       }
-      caption = post.caption(picked.map(({ event }) => event));
+      caption = post.caption(selection);
       run.caption = caption;
     }
 
@@ -605,18 +807,46 @@ export class InstagramPostsService {
     const folder = `${SLIDES_FOLDER}${post.folder}-${id}/`;
     let result: PublishResult;
     try {
-      const slides = await this.storeSlides(folder, post, picked);
+      const slides = await this.storeSlides(folder, post, picked, selection);
       result = await this.graph.publishCarousel(slides, caption);
     } catch (error) {
-      result = {
-        status: 'failed',
-        error: error instanceof Error ? error.message : String(error),
-      };
+      result = { status: 'failed', error: message(error) };
     } finally {
       // Instagram keeps its own copies once the containers are ready.
       await this.deleteSlides(folder);
     }
     await this.recordEvents(historyClaim, result);
+    if (post.newYear && result.status !== 'failed') {
+      await this.newYear.record(
+        post.newYear.campaign,
+        picked.map(({ event }) => ({
+          eventId: event.id,
+          title: event.title,
+          format: 'feed',
+          at: now.toISOString(),
+          runKey,
+          status: result.status === 'published' ? 'published' : 'unknown',
+          ...(result.status === 'published'
+            ? { mediaId: result.mediaId, permalink: result.permalink }
+            : {}),
+        })),
+      );
+      this.newYear.log(
+        result.status === 'published' ? 'log' : 'error',
+        'published',
+        {
+          format: 'post',
+          slot: post.newYearSlot,
+          status: result.status,
+          events: picked.length,
+          repeats: selection.repeats,
+          theme: selection.theme,
+          ...(result.status === 'published'
+            ? { mediaId: result.mediaId, permalink: result.permalink }
+            : { error: result.error }),
+        },
+      );
+    }
     return this.record(post, run, result);
   }
 
@@ -660,7 +890,7 @@ export class InstagramPostsService {
     } catch (error) {
       // The claims stay, so the events aren't promoted again either way.
       this.logger.error(
-        `Couldn't record ${claim.runKey}'s events as ${result.status} in the history: ${error instanceof Error ? error.message : String(error)}`,
+        `Couldn't record ${claim.runKey}'s events as ${result.status} in the history: ${message(error)}`,
       );
     }
   }
@@ -713,15 +943,17 @@ export class InstagramPostsService {
     return { ...run, outcome: 'failed', error: result.error };
   }
 
-  /* The window's events with a picture stored in R2 that neither a story
-   * nor an earlier post promoted, less the reserved ones. */
+  /* The window's events with a picture stored in R2, less the reserved
+   * ones and, unless the post may show events again, those a story or an
+   * earlier post promoted. */
   private async candidates(
     window: EventWindow,
     reserved: EventWindow | null,
+    keepPromoted: boolean,
   ): Promise<PostEvent[]> {
     const [events, promoted] = await Promise.all([
       this.data.fetchEvents(window.from, window.until),
-      this.promoted(window),
+      keepPromoted ? Promise.resolve([]) : this.promoted(window),
     ]);
     return withoutPromoted(
       withoutReserved(events, reserved).filter(
@@ -747,31 +979,37 @@ export class InstagramPostsService {
    * download is swapped for the next pick. */
   private async pickWithPictures(
     post: CarouselPost,
-  ): Promise<EventWithPicture[]> {
-    let candidates = await this.candidates(post.window, post.reserved);
-    const maxEvents = post.maxEvents(candidates.length);
+  ): Promise<{ picked: EventWithPicture[]; selection: PostSelection }> {
+    let candidates = await this.candidates(
+      post.window,
+      post.reserved,
+      Boolean(post.newYear),
+    );
     for (let round = 1; ; round++) {
-      const events = pickEvents(
-        candidates,
-        post.kind,
-        maxEvents,
-        post.spreadBy,
-      );
+      const selection = post.pick(candidates);
       const downloads = await Promise.all(
-        events.map((event) => downloadPicture(event.pictureUrl)),
+        selection.events.map((event) => downloadPicture(event.pictureUrl)),
       );
-      const withPictures = events.flatMap((event, i): EventWithPicture[] => {
-        const download = downloads[i];
-        return 'picture' in download
-          ? [{ event, picture: download.picture }]
-          : [];
-      });
-      if (withPictures.length === events.length || round === PICTURE_ROUNDS) {
-        return withPictures;
+      const picked = selection.events.flatMap(
+        (event, i): EventWithPicture[] => {
+          const download = downloads[i];
+          return 'picture' in download
+            ? [{ event, picture: download.picture }]
+            : [];
+        },
+      );
+      if (
+        picked.length === selection.events.length ||
+        round === PICTURE_ROUNDS
+      ) {
+        return {
+          picked,
+          selection: { ...selection, events: picked.map(({ event }) => event) },
+        };
       }
 
       const failed = new Set<string>();
-      events.forEach((event, i) => {
+      selection.events.forEach((event, i) => {
         const download = downloads[i];
         if ('error' in download) {
           failed.add(event.id);
@@ -789,12 +1027,10 @@ export class InstagramPostsService {
     folder: string,
     post: CarouselPost,
     picked: EventWithPicture[],
+    selection: PostSelection,
   ): Promise<CarouselSlide[]> {
     const slides: SlideToStore[] = [
-      {
-        slide: post.cover(picked.map(({ event }) => event)),
-        venueHandle: null,
-      },
+      { slide: post.cover(selection), venueHandle: null },
       ...picked.map(
         ({ event, picture }): SlideToStore => ({
           slide: { type: 'event', event, picture },
@@ -831,7 +1067,7 @@ export class InstagramPostsService {
       await this.r2Service.deleteFolder(folder);
     } catch (error) {
       this.logger.warn(
-        `Couldn't delete the Instagram slides in ${folder}: ${error instanceof Error ? error.message : String(error)}`,
+        `Couldn't delete the Instagram slides in ${folder}: ${message(error)}`,
       );
     }
   }
@@ -930,4 +1166,8 @@ function emptyRun(
     caption: null,
     slideUrls: [],
   };
+}
+
+function message(error: unknown): string {
+  return error instanceof Error ? error.message : String(error);
 }

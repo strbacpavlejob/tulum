@@ -1,7 +1,6 @@
 import {
   addCalendarDays,
   calendarDateInZone,
-  normalizeText,
   zonedTimeToUtc,
 } from '../scrape/shared/scraper.helpers';
 import {
@@ -10,6 +9,7 @@ import {
   POST_TIME_ZONE,
   PostEvent,
   slideText,
+  titleKey,
 } from './instagram-post-rules';
 
 /*
@@ -224,11 +224,11 @@ export function pickStoryEvents(
 
   while (chosen.length < count) {
     const venues = new Set(chosen.map((event) => event.venueId));
-    const titles = new Set(chosen.map((event) => normalizeText(event.title)));
+    const titles = new Set(chosen.map((event) => titleKey(event.title)));
     const groups = new Set(chosen.map((event) => event.group));
     const open = pool.filter(
       (event) =>
-        !venues.has(event.venueId) && !titles.has(normalizeText(event.title)),
+        !venues.has(event.venueId) && !titles.has(titleKey(event.title)),
     );
     const newGroup = (event: PostEvent) => !groups.has(event.group);
     const freshVenue = (event: PostEvent) => !recentVenueIds.has(event.venueId);

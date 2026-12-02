@@ -2,6 +2,7 @@ import { createHash } from 'node:crypto';
 import { Injectable, Logger } from '@nestjs/common';
 import axios, { AxiosResponse } from 'axios';
 import { RedisService } from '../redis/redis.service';
+import { PublishingQuota } from './instagram-publishing-budget';
 
 /*
  * Publishes to Tulum's Instagram account through Instagram's own API. Meta's
@@ -33,6 +34,9 @@ const REQUEST_TIMEOUT_MS = 30_000;
 const STATUS_CHECK_INTERVAL_MS = 3_000;
 
 const MAX_STATUS_CHECKS = 40;
+
+/* API posts an account may publish in 24 hours, as Meta's page says. */
+const DEFAULT_PUBLISHING_LIMIT = 50;
 
 /* A container call that gets no answer, or a server error, is tried again
  * after these waits. media_publish never is: a second call could post
@@ -370,6 +374,41 @@ export class InstagramGraphService {
       token,
     );
     return media.media_audio_type ?? null;
+  }
+
+  /**
+   * How many posts the account published through the API in the last 24
+   * hours, and how many it may (content_publishing_limit): a free read, done
+   * before a run publishes. Meta's page says 50 when the answer has no
+   * limit. Null without a token or an answer: the runs then go ahead, as the
+   * schedules stay below the limit.
+   */
+  async publishingQuota(): Promise<PublishingQuota | null> {
+    const token = await this.currentToken();
+    if (!token) return null;
+    try {
+      const accountId = await this.account(token);
+      const limit = await this.get<{
+        data?: { quota_usage?: number; config?: { quota_total?: number } }[];
+      }>(
+        `/${accountId}/content_publishing_limit`,
+        { fields: 'quota_usage,config' },
+        token,
+      );
+      const quota = limit.data?.[0];
+      if (typeof quota?.quota_usage !== 'number') {
+        throw new Error('it answered without quota_usage');
+      }
+      return {
+        used: quota.quota_usage,
+        total: quota.config?.quota_total ?? DEFAULT_PUBLISHING_LIMIT,
+      };
+    } catch (error) {
+      this.logger.warn(
+        `Couldn't read the account's publishing limit: ${describe(error)}`,
+      );
+      return null;
+    }
   }
 
   /**

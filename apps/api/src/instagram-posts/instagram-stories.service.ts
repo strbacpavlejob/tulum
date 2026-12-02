@@ -7,19 +7,26 @@ import {
   PublishResult,
 } from './instagram-graph.service';
 import {
+  DEFAULT_STORY_EVENTS,
   dueNewYearSlot,
+  NewYearCampaign,
   newYearCampaign,
+  NewYearCooldowns,
+  newYearCooldowns,
+  NewYearPromotion,
   newYearReservation,
   NewYearSchedule,
   newYearSchedules,
-  newYearSlots,
+  NewYearSlot,
   newYearStoryDay,
-  newYearStoryEvents,
   newYearStoryWindow,
-  nextNewYearSlot,
-  usableEvents,
+  NewYearTiers,
+  newYearTiers,
+  nextNewYearSlots,
+  pickNewYearStories,
   withoutReserved,
 } from './instagram-new-year-rules';
+import { InstagramNewYearService } from './instagram-new-year.service';
 import {
   byStart,
   EventGroup,
@@ -28,6 +35,11 @@ import {
   withoutPromoted,
 } from './instagram-post-rules';
 import { InstagramPostsDataService } from './instagram-posts-data.service';
+import {
+  PublishingPriority,
+  publishingAllowance,
+} from './instagram-publishing-budget';
+import { withPublishingLock } from './instagram-publishing-lock';
 import { renderStory, SlideLook } from './instagram-slides';
 import {
   dueSlot,
@@ -58,6 +70,8 @@ export type InstagramStoryOutcome =
   | 'previewed'
   /** No event can have a story: none is coming up, or all are promoted. */
   | 'nothing-to-publish'
+  /** The account is at Instagram's publishing limit for 24 hours. */
+  | 'over-budget'
   /** The slot's run is done, or may be. */
   | 'already-done'
   /** Another run is publishing now. */
@@ -145,20 +159,17 @@ export interface InstagramStoryPlan {
 }
 
 export interface NewYearStoryPlan {
-  /** New Year's Eve, YYYY-MM-DD. */
-  eve: string;
-  /** The campaign's story slots, from INSTAGRAM_NEW_YEAR_STORIES or the default. */
-  schedule: string[];
-  /** Schedule entries left out. */
-  invalid: string[];
-  events: StoryEventRange;
   configured: { instagram: boolean; r2: boolean; history: boolean };
   dueSlot: { slot: string; record: StorySlotRecord | null } | null;
   nextSlot: string | null;
+  /** Events a run of the due or next slot shows. */
+  events: number;
   /** The events a campaign run now could show… */
-  eligible: PlannedStoryEvent[];
-  /** …less those left to the eve itself, before it. */
-  keptForTheEve: number;
+  eligible: number;
+  /** …of which never shown… */
+  unshown: number;
+  /** …and those left out: shown today, or too recently in a story. */
+  held: { shownToday: number; coolingDown: number };
   /** A random pick, as a run now might make. */
   samplePick: PlannedStoryEvent[];
   error?: string;
@@ -175,6 +186,14 @@ interface EventWithPicture {
   picture: Buffer;
 }
 
+/* Picks `count` events from the pool, `picked` being the run's earlier
+ * picks; only the new ones come back. */
+type StoryPicker = (
+  pool: readonly PostEvent[],
+  count: number,
+  picked: readonly PostEvent[],
+) => PostEvent[];
+
 /* A run's stories: the daily ones', or the New Year campaign's. Both go
  * out the same way (run). */
 interface StoryRunSpec {
@@ -186,18 +205,20 @@ interface StoryRunSpec {
   window: EventWindow;
   /** Events it leaves out: the New Year campaign's, for the daily stories. */
   reserved: EventWindow | null;
-  /** How many stories it shows, of `available` eligible events. */
-  count: (available: number) => number;
+  /** How many stories it shows. */
+  count: () => number;
   /** What a story calls its event's day. */
   day: (startsAt: string) => string;
   look: SlideLook;
+  /** Which content it is, for Instagram's publishing limit. */
+  priority: PublishingPriority;
+  /**
+   * A New Year campaign's run. The campaign shows events again, so events
+   * the history has stay candidates, its claims only record first
+   * showings, and its own record keeps every showing.
+   */
+  newYear?: { campaign: NewYearCampaign; cooldowns: NewYearCooldowns };
 }
-
-/* One run publishes at a time, scheduled or not, daily or the New Year
- * campaign's. A run takes a few minutes; if the process dies, the lock runs
- * out. */
-const LOCK_KEY = 'instagram-stories:lock';
-const LOCK_TTL_SECONDS = 20 * 60;
 
 const SLOT_KEY_PREFIX = 'instagram-stories:slot';
 const NEW_YEAR_SLOT_KEY_PREFIX = 'instagram-stories:new-year-slot';
@@ -225,9 +246,9 @@ const PREVIEW_FOLDER = 'instagram-stories/preview/';
  * R2 for Instagram to fetch, and publishes it. An event is promoted once:
  * the history it shares with the weekly posts records it before its story
  * goes out, and marks it published once Instagram confirms. The New Year
- * campaign's stories go out the same way, at its own times, and the daily
- * ones leave its events to it. Rules and settings are in
- * docs/instagram-posts.md.
+ * campaign's stories go out the same way, at its own times, and may show an
+ * event again after a cooldown; the daily ones leave its events to it.
+ * Rules and settings are in docs/instagram-posts.md.
  */
 @Injectable()
 export class InstagramStoriesService {
@@ -242,6 +263,7 @@ export class InstagramStoriesService {
     private readonly graph: InstagramGraphService,
     private readonly r2Service: R2Service,
     private readonly redisService: RedisService,
+    private readonly newYear: InstagramNewYearService,
   ) {}
 
   /**
@@ -268,12 +290,26 @@ export class InstagramStoriesService {
   ): Promise<InstagramStoryRun | null> {
     const slot = dueNewYearSlot(now, this.newYearSchedule().times);
     if (!slot) return null;
-    return this.publishSlot(
+    const run = await this.publishSlot(
       slot,
       `${NEW_YEAR_SLOT_KEY_PREFIX}:${slot.key}`,
       now,
-      this.newYearRun(slot.key, now),
+      this.newYearRun(slot, now),
     );
+    if (
+      run.outcome === 'nothing-to-publish' ||
+      run.outcome === 'over-budget' ||
+      run.outcome === 'not-configured'
+    ) {
+      this.newYear.log('log', 'slot-skipped', {
+        format: 'story',
+        slot: slot.key,
+        reason: run.outcome,
+        eligible: run.eligible,
+        error: run.error,
+      });
+    }
+    return run;
   }
 
   /**
@@ -288,12 +324,15 @@ export class InstagramStoriesService {
     return this.publishNow(this.dailyRun('manual', now), now, dryRun);
   }
 
-  /** Like publish, a run of the New Year campaign's stories. */
+  /**
+   * Like publish, a run of the New Year campaign's stories. A dry run
+   * writes no history and uses no slot.
+   */
   async publishNewYearStories({
     dryRun = false,
     now = new Date(),
   }: { dryRun?: boolean; now?: Date } = {}): Promise<InstagramStoryRun> {
-    return this.publishNow(this.newYearRun('manual', now), now, dryRun);
+    return this.publishNow(this.newYearRun(null, now), now, dryRun);
   }
 
   /** The schedule, the due slot and the events a run now could show. */
@@ -325,19 +364,18 @@ export class InstagramStoriesService {
 
     try {
       const spec = this.dailyRun('manual', now);
-      const { eligible, recent, recentVenueIds } = await this.candidates(
+      const candidates = await this.candidates(spec, now);
+      const pick = this.picker(
         spec,
+        candidates,
+        [],
         now,
-      );
-      const pick = pickStoryEvents(eligible, spec.count(eligible.length), {
-        recentVenueIds,
-        random: this.random,
-      });
+      )(candidates.eligible, spec.count(), []);
       return {
         ...plan,
-        eligible: eligible.map((event) => plannedEvent(event, spec)),
+        eligible: candidates.eligible.map((event) => plannedEvent(event, spec)),
         samplePick: pick.map((event) => plannedEvent(event, spec)),
-        recentStories: recent.map((story) => ({
+        recentStories: candidates.recent.map((story) => ({
           eventId: story.eventId,
           title: story.title,
           status: story.status,
@@ -355,18 +393,15 @@ export class InstagramStoriesService {
   }
 
   /**
-   * The New Year campaign's story schedule, the slot running now, and the
-   * events a campaign run now could show. Changes nothing.
+   * What a run of the campaign's stories now would show, and why. Changes
+   * nothing.
    */
   async planNewYearStories(now = new Date()): Promise<NewYearStoryPlan> {
     const schedule = this.newYearSchedule();
-    const campaign = newYearCampaign(now);
     const slot = dueNewYearSlot(now, schedule.times);
+    const next = nextNewYearSlots(now, schedule.times)[0] ?? null;
+    const spec = this.newYearRun(slot ?? next, now);
     const plan: NewYearStoryPlan = {
-      eve: campaign.eve,
-      schedule: newYearSlots(campaign, schedule.times).map((s) => s.key),
-      invalid: schedule.invalid,
-      events: newYearEventRange(),
       configured: {
         instagram: this.graph.isConfigured(),
         r2: this.r2Service.isConfigured(),
@@ -380,24 +415,34 @@ export class InstagramStoriesService {
             ),
           }
         : null,
-      nextSlot: nextNewYearSlot(now, schedule.times)?.key ?? null,
-      eligible: [],
-      keptForTheEve: 0,
+      nextSlot: next?.key ?? null,
+      events: spec.count(),
+      eligible: 0,
+      unshown: 0,
+      held: { shownToday: 0, coolingDown: 0 },
       samplePick: [],
     };
 
     try {
-      const spec = this.newYearRun(slot?.key ?? 'manual', now);
-      const { eligible, recentVenueIds } = await this.candidates(spec, now);
-      const pick = pickStoryEvents(eligible, spec.count(eligible.length), {
-        recentVenueIds,
-        random: this.random,
-      });
+      const [candidates, promotions] = await Promise.all([
+        this.candidates(spec, now),
+        this.newYear.promotions(newYearCampaign(now)),
+      ]);
+      const tiers = this.tiers(spec, candidates.eligible, promotions, now);
+      const pick = this.picker(
+        spec,
+        candidates,
+        promotions,
+        now,
+      )(candidates.eligible, spec.count(), []);
       return {
         ...plan,
-        eligible: eligible.map((event) => plannedEvent(event, spec)),
-        keptForTheEve:
-          eligible.length - usableEvents(eligible.length, now, campaign),
+        eligible: candidates.eligible.length,
+        unshown: tiers?.unshown.length ?? 0,
+        held: {
+          shownToday: tiers?.shownToday.length ?? 0,
+          coolingDown: tiers?.coolingDown.length ?? 0,
+        },
         samplePick: pick.map((event) => plannedEvent(event, spec)),
       };
     } catch (error) {
@@ -422,26 +467,27 @@ export class InstagramStoriesService {
       count: () => storyCount(eventRange(), this.random),
       day: (startsAt) => storyDay(startsAt, now),
       look: 'standard',
+      priority: 'daily-story',
     };
   }
 
-  /* The New Year campaign's stories: New Year's Eve's and Day's events, in
-   * the campaign's look. Before the eve a run leaves some to the eve. */
-  private newYearRun(slot: string, now: Date): StoryRunSpec {
+  /* The New Year campaign's stories: the slot's events of New Year's Eve
+   * and Day still to come, in the campaign's look. */
+  private newYearRun(slot: NewYearSlot | null, now: Date): StoryRunSpec {
     const campaign = newYearCampaign(now);
+    const key = slot?.key ?? 'manual';
+    const events = slot?.events ?? DEFAULT_STORY_EVENTS;
     return {
-      slot: `new-year:${slot}`,
-      runKey: `story:new-year:${slot}`,
-      folder: `new-year-${slot.replace(':', '')}`,
+      slot: `new-year:${key}`,
+      runKey: `story:new-year:${key}`,
+      folder: `new-year-${key.replace(':', '')}`,
       window: newYearStoryWindow(now, campaign),
       reserved: null,
-      count: (available) =>
-        Math.min(
-          storyCount(newYearEventRange(), this.random),
-          usableEvents(available, now, campaign),
-        ),
+      count: () => events,
       day: newYearStoryDay,
       look: 'new-year',
+      priority: 'campaign-story',
+      newYear: { campaign, cooldowns: newYearCooldowns() },
     };
   }
 
@@ -519,8 +565,14 @@ export class InstagramStoriesService {
     const run = emptyRun(slot, 'failed', dryRun);
 
     let candidates: Candidates;
+    let promotions: NewYearPromotion[] = [];
     try {
-      candidates = await this.candidates(spec, now);
+      [candidates, promotions] = await Promise.all([
+        this.candidates(spec, now),
+        spec.newYear
+          ? this.newYear.promotions(spec.newYear.campaign)
+          : Promise.resolve([]),
+      ]);
     } catch (error) {
       // Without the history, a story could repeat an event.
       return this.notPublished(slot, error);
@@ -530,19 +582,44 @@ export class InstagramStoriesService {
       this.log('log', 'nothing-to-publish', { slot });
       return { ...run, outcome: 'nothing-to-publish' };
     }
-    const toShow = spec.count(run.eligible);
-    if (toShow === 0) {
-      this.log('log', 'nothing-to-publish', {
+    const tiers = this.tiers(spec, candidates.eligible, promotions, now);
+    if (tiers && tiers.shownToday.length + tiers.coolingDown.length > 0) {
+      this.newYear.log('log', 'cooldown', {
+        format: 'story',
         slot,
-        eligible: run.eligible,
-        reason: "they are kept for New Year's Eve",
+        shownToday: tiers.shownToday.length,
+        coolingDown: tiers.coolingDown.length,
       });
-      return { ...run, outcome: 'nothing-to-publish' };
+    }
+
+    let wanted = spec.count();
+    if (!dryRun) {
+      const quota = await this.graph.publishingQuota();
+      const allowed = publishingAllowance(quota, spec.priority, wanted);
+      if (allowed < wanted) {
+        const fields = { slot, wanted, allowed, ...quota };
+        if (spec.newYear) {
+          this.newYear.log('warn', 'publishing-limit', {
+            format: 'story',
+            ...fields,
+          });
+        } else {
+          this.log('warn', 'publishing-limit', fields);
+        }
+      }
+      if (allowed === 0) return { ...run, outcome: 'over-budget' };
+      wanted = allowed;
     }
 
     let chosen: EventWithPicture[];
     try {
-      chosen = await this.pickAndClaim(candidates, toShow, runKey, dryRun);
+      chosen = await this.pickAndClaim(
+        candidates.eligible,
+        wanted,
+        this.picker(spec, candidates, promotions, now),
+        runKey,
+        { dryRun, exclusive: !spec.newYear },
+      );
     } catch (error) {
       return this.notPublished(slot, error);
     }
@@ -550,7 +627,9 @@ export class InstagramStoriesService {
       this.log('warn', 'nothing-to-publish', {
         slot,
         eligible: run.eligible,
-        reason: "the picks' pictures didn't download, or other runs took them",
+        reason: tiers
+          ? 'every event was shown today, or too recently'
+          : "the picks' pictures didn't download, or other runs took them",
       });
       return { ...run, outcome: 'nothing-to-publish' };
     }
@@ -589,14 +668,52 @@ export class InstagramStoriesService {
       unknown: count('unknown'),
       skipped: count('skipped'),
     });
+    if (spec.newYear && !dryRun && tiers) {
+      await this.recordShowings(spec.newYear.campaign, run, runKey, now, tiers);
+    }
     return run;
+  }
+
+  /* Adds a campaign run's stories that are up, or may be, to its record. */
+  private async recordShowings(
+    campaign: NewYearCampaign,
+    run: InstagramStoryRun,
+    runKey: string,
+    now: Date,
+    tiers: NewYearTiers,
+  ): Promise<void> {
+    const shown = run.stories.filter(
+      (story) => story.status === 'published' || story.status === 'unknown',
+    );
+    await this.newYear.record(
+      campaign,
+      shown.map((story) => ({
+        eventId: story.eventId,
+        title: story.title,
+        format: 'story',
+        at: now.toISOString(),
+        runKey,
+        status: story.status === 'published' ? 'published' : 'unknown',
+        mediaId: story.mediaId,
+        permalink: story.permalink,
+      })),
+    );
+    if (shown.length === 0) return;
+    const unshown = new Set(tiers.unshown.map((event) => event.id));
+    this.newYear.log('log', 'published', {
+      format: 'story',
+      slot: run.slot,
+      events: shown.length,
+      repeats: shown.filter((story) => !unshown.has(story.eventId)).length,
+      unknown: shown.filter((story) => story.status === 'unknown').length,
+    });
   }
 
   /* The events that can have a story now: starting within the run's
    * window, at imported venues, with a picture in R2 and a title, not
-   * promoted and not reserved. */
+   * reserved and, for the daily stories, not promoted. */
   private async candidates(
-    { window, reserved }: StoryRunSpec,
+    { window, reserved, newYear }: StoryRunSpec,
     now: Date,
   ): Promise<Candidates> {
     const [events, promoted, recent] = await Promise.all([
@@ -610,7 +727,8 @@ export class InstagramStoriesService {
           this.r2Service.extractKeyFromUrl(event.pictureUrl) !== null &&
           hasStoryTitle(event),
       ),
-      promoted,
+      // The campaign takes promoted events in their turn.
+      newYear ? [] : promoted,
     );
     return {
       eligible,
@@ -619,27 +737,66 @@ export class InstagramStoriesService {
     };
   }
 
+  /* The campaign's tiers of the candidates for a story; null for the
+   * daily stories. */
+  private tiers(
+    spec: StoryRunSpec,
+    eligible: readonly PostEvent[],
+    promotions: readonly NewYearPromotion[],
+    now: Date,
+  ): NewYearTiers | null {
+    if (!spec.newYear) return null;
+    const { campaign, cooldowns } = spec.newYear;
+    return newYearTiers(
+      eligible,
+      promotions,
+      'story',
+      now,
+      campaign,
+      cooldowns,
+    );
+  }
+
+  /* How a run picks: at random for variety, and for the campaign from its
+   * tiers, never-shown events first. */
+  private picker(
+    spec: StoryRunSpec,
+    { recentVenueIds }: Candidates,
+    promotions: readonly NewYearPromotion[],
+    now: Date,
+  ): StoryPicker {
+    const options = { recentVenueIds, random: this.random };
+    return (pool, count, picked) => {
+      const tiers = this.tiers(spec, pool, promotions, now);
+      return tiers
+        ? pickNewYearStories(tiers, count, { ...options, picked })
+        : pickStoryEvents(pool, count, { ...options, picked });
+    };
+  }
+
   /* Picks the run's events, downloads their pictures and claims them in
-   * the history. An event whose picture won't download, or that another
-   * run claimed meanwhile, is swapped for another pick. */
+   * the history. An event whose picture won't download, or (unless the run
+   * may show events again) that another run claimed meanwhile, is swapped
+   * for another pick. */
   private async pickAndClaim(
-    { eligible, recentVenueIds }: Candidates,
+    eligible: readonly PostEvent[],
     count: number,
+    pick: StoryPicker,
     runKey: string,
-    dryRun: boolean,
+    { dryRun, exclusive }: { dryRun: boolean; exclusive: boolean },
   ): Promise<EventWithPicture[]> {
     const chosen: EventWithPicture[] = [];
-    let pool = eligible;
+    let pool = [...eligible];
     for (
       let round = 1;
       round <= PICK_ROUNDS && chosen.length < count;
       round++
     ) {
-      const picks = pickStoryEvents(pool, count, {
-        picked: chosen.map(({ event }) => event),
-        recentVenueIds,
-        random: this.random,
-      });
+      const picks = pick(
+        pool,
+        count,
+        chosen.map(({ event }) => event),
+      );
       if (picks.length === 0) break;
       pool = pool.filter((event) => !picks.includes(event));
 
@@ -666,7 +823,7 @@ export class InstagramStoriesService {
             runKey,
           );
       for (const pick of withPictures) {
-        if (claimed.has(pick.event.id)) chosen.push(pick);
+        if (!exclusive || claimed.has(pick.event.id)) chosen.push(pick);
         else
           this.log('warn', 'event-taken', { eventId: pick.event.id, runKey });
       }
@@ -834,28 +991,21 @@ export class InstagramStoriesService {
     return { ...run, attempts, retryAt: record.retryAt };
   }
 
-  /* Runs work while holding the lock all story runs share. */
+  /* Runs work while holding the lock every story run and campaign post
+   * shares. */
   private async withLock(
     slot: string,
     now: Date,
     work: () => Promise<InstagramStoryRun>,
   ): Promise<InstagramStoryRun> {
-    const locked = await this.redisService.setIfAbsent(
-      LOCK_KEY,
-      { slot, at: now.toISOString() },
-      LOCK_TTL_SECONDS,
-    );
-    if (locked === null) {
-      // Without the lock and the slot's record, the next tick could post
-      // the slot again.
+    const result = await withPublishingLock(this.redisService, slot, now, work);
+    // Without the lock and the slot's record, the next tick could post the
+    // slot again.
+    if (result === 'unavailable') {
       return this.notPublished(slot, new Error("Redis didn't answer"));
     }
-    if (!locked) return emptyRun(slot, 'in-progress');
-    try {
-      return await work();
-    } finally {
-      await this.redisService.del(LOCK_KEY);
-    }
+    if (result === 'busy') return emptyRun(slot, 'in-progress');
+    return result;
   }
 
   private notPublished(slot: string, error: unknown): InstagramStoryRun {
@@ -924,10 +1074,6 @@ function windowHours(): number {
 
 function eventRange(): StoryEventRange {
   return storyEventRange(process.env.INSTAGRAM_STORIES_EVENTS);
-}
-
-function newYearEventRange(): StoryEventRange {
-  return newYearStoryEvents(process.env.INSTAGRAM_NEW_YEAR_STORY_EVENTS);
 }
 
 /* A run's own id: Cloudflare caches a stored file for a day, so a run that

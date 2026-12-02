@@ -261,7 +261,7 @@ export function pickEvents(
   const titles = new Set<string>();
   const perDay = new Map<string | undefined, number>();
   const isNew = (event: PostEvent) =>
-    !venues.has(event.venueId) && !titles.has(normalizeText(event.title));
+    !venues.has(event.venueId) && !titles.has(titleKey(event.title));
   const rank = (a: PostEvent, b: PostEvent) =>
     b.guestCount - a.guestCount ||
     (perDay.get(dayOf.get(a.id)) ?? 0) - (perDay.get(dayOf.get(b.id)) ?? 0) ||
@@ -277,13 +277,25 @@ export function pickEvents(
       queue.splice(queue.indexOf(next), 1);
       picked.push(next);
       venues.add(next.venueId);
-      titles.add(normalizeText(next.title));
+      titles.add(titleKey(next.title));
       const day = dayOf.get(next.id);
       perDay.set(day, (perDay.get(day) ?? 0) + 1);
       tookOne = true;
     }
   }
   return picked.sort(byStart);
+}
+
+/**
+ * What makes two titles the same act: their letters and digits, without
+ * accents or case. normalizeText leaves nothing of a Cyrillic title, so such
+ * titles are compared as written; otherwise every Cyrillic title would be
+ * the same act.
+ */
+export function titleKey(title: string): string {
+  return (
+    normalizeText(title) || title.toLowerCase().replace(/\s+/g, ' ').trim()
+  );
 }
 
 /** Events in date order. */
@@ -310,10 +322,10 @@ export function withoutPromoted<T extends Pick<PostEvent, 'id' | 'title'>>(
 ): T[] {
   const ids = new Set(promoted.map((event) => event.eventId));
   const titles = new Set(
-    promoted.map((event) => normalizeText(event.title)).filter(Boolean),
+    promoted.map((event) => titleKey(event.title)).filter(Boolean),
   );
   return events.filter(
-    (event) => !ids.has(event.id) && !titles.has(normalizeText(event.title)),
+    (event) => !ids.has(event.id) && !titles.has(titleKey(event.title)),
   );
 }
 
