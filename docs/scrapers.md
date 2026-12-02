@@ -35,6 +35,20 @@ pictures the run saved are stored in R2 ([below](#pictures-from-sources)).
 6. `ExternalPicturesService` stores the saved pictures in R2 and points the
    rows at them.
 
+## EventZeka's events
+
+EventZeka reads one day page per day, from today in Belgrade to 92 days ahead
+(`events.daysAhead`), so every day the site lists is read: on 2 December 2026
+its events reached 12 February. It keeps nightlife and live music
+(`events.includeTypes`) whose start time is announced, then reads each kept
+event's own page. On 2 December the day pages listed 885 events: 246 were
+kept, 360 were of other types (arts and culture, learning, food, generic
+events) and 279 had no start time yet. The site shows "Time not announced"
+for those, and they come in on a later run once it has one.
+
+Without a date filter the guest feed shows the next 10 days
+(`EventsFeedService`); later events show when a guest picks their dates.
+
 ## Duplicates
 
 `DuplicateCheckerService` with the scoring helpers in

@@ -20,8 +20,10 @@ import { of } from 'rxjs';
 
 import { Coordinates } from '../../../geocoder/coordinates';
 import { GeocoderService } from '../../../geocoder/geocoder.service';
+import { SCRAPER_CONFIGS, ScraperSource } from '../../domain/scraper-config';
 import { ExistingData } from '../../domain/scraper.interface';
 import { VenueTypeEnum } from '../../domain/scraper-venue.interfaces';
+import { addCalendarDays } from '../../shared/scraper.helpers';
 import {
   parseEventZekaCards,
   parseEventZekaDirectory,
@@ -165,7 +167,10 @@ const httpError = (status: number) =>
 
 const setup = (
   pages: Map<string, Answer | Answer[]>,
-  { listAll = false }: { listAll?: boolean } = {},
+  {
+    listAll = false,
+    daysAhead = 2,
+  }: { listAll?: boolean; daysAhead?: number } = {},
 ) => {
   const requested: string[] = [];
   const httpService = {
@@ -196,9 +201,10 @@ const setup = (
     geocoder as unknown as GeocoderService,
     configService as unknown as ConfigService,
   );
-  // No pause between requests in tests, and two days of listings.
+  // No pause between requests in tests, and two days of listings unless a
+  // test asks for more.
   scraper.config.events.fetchDelay = 0;
-  scraper.config.events.daysAhead = 2;
+  scraper.config.events.daysAhead = daysAhead;
   scraper.config.venues.listAll = listAll;
 
   return { scraper, requested, geocoder };
@@ -327,6 +333,53 @@ describe('EventZekaScraperService', () => {
       venueUrl('k17drugstore'),
     ]);
     expect(requested.some((url) => url.includes('/api/'))).toBe(false);
+  });
+
+  it('reads every day for about three months, past the end of the month and the year', async () => {
+    // Saturday 21 November to Saturday 20 February: 92 days.
+    const days = Array.from({ length: 92 }, (_, offset) =>
+      addCalendarDays('2026-11-21', offset),
+    );
+    const newYear = card('j57newyear', {
+      title: 'Doček 2027',
+      date: '2026-12-31',
+      time: '22:00–05:00',
+    });
+    const lastDay = card('j57lastday', {
+      title: 'Zimski rejv',
+      date: '2027-02-20',
+    });
+    const pages = new Map<string, Answer | Answer[]>(
+      days.map((day) => [
+        dayUrl(day),
+        flightPage(...[newYear, lastDay].filter((event) => event.date === day)),
+      ]),
+    );
+    pages.set(eventUrl('j57newyear'), eventPage(newYear));
+    pages.set(eventUrl('j57lastday'), eventPage(lastDay));
+    pages.set(
+      venueUrl('k17hype'),
+      venuePage('k17hype', {
+        name: 'HYPE Night Club',
+        geo: [44.8186, 20.4568],
+      }),
+    );
+    const { scraper, requested } = setup(pages, {
+      daysAhead: SCRAPER_CONFIGS[ScraperSource.EVENTZEKA].events.daysAhead,
+    });
+
+    const { events } = await scraper.scrape();
+
+    expect(requested.filter((url) => url.includes('&day='))).toEqual(
+      days.map(dayUrl),
+    );
+    expect(requested).toContain(`${BASE_URL}/en?month=2027-01&day=2027-01-01`);
+    expect(
+      events.map((event) => [event.title, event.startDateTime.toISOString()]),
+    ).toEqual([
+      ['Doček 2027', '2026-12-31T21:00:00.000Z'],
+      ['Zimski rejv', '2027-02-20T22:00:00.000Z'],
+    ]);
   });
 
   it('reads times in Belgrade and runs an end before the start into the next day', async () => {

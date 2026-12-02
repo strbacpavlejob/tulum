@@ -187,7 +187,9 @@ export const SCRAPER_CONFIGS: Record<ScraperSource, ScraperConfig> = {
       defaultStatus: EventStatusEnum.ACTIVE,
       checkDuplicates: true,
       fetchDelay: 1_000,
-      daysAhead: 14,
+      // About three months, so every day the site lists is read: on 2
+      // December 2026 its events reached 12 February, 72 days ahead.
+      daysAhead: 92,
       includeTypes: ['nightlife', 'live music'],
     },
 
