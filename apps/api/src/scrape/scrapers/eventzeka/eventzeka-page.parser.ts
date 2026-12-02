@@ -139,6 +139,10 @@ function toCard(data: Record<string, unknown>): EventZekaCard | null {
     data.eventTaxonomy && typeof data.eventTaxonomy === 'object'
       ? (data.eventTaxonomy as Record<string, unknown>)
       : undefined;
+  const presentation =
+    data.presentation && typeof data.presentation === 'object'
+      ? (data.presentation as Record<string, unknown>)
+      : undefined;
 
   return {
     _id: id,
@@ -146,6 +150,8 @@ function toCard(data: Record<string, unknown>): EventZekaCard | null {
     date,
     time: text(data.time),
     timeStatus: text(data.timeStatus),
+    venueHoursLabel:
+      text(data.venueHoursLabel) ?? text(presentation?.venueHoursLabel),
     venue,
     venueId,
     venueCategory: text(data.venueCategory),

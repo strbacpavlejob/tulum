@@ -44,7 +44,13 @@ its events reached 12 February. It keeps nightlife and live music
 event's own page. On 2 December the day pages listed 885 events: 246 were
 kept, 360 were of other types (arts and culture, learning, food, generic
 events) and 279 had no start time yet. The site shows "Time not announced"
-for those, and they come in on a later run once it has one.
+for those, and under it the venue's opening hours that day when it knows
+them ("Venue opening hours: 23:30–04:00", the card's `venueHoursLabel`; only
+day pages carry it). Such an event is timed by those hours: on 31 December
+that added 30 nightlife and live events to the 65 with a time, many of them
+New Year's Eve parties. The hours are the venue's, not the party's, so a pub
+that opens at 08:00 lists its party from 08:00. Events with neither come in
+on a later run once the site has a time.
 
 Without a date filter the guest feed shows the next 10 days
 (`EventsFeedService`); later events show when a guest picks their dates.

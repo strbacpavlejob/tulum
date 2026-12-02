@@ -406,6 +406,73 @@ describe('EventZekaScraperService', () => {
     );
   });
 
+  it("times an event without an announced time by its venue's hours that day", async () => {
+    // The day page's card carries the hours; the event page doesn't.
+    const docek = card('j57docek', {
+      title: 'DOČEK NOVE GODINE',
+      date: '2026-11-22',
+      time: '$undefined',
+      timeStatus: 'unknown',
+      venueHoursLabel: '23:30–04:00',
+    });
+    const matine = card('j57matine', {
+      title: 'Matine',
+      date: '2026-11-22',
+      time: '$undefined',
+      timeStatus: 'unknown',
+      venueHoursLabel: null,
+      presentation: {
+        heading: 'Time',
+        kind: 'unknown',
+        label: 'Time not announced',
+        venueHoursLabel: '13:00–19:00',
+      },
+    });
+    // An announced time wins over the hours.
+    const announced = card('j57announced', {
+      title: 'Announced',
+      date: '2026-11-22',
+      time: '22:00',
+      venueHoursLabel: '08:00–01:00',
+    });
+    const pages = sitePages();
+    pages.set(
+      dayUrl('2026-11-22'),
+      flightPage(sunday, rokam, docek, matine, announced),
+    );
+    for (const doc of [docek, matine, announced]) {
+      const page = { ...doc };
+      delete page.venueHoursLabel;
+      delete page.presentation;
+      pages.set(eventUrl(doc._id as string), eventPage(page));
+    }
+    const { scraper } = setup(pages);
+
+    const { events } = await scraper.scrape();
+    const times = (title: string) => {
+      const event = events.find((item) => item.title === title);
+      return [
+        event?.startDateTime.toISOString(),
+        event?.endDateTime.toISOString(),
+      ];
+    };
+
+    expect(times('DOČEK NOVE GODINE')).toEqual([
+      '2026-11-22T22:30:00.000Z',
+      '2026-11-23T03:00:00.000Z',
+    ]);
+    expect(times('Matine')).toEqual([
+      '2026-11-22T12:00:00.000Z',
+      '2026-11-22T18:00:00.000Z',
+    ]);
+    expect(times('Announced')).toEqual([
+      '2026-11-22T21:00:00.000Z',
+      '2026-11-23T01:00:00.000Z',
+    ]);
+    // Neither a time nor venue hours: still left for a later scrape.
+    expect(events.map((event) => event.title)).not.toContain('Gitarisanje');
+  });
+
   it('builds one venue per Event Zeka venue, from its page and its events', async () => {
     const { scraper } = setup(sitePages());
 

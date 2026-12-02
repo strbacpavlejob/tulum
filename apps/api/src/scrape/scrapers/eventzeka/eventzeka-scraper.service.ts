@@ -217,7 +217,7 @@ export class EventZekaScraperService implements Scraper<
   ): ScrapedEvent {
     const times = this.eventTimes(event);
     if (!times) {
-      throw new Error(`Event ${event._id} has no announced start time`);
+      throw new Error(`Event ${event._id} has no start time`);
     }
 
     const now = new Date();
@@ -330,9 +330,9 @@ export class EventZekaScraperService implements Scraper<
 
   /**
    * The events on each day page from today in Belgrade on, once each, that
-   * are of the configured types and have an announced start time. Without
-   * one the site shows "Time not announced": such events come in on a later
-   * scrape, once it is.
+   * are of the configured types and have an announced start time or, when
+   * the site shows "Time not announced", the venue's opening hours that day.
+   * Events with neither come in on a later scrape, once one is known.
    */
   private async fetchCards(): Promise<EventZekaCard[]> {
     const today = calendarDateInZone(new Date(), TIME_ZONE);
@@ -345,6 +345,7 @@ export class EventZekaScraperService implements Scraper<
     const kept: EventZekaCard[] = [];
     let otherTypes = 0;
     let withoutTime = 0;
+    let fromVenueHours = 0;
 
     for (let offset = 0; offset < days; offset += 1) {
       const day = addCalendarDays(today, offset);
@@ -377,13 +378,15 @@ export class EventZekaScraperService implements Scraper<
           continue;
         }
 
+        if (!this.announcedTime(card)) fromVenueHours += 1;
         kept.push(card);
       }
     }
 
     this.logs.info(
-      `Listed ${seen.size} events over ${days} days: kept ${kept.length}, ` +
-        `${otherTypes} of other types, ${withoutTime} without a start time`,
+      `Listed ${seen.size} events over ${days} days: kept ${kept.length} ` +
+        `(${fromVenueHours} timed by venue hours), ${otherTypes} of other ` +
+        `types, ${withoutTime} without a start time`,
     );
 
     return kept;
@@ -425,13 +428,15 @@ export class EventZekaScraperService implements Scraper<
         return null;
       }
 
-      // The page doesn't repeat the listing's category, tags or taxonomy.
+      // The page doesn't repeat the listing's category, tags, taxonomy or
+      // venue hours.
       return {
         ...event,
         category: event.category ?? card.category,
         venueCategory: event.venueCategory ?? card.venueCategory,
         tags: event.tags ?? card.tags,
         eventTaxonomy: event.eventTaxonomy ?? card.eventTaxonomy,
+        venueHoursLabel: event.venueHoursLabel ?? card.venueHoursLabel,
       };
     } catch (error) {
       this.logs.warning(
@@ -604,16 +609,23 @@ export class EventZekaScraperService implements Scraper<
     return undefined;
   }
 
+  /** The event's announced time, "21:00" or "21:00–02:00", if any. */
+  private announcedTime(event: EventZekaCard): string | undefined {
+    return event.timeStatus === 'confirmed' ? event.time : undefined;
+  }
+
   /**
-   * When the event starts and ends: its announced time on its date in
-   * Belgrade. An end at or before the start is the next day (23:00–04:00);
-   * without an end the event lasts defaultDurationHour. Null when the time
-   * isn't announced.
+   * When the event starts and ends, on its date in Belgrade: its announced
+   * time, else the venue's opening hours that day (the site shows those when
+   * the time isn't announced, as for many New Year's Eve parties). An end at
+   * or before the start is the next day (23:00–04:00); without an end the
+   * event lasts defaultDurationHour. Null when neither is known.
    */
   private eventTimes(event: EventZekaCard): EventTimes | null {
-    if (event.timeStatus !== 'confirmed' || !event.time) return null;
+    const time = this.announcedTime(event) ?? event.venueHoursLabel;
+    if (!time) return null;
 
-    const match = TIME_PATTERN.exec(event.time.trim());
+    const match = TIME_PATTERN.exec(time.trim());
     if (!match) return null;
 
     try {
