@@ -172,3 +172,90 @@ describe('renderStory', () => {
     30_000,
   );
 });
+
+describe('the New Year look', () => {
+  const picture = () =>
+    sharp({
+      create: { width: 500, height: 375, channels: 3, background: '#7a2a5a' },
+    })
+      .webp()
+      .toBuffer();
+
+  it('draws the campaign’s covers, an event and its closing slide', async () => {
+    for (const newYearsDay of [false, true]) {
+      await expectInstagramJpeg(
+        await renderSlide(
+          {
+            type: 'new-year-cover',
+            year: 2027,
+            newYearsDay,
+            dateRange: newYearsDay ? '1 Jan' : '31 Dec – 1 Jan',
+            countdown: newYearsDay ? null : '13 days to go',
+            eventCount: 8,
+            groups: ['clubs', 'bars', 'taverns', 'culture', 'food'],
+          },
+          { number: 1, total: 10 },
+          'new-year',
+        ),
+      );
+    }
+    await expectInstagramJpeg(
+      await renderSlide(
+        {
+          type: 'event',
+          event: {
+            id: 'nye',
+            title: 'Novogodišnji doček',
+            startsAt: '2026-12-31T21:00:00Z',
+            pictureUrl: 'https://img.tulum-app.com/event-images/nye.webp',
+            venueId: 'v-nye',
+            venueName: 'Hot Mess',
+            venueType: 'club',
+            group: 'clubs',
+            instagramHandle: null,
+            guestCount: 0,
+          },
+          picture: await picture(),
+        },
+        { number: 2, total: 10 },
+        'new-year',
+      ),
+    );
+    await expectInstagramJpeg(
+      await renderSlide(
+        { type: 'new-year-closing' },
+        { number: 10, total: 10 },
+        'new-year',
+      ),
+    );
+  }, 60_000);
+
+  it('draws a campaign story', async () => {
+    const jpeg = await renderStory(
+      {
+        event: {
+          id: 'nye-story',
+          title: 'Doček Nove godine uz Gorana Vanderasa',
+          startsAt: '2026-12-31T21:00:00Z',
+          pictureUrl: 'https://img.tulum-app.com/event-images/nye-story.webp',
+          venueId: 'v-tavern',
+          venueName: 'Kafana Pavle Korčagin',
+          venueType: 'tavern',
+          group: 'taverns',
+          instagramHandle: null,
+          guestCount: 0,
+        },
+        picture: await picture(),
+        day: "New Year's Eve",
+      },
+      'new-year',
+    );
+    const metadata = await sharp(jpeg).metadata();
+    expect(metadata).toMatchObject({
+      format: 'jpeg',
+      width: STORY_WIDTH,
+      height: STORY_HEIGHT,
+      space: 'srgb',
+    });
+  }, 30_000);
+});

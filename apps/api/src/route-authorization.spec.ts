@@ -35,6 +35,7 @@ import { InstagramScraperController } from './instagram/instagram-scraper.contro
 import { InstagramPostsController } from './instagram-posts/instagram-posts.controller';
 import { InstagramPostsService } from './instagram-posts/instagram-posts.service';
 import { InstagramStoriesController } from './instagram-posts/instagram-stories.controller';
+import { InstagramNewYearController } from './instagram-posts/instagram-new-year.controller';
 import { InstagramStoriesService } from './instagram-posts/instagram-stories.service';
 import { SocialVideosController } from './social-videos/social-videos.controller';
 import { SocialVideosService } from './social-videos/social-videos.service';
@@ -167,10 +168,14 @@ const externalPicturesService = {
 const instagramPostsService = {
   plan: resolved({}),
   publish: resolved({}),
+  planNewYearPost: resolved({}),
+  publishNewYearPost: resolved({}),
 };
 const instagramStoriesService = {
   plan: resolved({}),
   publish: resolved({}),
+  planNewYearStories: resolved({}),
+  publishNewYearStories: resolved({}),
 };
 
 const socialVideosService = {
@@ -225,6 +230,7 @@ describe('Route authorization (BUG-004)', () => {
         ExternalPicturesController,
         InstagramPostsController,
         InstagramStoriesController,
+        InstagramNewYearController,
         SocialVideosController,
       ],
       providers: [
@@ -637,6 +643,8 @@ describe('Route authorization (BUG-004)', () => {
       ['post', '/instagram-posts/publish?kind=week&dryRun=true'],
       ['get', '/instagram-stories/plan'],
       ['post', '/instagram-stories/publish?dryRun=true'],
+      ['get', '/instagram-new-year/plan'],
+      ['post', '/instagram-new-year/publish?format=post&dryRun=true'],
       // Reels and TikTok videos
       ['get', '/social-videos/plan'],
       ['get', '/social-videos'],

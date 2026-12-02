@@ -229,13 +229,7 @@ export function videoSubtitle(theme: VideoTheme, window: VideoWindow): string {
       '',
     );
   }
-  return formatDateRange({
-    date: window.date,
-    weekday: new Date(`${window.date}T00:00:00Z`).getUTCDay(),
-    lastDate: window.lastDate,
-    from: window.from,
-    until: window.until,
-  });
+  return formatDateRange({ date: window.date, lastDate: window.lastDate });
 }
 
 /** What an event's scene calls its day: "Fri 4 Dec", or "Tonight" tonight. */

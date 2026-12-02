@@ -1,6 +1,6 @@
 # Instagram posts and Stories
 
-The API promotes events on Tulum's Instagram account in two ways:
+The API promotes events on Tulum's Instagram account in three ways:
 
 - **Weekly posts:** the week's events as carousels, Monday to Friday
   evenings. A carousel has a cover, one slide per event (its picture, title,
@@ -8,8 +8,11 @@ The API promotes events on Tulum's Instagram account in two ways:
   tulum-app.com.
 - **Stories:** two or three events of the next 48 hours, three times a day,
   one story per event ([Stories](#stories)).
+- **The New Year campaign:** carousels and stories of New Year's Eve's and
+  Day's events, from mid-December, more often as the night comes closer,
+  with the capybaras in Santa hats ([New Year campaign](#new-year-campaign)).
 
-The two share a [publishing history](#publishing-history) in the database,
+They share a [publishing history](#publishing-history) in the database,
 so an event is promoted once: in a story or in a post. The code is in
 `apps/api/src/instagram-posts/`.
 
@@ -86,8 +89,11 @@ history, so a reel may show an event a story showed:
   first venue type's (the bars' cover has the martini, the taverns' the
   beer). The week's cover (the ticket) and the closing slide (the phone)
   have the landing page's (`apps/host/public/images/mascots`). They are
-  720-px WebPs with transparency, named `mascot-<venue type>.webp` and
-  listed in `MASCOT_FILES` (`instagram-slides.ts`).
+  WebPs with transparency, named `mascot-<venue type>.webp` and listed in
+  `MASCOT_FILES` (`instagram-slides.ts`). Most are 720 px wide; larger
+  ones, such as the ticket capybara since 2 December 2026, are scaled down
+  to fit 800 px when they load. `xmas/` has the same capybaras in Santa
+  hats, under the same names, for the [New Year campaign](#new-year-campaign).
 - Event pictures are the stored 500×375 copies, shown at 840×630, so they are
   a little soft, and posters are cropped to 4:3 as they were at import.
 - The slides are stored in R2 under `instagram-posts/<date>-<kind>-<run>/`
@@ -177,7 +183,8 @@ Looked at on 27 November 2026 through Apify:
   working shows in the logs as "set a new INSTAGRAM_ACCESS_TOKEN".
 - **Limits:** 50 posts a day through the API (one page says 100; stories
   count too, as far as the docs tell) and 400 containers a day. A day's post
-  and 9 stories stay far below.
+  and 9 stories stay far below; so does the New Year campaign's busiest day
+  ([Campaign times](#campaign-times)).
 - **Cost:** nothing. No Apify (its only Instagram poster logs in with a
   browser cookie and posts one picture per run), no paid API.
 
@@ -275,6 +282,118 @@ The names: `story-published`, `story-failed`, `story-unknown`,
 `history-not-written` and `pictures-not-deleted`. Search Railway's logs for
 `instagram-stories.`.
 
+## New Year campaign
+
+New Year's Eve is the night Tulum expects to be used most, so from mid-December
+the account posts carousels and stories of the events on 31 December and 1
+January, more and more often as the night comes closer. They go out like the
+weekly posts and the daily stories, through the same code and the same
+publishing history, in a look of their own. The dates are worked out from
+the day, so the campaign comes back every December without a change. The
+rules are in `instagram-new-year-rules.ts`; the cron is
+`instagram-new-year-cron.service.ts`.
+
+### Campaign times
+
+Belgrade time, by default:
+
+| Days         | Carousels                        | Stories (3 each)             |
+| ------------ | -------------------------------- | ---------------------------- |
+| 18 December  | 20:00                            |                              |
+| 21–27 Dec    | 20:00 on the 21st, 24th and 27th | 21:00                        |
+| 28 Dec       |                                  | 12:00, 17:00, 21:00          |
+| 29 and 30 Dec | 20:00                           | 12:00, 17:00, 21:00          |
+| 31 Dec       | 11:00, before the matinées       | 10:00, 13:00, 16:00, 19:00   |
+| 1 January    | 13:00                            | 13:00, 18:00                 |
+
+That is 8 carousels and 22 runs of stories. The daily stories keep 10:00,
+15:00 and 18:00, and the weekly posts 18:05.
+
+- `INSTAGRAM_NEW_YEAR_POSTS` and `INSTAGRAM_NEW_YEAR_STORIES` change the
+  times: entries separated by semicolons, each the days and the times on
+  them, e.g. `12-18,12-21..12-23@20:00; 12-31@11:00,16:00`. Days run from 1
+  December (`12-01`) to New Year's Day (`01-01`), and a range may cross the
+  new year (`12-30..01-01`). `off` stops either one; entries that don't read
+  are left out and logged. `INSTAGRAM_NEW_YEAR_STORY_EVENTS` is how many
+  stories a run shows (default `3`, or a range such as `2-3`).
+- The cron (`instagram-new-year`) looks every five minutes, like the daily
+  stories'. A time's run (a slot) goes out once, until 45 minutes after its
+  time; its record in Redis (`instagram-posts:new-year-slot:<slot>` and
+  `instagram-stories:new-year-slot:<slot>`) stops the later ticks. A failed
+  slot is tried again 10 and 30 minutes after its time. A carousel also has
+  its own record, as the weekly posts do
+  (`instagram-posts:published:<slot>:new-year`), and the campaign's stories
+  share the daily stories' lock, so two runs of stories never publish at
+  once.
+- The busiest day, 30 December, has the weekly post, a campaign carousel, up
+  to 9 daily and 9 campaign stories and the reel: about 21 of the 50 posts a
+  day the API allows.
+
+### Which events the campaign shows
+
+- **The night's events:** active events at imported venues with a picture
+  in R2, as for the weekly posts, that start on 31 December or 1 January
+  in Belgrade. A carousel shows events still to come; a story, events an
+  hour or more ahead, as the daily stories do.
+- **Once, like every event:** an event a story or a post has promoted is
+  left out, whichever job showed it, and so is another event with its
+  title.
+- **The campaign's own:** while it is on, the weekly posts and the daily
+  stories leave New Year's Eve's and Day's events to it, so that they are
+  shown with its look and words. With both its schedules `off`, they show
+  them like any others.
+- **Some left for the eve:** until 31 December, a run leaves 12 of the
+  events it could show unshown (`KEPT_FOR_THE_EVE`), so that the run-up
+  can't use them all up and leave the eve's own post and stories with
+  nothing. The Thursday scrape on the morning of 31 December 2026 brings in
+  the last ones.
+- **A carousel** takes up to 8 events (as `INSTAGRAM_POSTS_MAX_SLIDES`
+  allows) and needs at least 3. It takes every group in turns, like the
+  week's post, and spreads its picks over the eve's afternoon matinées
+  (before 17:00), the eve's night (to 05:00 on New Year's Day) and New
+  Year's Day, where the weekly posts spread theirs over days.
+- **Stories** are picked at random, like the daily ones.
+- **Supply:** on 2 December 2026 the database had no events after 20
+  December. EventZeka listed 107 events on New Year's Eve, 64 of them
+  nightlife or live music with a time, which its scraper imports, at 47
+  venues, and 5 on New Year's Day. Many of the eve's are afternoon
+  matinées. If the events run out, later runs skip (`not-enough-events`,
+  `nothing-to-publish`); thin the run-up's times to keep more for the last
+  days.
+
+### Look and words
+
+- **Capybaras in Santa hats:** the same ones as everyday, from
+  `apps/api/assets/instagram-posts/xmas/`.
+- **Cover:** "Ring in 2027" in gold ("Hello 2027" on New Year's Day), the
+  days ("31 Dec – 1 Jan", then "1 Jan"), a countdown ("13 days to go",
+  "Tomorrow", "Tonight"), the ticket capybara, confetti and the groups.
+- **Closing slide:** "New year. New people. Find your vibe." with the phone
+  capybara and tulum-app.com.
+- **Stories:** the daily stories' picture with confetti, and "New Year's
+  Eve" or "New Year's Day" in gold where they say Tonight or Tomorrow.
+- **Caption:** like the weekly posts', with one of three asks, which take
+  turns by the hour ("SAVE THIS FOR NEW YEAR'S EVE 📌", "SEND THIS TO YOUR
+  NYE CREW 🥂", "WHERE ARE YOU RINGING IN 2027? 🎆"; on New Year's Day
+  "THE PARTY ISN'T OVER 🥂"), the heading with the countdown ("New Year's
+  Eve in Belgrade 🎆 31 Dec – 1 Jan · 2 days to go"), each event with its
+  time and its venue tagged, an ask to tag who you're celebrating with,
+  Tulum's line for the night ("Going out for New Year's? Join your party on
+  Tulum…") and `#beograd #belgrade #tulumapp #novagodina #doceknovegodine`.
+  The two New Year hashtags haven't been checked against what Belgrade's
+  venues use.
+- English, and awaiting approval, like the rest.
+
+### Looking first
+
+`GET /instagram-new-year/plan` shows both schedules, the slots running now
+and next with their records, the events a carousel and a run of stories now
+would show and how many are kept for the eve.
+`POST /instagram-new-year/publish?format=post&dryRun=true` (or
+`format=story`) draws them and stores them in R2 to look at. Without
+`dryRun` it publishes now: a carousel once a day, stories as often as asked,
+under the same rules.
+
 ## Publishing history
 
 `social_media_publications`
@@ -348,6 +467,10 @@ it again, or for another account:
    whether everything is set up, and
    `POST /instagram-stories/publish?dryRun=true` draws a run's stories to
    look at.
+10. **New Year campaign.** Nothing to set: it starts at its first time in
+    December with the same token and the history. Optional:
+    `INSTAGRAM_NEW_YEAR_POSTS`, `INSTAGRAM_NEW_YEAR_STORIES` and
+    `INSTAGRAM_NEW_YEAR_STORY_EVENTS`; `off` in both schedules stops it.
 
 ## Admin routes
 
@@ -357,6 +480,8 @@ it again, or for another account:
 | `POST /instagram-posts/publish?kind=&dryRun=true` | Draws the post and stores its slides to look at; posts nothing. Without `dryRun`, publishes now, once a day per kind. |
 | `GET /instagram-stories/plan` | The stories' schedule and settings, whether Instagram, R2 and the history are set up, the slot running now and its record, the events a run now could show with a random pick from them, and the last day's stories. Changes nothing. |
 | `POST /instagram-stories/publish?dryRun=true` | Draws a run's stories and stores them to look at; posts nothing. Without `dryRun`, publishes a run now, outside the schedule, under the same rules (no event twice). |
+| `GET /instagram-new-year/plan` | The New Year campaign: its post and story times, the slots running now and next with their records, and the events a carousel and a run of stories now would show, with how many are kept for the eve. Changes nothing. |
+| `POST /instagram-new-year/publish?format=post\|story&dryRun=true` | Draws a campaign carousel or run of stories and stores it to look at; posts nothing. Without `dryRun`, publishes now (a carousel once a day), under the same rules. |
 
 ## Not built yet
 

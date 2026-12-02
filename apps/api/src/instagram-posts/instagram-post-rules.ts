@@ -152,7 +152,13 @@ export function maxSlides(value: string | undefined): number {
 /* Fewer events than this, and the post doesn't go out. */
 export const MIN_EVENTS_PER_POST = 3;
 
-export interface PostWindow {
+/** When the events a post or story shows may start. */
+export interface EventWindow {
+  from: Date;
+  until: Date;
+}
+
+export interface PostWindow extends EventWindow {
   /** The post's day, a Belgrade calendar date (YYYY-MM-DD). */
   date: string;
   /** That day's weekday, 0 (Sunday) to 6. */
@@ -221,18 +227,25 @@ export function isVenueType(value: unknown): value is VenueType {
   );
 }
 
+/** An event's day in Belgrade, YYYY-MM-DD. */
+export function eventDate(event: Pick<PostEvent, 'startsAt'>): string {
+  return calendarDateInZone(new Date(event.startsAt), POST_TIME_ZONE);
+}
+
 /**
  * The events a post shows, at most maxEvents, in date order. Events more
  * guests are going to come first; among equals, ones on a day the post has
  * fewer events on, so that a post isn't all Thursday while nobody has joined
- * anything yet. A venue appears once, and so does a title: the same act is
- * often listed at several venues. The week's post takes the groups in turn,
- * so the bars, which have most of the week's events, don't fill it.
+ * anything yet (`spreadBy` can spread them over something else than days).
+ * A venue appears once, and so does a title: the same act is often listed
+ * at several venues. The week's post takes the groups in turn, so the bars,
+ * which have most of the week's events, don't fill it.
  */
 export function pickEvents(
   events: readonly PostEvent[],
   kind: PostKind,
   maxEvents: number,
+  spreadBy: (event: PostEvent) => string = eventDate,
 ): PostEvent[] {
   const candidates = events.filter(
     (event) => kind === 'week' || event.group === kind,
@@ -241,12 +254,7 @@ export function pickEvents(
     kind === 'week'
       ? GROUP_ORDER.map((group) => candidates.filter((e) => e.group === group))
       : [candidates];
-  const dayOf = new Map(
-    candidates.map((event) => [
-      event.id,
-      calendarDateInZone(new Date(event.startsAt), POST_TIME_ZONE),
-    ]),
-  );
+  const dayOf = new Map(candidates.map((event) => [event.id, spreadBy(event)]));
 
   const picked: PostEvent[] = [];
   const venues = new Set<string>();
@@ -340,7 +348,9 @@ export function formatTime(startsAt: string): string {
 }
 
 /** The days a post covers: "26 – 29 Nov", "30 Nov – 6 Dec" or "29 Nov". */
-export function formatDateRange(window: PostWindow): string {
+export function formatDateRange(
+  window: Pick<PostWindow, 'date' | 'lastDate'>,
+): string {
   const first = new Date(`${window.date}T12:00Z`);
   const last = CALENDAR_DATE_FORMAT.format(
     new Date(`${window.lastDate}T12:00Z`),
@@ -431,7 +441,26 @@ export function buildCaption(
       : `${GROUP_LABELS[kind]} in Belgrade this week ${GROUP_EMOJI[kind]} ${range}`;
   // One line break, so that the feed shows the heading under the ask.
   const opening = `${captionHook(window.date)}\n${heading}`;
+  const hashtags = [...COMMON_HASHTAGS, ...HASHTAGS[kind]].join(' ');
+  return captionWithEvents(opening, events, [
+    CAPTION_QUESTION,
+    CAPTION_CLOSING,
+    hashtags,
+  ]);
+}
 
+/**
+ * A caption: its opening, a line per event with the venue's Instagram
+ * tagged, then the rest, each part a paragraph. An event's line names its
+ * day ("Fri 4 Dec"), or what `when` gives. Event lines past Instagram's
+ * limit are left to the slides.
+ */
+export function captionWithEvents(
+  opening: string,
+  events: readonly PostEvent[],
+  rest: readonly string[],
+  when: (event: PostEvent) => string = (event) => formatDay(event.startsAt),
+): string {
   let mentions = 0;
   const lines = events.map((event) => {
     const tagged = event.instagramHandle !== null && mentions < MAX_MENTIONS;
@@ -439,19 +468,11 @@ export function buildCaption(
     const venue = tagged
       ? `@${event.instagramHandle}`
       : captionText(event.venueName);
-    return `${GROUP_EMOJI[event.group]} ${formatDay(event.startsAt)} · ${captionText(event.title)} at ${venue}`;
+    return `${GROUP_EMOJI[event.group]} ${when(event)} · ${captionText(event.title)} at ${venue}`;
   });
-  const hashtags = [...COMMON_HASHTAGS, ...HASHTAGS[kind]].join(' ');
 
   const caption = (eventLines: string[]) =>
-    [
-      opening,
-      eventLines.join('\n'),
-      CAPTION_QUESTION,
-      CAPTION_CLOSING,
-      hashtags,
-    ].join('\n\n');
-  // Event lines past the limit are left to the slides.
+    [opening, eventLines.join('\n'), ...rest].join('\n\n');
   while (lines.length > 0 && caption(lines).length > MAX_CAPTION_LENGTH) {
     lines.pop();
   }

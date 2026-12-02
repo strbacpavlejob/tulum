@@ -8,7 +8,11 @@ import {
   PublishResult,
   TokenRenewal,
 } from './instagram-graph.service';
-import { GROUP_VENUE_TYPES, PostEvent } from './instagram-post-rules';
+import {
+  EventGroup,
+  GROUP_VENUE_TYPES,
+  PostEvent,
+} from './instagram-post-rules';
 import { InstagramPostsDataService } from './instagram-posts-data.service';
 import { InstagramPostsService, PostRecord } from './instagram-posts.service';
 import * as slides from './instagram-slides';
@@ -91,7 +95,11 @@ function setup({
       return Promise.resolve(true);
     }),
   };
-  const data = { fetchEvents: jest.fn(() => Promise.resolve(events)) };
+  const data = {
+    fetchEvents: jest.fn<(from: Date, until: Date) => Promise<PostEvent[]>>(
+      () => Promise.resolve(events),
+    ),
+  };
   const results = [...publishResults];
   const graph = {
     isConfigured: jest.fn(() => instagramConfigured),
@@ -192,6 +200,8 @@ describe('InstagramPostsService', () => {
   afterEach(() => {
     jest.restoreAllMocks();
     delete process.env.INSTAGRAM_POSTS_SCHEDULE;
+    delete process.env.INSTAGRAM_NEW_YEAR_POSTS;
+    delete process.env.INSTAGRAM_NEW_YEAR_STORIES;
   });
 
   it("publishes the day's post once, however many runs try", async () => {
@@ -518,6 +528,225 @@ describe('InstagramPostsService', () => {
       expect(graph.publishCarousel).not.toHaveBeenCalled();
       // The next hourly run tries again.
       expect(redis.store.has(RECORD_KEY)).toBe(false);
+    });
+  });
+
+  describe('the New Year campaign', () => {
+    // Tuesday 29 December, 20:00 in Belgrade: a campaign post is due.
+    const AT_SLOT = new Date('2026-12-29T19:00:00Z');
+    const minutes = (n: number) => new Date(AT_SLOT.getTime() + n * 60_000);
+    const SLOT_KEY = 'instagram-posts:new-year-slot:2026-12-29T20:00';
+    const GROUPS: EventGroup[] = [
+      'clubs',
+      'bars',
+      'taverns',
+      'culture',
+      'food',
+    ];
+
+    /* count events on New Year's Eve, from 13:00 to 23:00 Belgrade time. */
+    function newYearEvents(count: number): PostEvent[] {
+      return Array.from({ length: count }, (_, i) =>
+        event({
+          id: `nye-${i}`,
+          group: GROUPS[i % GROUPS.length],
+          startsAt: `2026-12-31T${String(12 + (i % 11)).padStart(2, '0')}:00:00Z`,
+        }),
+      );
+    }
+
+    it("posts New Year's Eve's events at the campaign's times, in its look, once per slot", async () => {
+      const { service, data, graph, history, redis, render, uploads } = setup({
+        events: newYearEvents(20),
+      });
+
+      const run = await service.publishDueNewYearPost(AT_SLOT);
+
+      expect(run).toMatchObject({
+        newYearSlot: '2026-12-29T20:00',
+        outcome: 'published',
+        mediaId: 'media-1',
+        attempts: 1,
+      });
+      // Eight events: 20 less the 12 left to the eve itself.
+      expect(run?.events).toHaveLength(8);
+      expect(run?.caption).toContain(
+        "New Year's Eve in Belgrade 🎆 31 Dec – 1 Jan · 2 days to go",
+      );
+      expect(data.fetchEvents).toHaveBeenCalledWith(
+        new Date('2026-12-30T23:00:00Z'),
+        new Date('2027-01-01T23:00:00Z'),
+      );
+      expect(render.mock.calls[0][0]).toMatchObject({
+        type: 'new-year-cover',
+        year: 2027,
+        newYearsDay: false,
+        dateRange: '31 Dec – 1 Jan',
+        countdown: '2 days to go',
+        eventCount: 8,
+      });
+      expect(render.mock.calls.at(-1)?.[0]).toEqual({
+        type: 'new-year-closing',
+      });
+      expect(render.mock.calls.every((call) => call[2] === 'new-year')).toBe(
+        true,
+      );
+      expect(uploads[0]).toMatch(
+        /^instagram-posts\/new-year-2026-12-29T2000-[a-z0-9]+\/01\.jpg$/,
+      );
+      expect(history.claim.mock.calls[0][2]).toMatch(
+        /^feed:new-year:2026-12-29T20:00:[a-z0-9]+$/,
+      );
+      expect(redis.store.get(SLOT_KEY)).toMatchObject({
+        status: 'done',
+        outcome: 'published',
+      });
+
+      await expect(
+        service.publishDueNewYearPost(minutes(5)),
+      ).resolves.toMatchObject({ outcome: 'already-done', mediaId: 'media-1' });
+      await expect(service.publishDueNewYearPost(minutes(45))).resolves.toBe(
+        null,
+      );
+      await expect(service.publishDueNewYearPost(minutes(-5))).resolves.toBe(
+        null,
+      );
+      expect(graph.publishCarousel).toHaveBeenCalledTimes(1);
+    });
+
+    it('leaves some events to the eve, and shows them on it', async () => {
+      const before = setup({ events: newYearEvents(14) });
+      await expect(
+        before.service.publishDueNewYearPost(AT_SLOT),
+      ).resolves.toMatchObject({ outcome: 'not-enough-events' });
+      expect(before.graph.publishCarousel).not.toHaveBeenCalled();
+      expect(before.redis.store.get(SLOT_KEY)).toMatchObject({
+        status: 'done',
+        outcome: 'not-enough-events',
+      });
+
+      // 11:00 on the eve, Belgrade time.
+      const eve = setup({ events: newYearEvents(14) });
+      const run = await eve.service.publishDueNewYearPost(
+        new Date('2026-12-31T10:00:00Z'),
+      );
+      expect(run).toMatchObject({
+        newYearSlot: '2026-12-31T11:00',
+        outcome: 'published',
+      });
+      expect(run?.events).toHaveLength(8);
+      expect(eve.render.mock.calls[0][0]).toMatchObject({
+        countdown: 'Tonight',
+      });
+    });
+
+    it('tries a failed slot again 10 and 30 minutes after its time, then gives up', async () => {
+      const failure: PublishResult = {
+        status: 'failed',
+        error: 'Container is ERROR',
+      };
+      const { service, graph, redis } = setup({
+        events: newYearEvents(20),
+        publishResults: [failure, failure, failure],
+      });
+
+      await expect(
+        service.publishDueNewYearPost(AT_SLOT),
+      ).resolves.toMatchObject({
+        outcome: 'failed',
+        attempts: 1,
+        retryAt: '2026-12-29T19:10:00.000Z',
+      });
+      await expect(
+        service.publishDueNewYearPost(minutes(5)),
+      ).resolves.toMatchObject({ outcome: 'waiting' });
+      await expect(
+        service.publishDueNewYearPost(minutes(10)),
+      ).resolves.toMatchObject({
+        outcome: 'failed',
+        attempts: 2,
+        retryAt: '2026-12-29T19:30:00.000Z',
+      });
+      await expect(
+        service.publishDueNewYearPost(minutes(30)),
+      ).resolves.toMatchObject({ outcome: 'failed', attempts: 3 });
+      expect(redis.store.get(SLOT_KEY)).toMatchObject({ status: 'done' });
+      await expect(
+        service.publishDueNewYearPost(minutes(35)),
+      ).resolves.toMatchObject({ outcome: 'already-done' });
+      expect(graph.publishCarousel).toHaveBeenCalledTimes(3);
+    });
+
+    it("leaves New Year's Eve and Day out of the weekly posts while the campaign is on", async () => {
+      // Monday 28 December, 18:05 in Belgrade.
+      const monday = new Date('2026-12-28T17:05:00Z');
+      const events = [
+        event({ id: 'tue', startsAt: '2026-12-29T19:00:00Z' }),
+        event({ id: 'wed', startsAt: '2026-12-30T19:00:00Z' }),
+        event({ id: 'eve', startsAt: '2026-12-31T21:00:00Z' }),
+        event({ id: 'day', startsAt: '2027-01-01T18:00:00Z' }),
+        event({ id: 'sat', startsAt: '2027-01-02T19:00:00Z' }),
+      ];
+
+      const on = setup({ events });
+      const plan = await on.service.plan('week', monday);
+      expect(plan.events.map((e) => e.id)).toEqual(['tue', 'wed', 'sat']);
+
+      process.env.INSTAGRAM_NEW_YEAR_POSTS = 'off';
+      process.env.INSTAGRAM_NEW_YEAR_STORIES = 'off';
+      const off = setup({ events });
+      const all = await off.service.plan('week', monday);
+      expect(all.events).toHaveLength(5);
+      await expect(off.service.publishDueNewYearPost(AT_SLOT)).resolves.toBe(
+        null,
+      );
+    });
+
+    it('draws a campaign post by hand to look at, and posts nothing', async () => {
+      const { service, graph, uploads } = setup({
+        events: newYearEvents(20),
+        instagramConfigured: false,
+      });
+
+      const run = await service.publishNewYearPost({
+        dryRun: true,
+        now: AT_SLOT,
+      });
+
+      expect(run).toMatchObject({
+        outcome: 'previewed',
+        newYearSlot: 'manual',
+      });
+      expect(run.slideUrls).toHaveLength(10);
+      expect(
+        uploads.every((key) =>
+          key.startsWith('instagram-posts/preview/new-year-manual-'),
+        ),
+      ).toBe(true);
+      expect(graph.publishCarousel).not.toHaveBeenCalled();
+    });
+
+    it("plans the campaign's post without drawing anything", async () => {
+      const { service, render, uploads } = setup({
+        events: newYearEvents(20),
+      });
+
+      const plan = await service.planNewYearPost(minutes(5));
+
+      expect(plan).toMatchObject({
+        eve: '2026-12-31',
+        invalid: [],
+        dueSlot: { slot: '2026-12-29T20:00', record: null },
+        nextSlot: '2026-12-30T20:00',
+        available: 20,
+        keptForTheEve: 12,
+      });
+      expect(plan.schedule).toHaveLength(8);
+      expect(plan.schedule[0]).toBe('2026-12-18T20:00');
+      expect(plan.events).toHaveLength(8);
+      expect(plan.caption).toContain('2 days to go');
+      expect(render).not.toHaveBeenCalled();
+      expect(uploads).toHaveLength(0);
     });
   });
 });
