@@ -6,6 +6,7 @@ import {
   InstagramGraphService,
   PublishResult,
 } from './instagram-graph.service';
+import { InstagramLanguage, instagramLanguage } from './instagram-copy';
 import {
   DEFAULT_STORY_EVENTS,
   dueNewYearSlot,
@@ -210,6 +211,8 @@ interface StoryRunSpec {
   /** What a story calls its event's day. */
   day: (startsAt: string) => string;
   look: SlideLook;
+  /** The language of its stories: INSTAGRAM_LANGUAGE's. */
+  language: InstagramLanguage;
   /** Which content it is, for Instagram's publishing limit. */
   priority: PublishingPriority;
   /**
@@ -458,6 +461,7 @@ export class InstagramStoriesService {
   /* The daily stories: the next two days' events, but the New Year
    * campaign's. */
   private dailyRun(slot: string, now: Date): StoryRunSpec {
+    const language = instagramLanguage();
     return {
       slot,
       runKey: `story:${slot}`,
@@ -465,8 +469,9 @@ export class InstagramStoriesService {
       window: storyWindow(now, windowHours()),
       reserved: newYearReservation(now, newYearSchedules()),
       count: () => storyCount(eventRange(), this.random),
-      day: (startsAt) => storyDay(startsAt, now),
+      day: (startsAt) => storyDay(startsAt, now, language),
       look: 'standard',
+      language,
       priority: 'daily-story',
     };
   }
@@ -477,6 +482,7 @@ export class InstagramStoriesService {
     const campaign = newYearCampaign(now);
     const key = slot?.key ?? 'manual';
     const events = slot?.events ?? DEFAULT_STORY_EVENTS;
+    const language = instagramLanguage();
     return {
       slot: `new-year:${key}`,
       runKey: `story:new-year:${key}`,
@@ -484,8 +490,9 @@ export class InstagramStoriesService {
       window: newYearStoryWindow(now, campaign),
       reserved: null,
       count: () => events,
-      day: newYearStoryDay,
+      day: (startsAt) => newYearStoryDay(startsAt, language),
       look: 'new-year',
+      language,
       priority: 'campaign-story',
       newYear: { campaign, cooldowns: newYearCooldowns() },
     };
@@ -869,6 +876,7 @@ export class InstagramStoriesService {
         const jpeg = await renderStory(
           { event, picture, day: story.day },
           spec.look,
+          spec.language,
         );
         const imageUrl = await this.r2Service.uploadBuffer(
           `${folder}${String(index + 1).padStart(2, '0')}.jpg`,

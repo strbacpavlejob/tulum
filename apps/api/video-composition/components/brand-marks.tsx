@@ -3,33 +3,61 @@ import {
   ICONS,
   LOGO_PATHS,
   LOGO_VIEW_BOX,
+  logoColors,
+  SITE_DARK,
 } from '../../src/instagram-posts/brand';
-import { NIGHT, WHITE } from '../theme';
+import { WHITE } from '../theme';
 
-/* The logo, its cut-outs in the night colour like the slides'. */
-export const Logo = ({ height }: { height: number }) => (
-  <svg
-    viewBox={LOGO_VIEW_BOX}
-    height={height}
-    width={(height * 744) / 622}
-    fill="none"
-    strokeWidth={20}
-    strokeLinecap="round"
-    strokeLinejoin="round"
-  >
-    {LOGO_PATHS.map(({ d, cutOut, outline }) => (
-      <path
-        key={d.slice(0, 24)}
-        d={d}
-        fill={cutOut ? NIGHT : WHITE}
-        stroke={outline === 'white' ? WHITE : NIGHT}
-      />
-    ))}
-  </svg>
-);
+/*
+ * The logo in the website's colours, as on the slides. On a purple
+ * background (the pop look's) its purple would vanish, so `tile` sets it on
+ * a rounded square of the website's dark background, like an app icon.
+ */
+export const Logo = ({
+  height,
+  tile = false,
+}: {
+  height: number;
+  tile?: boolean;
+}) => {
+  const svg = (
+    <svg
+      viewBox={LOGO_VIEW_BOX}
+      height={height}
+      width={(height * 744) / 622}
+      fill="none"
+      strokeWidth={20}
+      strokeLinecap="round"
+      strokeLinejoin="round"
+    >
+      {LOGO_PATHS.map((path) => (
+        <path key={path.d.slice(0, 24)} d={path.d} {...logoColors(path)} />
+      ))}
+    </svg>
+  );
+  if (!tile) return svg;
+  return (
+    <div
+      style={{
+        display: 'flex',
+        padding: height * 0.22,
+        borderRadius: height * 0.36,
+        backgroundColor: SITE_DARK,
+      }}
+    >
+      {svg}
+    </div>
+  );
+};
 
 /* "tulum" beside the logo, as on the slides. */
-export const Brand = ({ size = 50 }: { size?: number }) => (
+export const Brand = ({
+  size = 50,
+  tile = false,
+}: {
+  size?: number;
+  tile?: boolean;
+}) => (
   <div
     style={{
       display: 'flex',
@@ -41,7 +69,7 @@ export const Brand = ({ size = 50 }: { size?: number }) => (
       letterSpacing: -0.5,
     }}
   >
-    <Logo height={size * 0.92} />
+    <Logo height={size * (tile ? 0.6 : 0.92)} tile={tile} />
     tulum
   </div>
 );

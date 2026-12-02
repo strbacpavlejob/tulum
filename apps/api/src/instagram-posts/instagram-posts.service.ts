@@ -8,12 +8,12 @@ import {
   InstagramGraphService,
   PublishResult,
 } from './instagram-graph.service';
+import { COPY, InstagramLanguage, instagramLanguage } from './instagram-copy';
 import {
   buildNewYearCaption,
   DEFAULT_POST_EVENTS,
   dueNewYearSlot,
   isNewYearsDay,
-  NEW_YEAR_THEMES,
   NewYearCampaign,
   newYearCampaign,
   newYearCooldowns,
@@ -225,6 +225,8 @@ interface CarouselPost {
   /** Events it leaves out: the New Year campaign's, for the weekly posts. */
   reserved: EventWindow | null;
   look: SlideLook;
+  /** The language of its slides and caption: INSTAGRAM_LANGUAGE's. */
+  language: InstagramLanguage;
   /** The fewest events it goes out with. */
   minEvents: number;
   /** Picks its events from the candidates. */
@@ -499,6 +501,7 @@ export class InstagramPostsService {
    * and caption. */
   private weeklyPost(kind: PostKind, now: Date): CarouselPost {
     const window = postWindow(now);
+    const language = instagramLanguage();
     return {
       date: window.date,
       kind,
@@ -509,6 +512,7 @@ export class InstagramPostsService {
       window,
       reserved: newYearReservation(now, newYearSchedules()),
       look: 'standard',
+      language,
       minEvents: MIN_EVENTS_PER_POST,
       pick: (candidates) => ({
         events: pickEvents(candidates, kind, maxEventsPerPost()),
@@ -517,11 +521,11 @@ export class InstagramPostsService {
         held: { shownToday: 0, coolingDown: 0 },
         unshown: candidates.length,
       }),
-      caption: ({ events }) => buildCaption(kind, events, window),
+      caption: ({ events }) => buildCaption(kind, events, window, language),
       cover: ({ events }) => ({
         type: 'cover',
         kind,
-        dateRange: formatDateRange(window),
+        dateRange: formatDateRange(window, language),
         eventCount: events.length,
         groups: groupsOf(events),
       }),
@@ -541,6 +545,7 @@ export class InstagramPostsService {
     const campaign = newYearCampaign(now);
     const window = newYearPostWindow(now, campaign);
     const cooldowns = newYearCooldowns();
+    const language = instagramLanguage();
     const date = calendarDateInZone(now, POST_TIME_ZONE);
     const name = slot?.key ?? 'manual';
     const at = slot?.at ?? now;
@@ -570,6 +575,7 @@ export class InstagramPostsService {
       window,
       reserved: null,
       look: 'new-year',
+      language,
       minEvents: NEW_YEAR_MIN_POST_EVENTS,
       pick: (candidates) => {
         const tiers = newYearTiers(
@@ -594,14 +600,14 @@ export class InstagramPostsService {
         };
       },
       caption: ({ events, theme }) =>
-        buildNewYearCaption(events, { campaign, window, at, theme }),
+        buildNewYearCaption(events, { campaign, window, at, theme, language }),
       cover: ({ events, theme }) => ({
         type: 'new-year-cover',
         year: campaign.year + 1,
         newYearsDay: isNewYearsDay(window.from, campaign),
-        theme: theme ? NEW_YEAR_THEMES[theme].title : null,
-        dateRange: newYearDateRange(window, campaign),
-        countdown: newYearCountdown(at, campaign),
+        theme: theme ? COPY[language].newYear.themes[theme] : null,
+        dateRange: newYearDateRange(window, campaign, language),
+        countdown: newYearCountdown(at, campaign, language),
         eventCount: events.length,
         groups: groupsOf(events),
       }),
@@ -1046,6 +1052,7 @@ export class InstagramPostsService {
         slide,
         { number: index + 1, total: slides.length },
         post.look,
+        post.language,
       );
       const imageUrl = await this.r2Service.uploadBuffer(
         `${folder}${String(index + 1).padStart(2, '0')}.jpg`,

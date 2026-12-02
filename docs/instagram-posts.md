@@ -22,6 +22,10 @@ The daily Reels and TikTok videos reuse these pieces but keep their own
 history, so a reel may show an event a story showed:
 [social-videos.md](social-videos.md).
 
+All of them write in one language, Serbian unless `INSTAGRAM_LANGUAGE`
+says otherwise ([Language](#language)), and put the venues with the most
+Instagram followers first ([Venue followers](#venue-followers)).
+
 ## Weekly posts
 
 ### Schedule
@@ -64,9 +68,11 @@ history, so a reel may show an event a story showed:
   events with their title ([publishing history](#publishing-history)). So
   Tuesday's culture post doesn't repeat the culture events of Monday's week
   post, and a post doesn't repeat what the morning's stories showed.
-- Events more guests are going to come first; among equals, events on days
-  the post has fewer events on, so that a post isn't all Thursday while
-  nobody has joined anything yet. A venue appears once, and so does a title.
+- Events at venues with more Instagram followers come first
+  ([Venue followers](#venue-followers)), then events more guests are going
+  to; among equals, events on days the post has fewer events on, so that a
+  post isn't all Thursday while nobody has joined anything yet. A venue
+  appears once, and so does a title.
   The week's post takes the groups in turn, so the bars, which have about two
   thirds of a week's events, don't fill it.
 - A post has at most `INSTAGRAM_POSTS_MAX_SLIDES` slides (default 10: 8
@@ -96,6 +102,9 @@ history, so a reel may show an event a story showed:
   ones, such as the ticket capybara since 2 December 2026, are scaled down
   to fit 800 px when they load. `xmas/` has the same capybaras in Santa
   hats, under the same names, for the [New Year campaign](#new-year-campaign).
+- The logo is drawn in the host website's colours (`brand.ts`): purple
+  (`#6747f7`) hearts and eyes, cut out in the website's dark background
+  (`#18181b`), as `apps/host/components/common/logo.tsx` draws it.
 - Event pictures are the stored 500×375 copies, shown at 840×630, so they are
   a little soft, and posters are cropped to 4:3 as they were at import.
 - The slides are stored in R2 under `instagram-posts/<date>-<kind>-<run>/`
@@ -228,13 +237,16 @@ Looked at on 27 November 2026 through Apify:
   slot is skipped: stories never repeat an event.
 - **How many:** two or three, at random each run (`INSTAGRAM_STORIES_EVENTS`:
   `2-3`, or one number such as `3`; at most 10).
-- **Picked at random, for variety:** never two events at one venue or with
-  one title; each pick from a group (bars, taverns, clubs, food, culture)
-  the run hasn't shown yet when there is one, and at a venue the last day's
-  stories didn't show when there is one. A pick takes a group at random,
+- **Picked by followers, then at random, for variety:** never two events
+  at one venue or with one title; each pick from a group (bars, taverns,
+  clubs, food, culture) the run hasn't shown yet when there is one, and at
+  a venue the last day's stories didn't show when there is one. Among
+  those, a pick takes the events of the venues with the most Instagram
+  followers ([Venue followers](#venue-followers)), then a group at random,
   then a venue in it, then one of its events, so the bars, which have most
   of the events, don't fill the stories, and a venue with ten events has
-  the chance of one with a single event.
+  the chance of one with a single event. While no venue's followers are
+  known, every venue ranks alike and the picks are at random.
 - **Supply:** a weekend has about 140 eligible events in 48 hours; weekdays
   before Monday's scrape have 7 to 11 (26 November 2026). Nine stories a day
   use the weekday ones up within a day or so, and the stories then skip
@@ -358,22 +370,24 @@ posts 18:05.
   1. events never shown, in either format;
   2. events never shown in this format, shown only in the other one;
   3. events this format showed before, once their cooldown is over, those
-     shown longest ago first.
+     shown longest ago first, then those at venues with more followers.
 
   An act listed at two venues counts as one: an event whose title another
   shown event has counts as shown.
 - **Never twice a day:** an event shown today, in a carousel or a story, is
   left for another day.
-- **A carousel** takes up to its slot's events, a venue and an act once.
-  When enough never-shown events fit one theme, it is that theme's (see
+- **A carousel** takes up to its slot's events, a venue and an act once,
+  the venues with more followers first. When enough never-shown events fit
+  one theme, it is that theme's (see
   below); otherwise it takes every group in turns, like the week's post,
   and spreads its picks over the eve's afternoon matinées (before 17:00),
   the eve's night (to 05:00 on New Year's Day), live music and New Year's
   Day. A theme never costs a never-shown event its place. With fewer events
   to show it goes out smaller, down to 2; with fewer still the slot is
   skipped (`not-enough-events`, not a failure).
-- **Stories** take each tier at random, as the daily ones do, preferring
-  groups the run hasn't shown and venues the last day's stories didn't.
+- **Stories** take each tier as the daily ones do: the most-followed
+  venues first, then at random, preferring groups the run hasn't shown and
+  venues the last day's stories didn't.
   With nothing to show, the slot is skipped (`nothing-to-publish`).
 - **Supply:** on 2 December 2026 the database had no events after 20
   December. EventZeka listed 107 events on New Year's Eve, 64 of them
@@ -461,7 +475,9 @@ own. A carousel without a theme is "New Year's Eve in Belgrade".
   Join your party on Tulum…") and
   `#beograd #belgrade #tulumapp #novagodina #doceknovegodine`. The two New
   Year hashtags haven't been checked against what Belgrade's venues use.
-- English, and awaiting approval, like the rest.
+- In `INSTAGRAM_LANGUAGE`, Serbian by default ([Language](#language)):
+  "Dočekaj 2027", "Još 28 dana", "Doček u klubu", "Nova godina. Novi
+  ljudi. Pronađi svoj vajb."; the words await approval, like the rest.
 
 ### API use and the publishing limit
 
@@ -515,6 +531,62 @@ theme, link), `slot-skipped` (with its reason), `not-enough-events`,
 `cooldown` (events held back), `publishing-limit` and `quota-not-read`. Its
 stories also log the stories' own lines, with slots named
 `new-year:<slot>`.
+
+## Language
+
+`INSTAGRAM_LANGUAGE` sets the language of the weekly posts' slides and
+captions, the stories, the New Year campaign and the daily videos (their
+titles, calls to action, Reels captions and TikTok captions): `RS` (or
+`SR`) for Serbian, `EN` for English and `RU` for Russian, the keys the
+app's language setting uses, in any case. Unset, or anything else, means
+Serbian.
+
+- Serbian is written in Latin script and says "ti" to the reader, Russian
+  says "вы", as the app does.
+- The words are in `instagram-copy.ts` (posts, stories and the campaign)
+  and `apps/api/src/social-videos/social-video-copy.ts` (the videos').
+- Dates follow the language: "Pet 4. dec", "26–29. nov" and "30. nov –
+  6. dec" in Serbian, "Пт, 4 дек." and "26–29 нояб." in Russian. Counts
+  take the word's right form: "1 događaj", "5 događaja"; "1 событие",
+  "3 события", "5 событий".
+- Captions put 📍 between an event and its venue in Serbian and Russian,
+  where English says "at". The hashtags stay the same in every language:
+  they are the ones Belgrade's venues use.
+- Satori can't measure text, so the slides estimate it (`textEms` in
+  `instagram-slides.ts`): the lines that are longer in Serbian or Russian
+  (the week's cover, the campaign cover's greeting, the closing slide and
+  the group chips) take a smaller size to stay on one line, and a story's
+  button takes two lines ("Pridruži se na / tulum-app.com") when one would
+  reach the capybara.
+- Titles and venue names stay as the sources wrote them.
+- The Serbian and Russian words, like the English ones, await approval.
+
+## Venue followers
+
+`venue_contacts.instagram_followers`
+(`migrations/20261202201116_venue_contacts_instagram_followers.sql`) holds
+how many followers a venue's Instagram account had when it was last read,
+and `instagram_followers_updated_at` when. Null while unknown, which
+counts as none.
+
+- **First:** a weekly post and the campaign's carousels rank their
+  candidates by the venue's followers, then by guests going; a run of
+  stories, the campaign's stories and the daily video take the
+  most-followed venues of each tier first, then pick at random among them.
+  Every run still shows a venue once, and an act once.
+- **Filled once** on 2 December 2026 by
+  `data-fixes/20261202_instagram_followers.sql`, from Apify's Instagram
+  profile scraper (`apify/instagram-profile-scraper`): of the 589 accounts
+  of 590 venue contacts, 239 came from the venue picture job's runs of 24
+  November to 2 December and 332 from a run on 2 December ($0.90); 18 gave
+  nothing (renamed, removed or private) and stay null. Lafayette has the
+  most, 112,322.
+- **To apply:** run the migration, then the data fix, in the SQL editor
+  (agents can't). Until the migration is applied, the API reads the events
+  without the column and logs a warning on each read, so every venue ranks
+  alike.
+- **Not refreshed yet:** a job will update the counts; until then they
+  stay as read on 2 December.
 
 ## Publishing history
 
@@ -583,8 +655,11 @@ it again, or for another account:
    step 6 (without it, the API asks Meta for it). From then on the schedule
    posts by itself; the first post goes out at the next scheduled 18:05, or
    now with `POST /instagram-posts/publish?kind=<kind>`. Optional:
+   `INSTAGRAM_LANGUAGE` (`RS` by default, `EN` or `RU`),
    `INSTAGRAM_POSTS_SCHEDULE`, `INSTAGRAM_POSTS_MAX_SLIDES` and
-   `INSTAGRAM_GRAPH_API_VERSION`.
+   `INSTAGRAM_GRAPH_API_VERSION`. Apply the followers' migration and data
+   fix ([Venue followers](#venue-followers)) for the most-followed venues
+   to come first.
 9. **Stories.** Apply the publishing history's migration (see above); the
    stories use the same token and start at the next slot. Optional:
    `INSTAGRAM_STORIES_SCHEDULE`, `INSTAGRAM_STORIES_EVENTS` and
@@ -620,7 +695,9 @@ it again, or for another account:
 - A location on posts: @belgradish tags one on nearly every post. The API
   takes a `location_id`, the ID of a Facebook Page with a location, which
   hasn't been looked up.
-- English only; the caption, slide and story text await approval.
+- A job that refreshes the venues' followers ([Venue
+  followers](#venue-followers)).
+- Approval of the caption, slide and story text, in all three languages.
 - Link stickers on stories: Instagram's API doesn't publish stickers.
 - Story metrics (views, link taps): not read yet. Meta keeps them for 24
   hours only.

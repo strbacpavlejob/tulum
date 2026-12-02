@@ -7,6 +7,7 @@ import {
   buildReelCaption,
   buildTikTokCaption,
   CaptionEvent,
+  ctaOptions,
   parseTimeOfDay,
   parseVideoSchedule,
   pickTemplate,
@@ -16,6 +17,7 @@ import {
   sceneDay,
   themeEvents,
   themeOn,
+  titleOptions,
   videoKey,
   videoSubtitle,
   videoWindow,
@@ -103,6 +105,24 @@ describe('videoWindow', () => {
     expect(
       videoSubtitle('week', videoWindow('week', '2026-11-30', '12:00')),
     ).toBe('30 Nov – 6 Dec');
+  });
+
+  it('speaks Serbian and Russian', () => {
+    const tonight = videoWindow('tonight', '2026-12-05', '12:00');
+    const week = videoWindow('week', '2026-11-30', '12:00');
+    const publishAt = new Date('2026-12-05T11:00:00Z');
+
+    expect(videoSubtitle('tonight', tonight, 'sr')).toBe('Subota 5. dec');
+    expect(videoSubtitle('tonight', tonight, 'ru')).toBe('Суббота 5 дек.');
+    expect(videoSubtitle('week', week, 'sr')).toBe('30. nov – 6. dec');
+    expect(sceneDay('tonight', '2026-12-05T21:00:00Z', publishAt, 'sr')).toBe(
+      'Večeras',
+    );
+    expect(sceneDay('clubs', '2026-12-05T21:00:00Z', publishAt, 'ru')).toBe(
+      'Сб, 5 дек.',
+    );
+    expect(titleOptions('tonight', 'sr')).toContain('Gde večeras');
+    expect(ctaOptions('ru')).toContain('Находите события. Знакомьтесь.');
   });
 
   it("calls a tonight video's events by their evening", () => {
@@ -271,6 +291,28 @@ describe('captions', () => {
 
     expect(caption.length).toBeLessThanOrEqual(2200);
     expect(caption).toContain('tulum-app.com');
+  });
+
+  it('writes the captions in Serbian, with a pin before each venue', () => {
+    const serbian = events.map((event, i) => ({
+      ...event,
+      day: ['Pet 4. dec', 'Sub 5. dec'][i],
+    }));
+    const caption = buildReelCaption(
+      'clubs',
+      '2026-12-04',
+      '4–6. dec',
+      serbian,
+      null,
+      'sr',
+    );
+
+    expect(caption.split('\n')[1]).toBe('Klubovi i noćni život 🪩 4–6. dec');
+    expect(caption).toContain('🪩 Pet 4. dec · Techno 1 night 📍 @hangar.bg');
+    expect(caption).toContain('Na koji ideš? 👇');
+    expect(
+      buildTikTokCaption('clubs', '4–6. dec', serbian, null, 'sr'),
+    ).toContain('🍺 Sub 5. dec · Jazz 📍 Kafana');
   });
 
   it("doesn't @-tag on TikTok, where the venues' names are unknown", () => {

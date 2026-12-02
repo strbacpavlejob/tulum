@@ -4,6 +4,12 @@ import {
   zonedTimeToUtc,
 } from '../scrape/shared/scraper.helpers';
 import {
+  byLanguage,
+  capitalized,
+  COPY,
+  InstagramLanguage,
+} from './instagram-copy';
+import {
   byStart,
   GROUP_ORDER,
   POST_TIME_ZONE,
@@ -196,13 +202,15 @@ export function hasStoryTitle(event: Pick<PostEvent, 'title'>): boolean {
 }
 
 /**
- * Picks count events at random for a run's stories, as varied as they come:
- * never two at one venue or with one title, from a group the run hasn't
- * shown yet when there is one, and at a venue the last day's stories didn't
- * show when there is one. Each pick takes a group at random, then a venue
- * in it, then one of its events, so that the bars, which have most of the
- * events, don't fill the Stories. `picked` are the run's earlier picks;
- * only the new ones are returned, in date order.
+ * Picks count events for a run's stories, as varied as they come: never
+ * two at one venue or with one title, from a group the run hasn't shown yet
+ * when there is one, and at a venue the last day's stories didn't show when
+ * there is one. Among those, the venues with the most Instagram followers
+ * come first. Among equals (every venue, while no followers are known) a
+ * pick takes a group at random, then a venue in it, then one of its events,
+ * so that the bars, which have most of the events, don't fill the Stories.
+ * `picked` are the run's earlier picks; only the new ones are returned, in
+ * date order.
  */
 export function pickStoryEvents(
   events: readonly PostEvent[],
@@ -240,11 +248,13 @@ export function pickStoryEvents(
     ].find((candidates) => candidates.length > 0);
     if (!tier) break;
 
+    const most = Math.max(...tier.map((event) => event.venueFollowers ?? 0));
+    const top = tier.filter((event) => (event.venueFollowers ?? 0) === most);
     const group = randomOf(
-      GROUP_ORDER.filter((g) => tier.some((event) => event.group === g)),
+      GROUP_ORDER.filter((g) => top.some((event) => event.group === g)),
       random,
     );
-    const inGroup = tier.filter((event) => event.group === group);
+    const inGroup = top.filter((event) => event.group === group);
     const venueId = randomOf(
       [...new Set(inGroup.map((event) => event.venueId))],
       random,
@@ -280,22 +290,30 @@ const HOUR_FORMAT = new Intl.DateTimeFormat('en-GB', {
   hourCycle: 'h23',
 });
 
-const WEEKDAY_FORMAT = new Intl.DateTimeFormat('en-GB', {
-  timeZone: POST_TIME_ZONE,
-  weekday: 'long',
-});
+const WEEKDAY_FORMATS = byLanguage(
+  (locale) =>
+    new Intl.DateTimeFormat(locale, {
+      timeZone: POST_TIME_ZONE,
+      weekday: 'long',
+    }),
+);
 
 /** What a story calls its event's day: Tonight, Today, Tomorrow or Saturday. */
-export function storyDay(startsAt: string, now: Date): string {
+export function storyDay(
+  startsAt: string,
+  now: Date,
+  language: InstagramLanguage = 'en',
+): string {
+  const copy = COPY[language];
   const start = new Date(startsAt);
   const today = calendarDateInZone(now, POST_TIME_ZONE);
   const day = calendarDateInZone(start, POST_TIME_ZONE);
   const [hour, minute] = HOUR_FORMAT.format(start).split(':').map(Number);
 
-  if (day === today) return hour >= EVENING_HOUR ? 'Tonight' : 'Today';
+  if (day === today) return hour >= EVENING_HOUR ? copy.tonight : copy.today;
   const tomorrow = addCalendarDays(today, 1);
   // Midnight is what the sources store when they give no time.
   const smallHours = hour < NIGHT_ENDS_HOUR && (hour > 0 || minute > 0);
-  if (day === tomorrow) return smallHours ? 'Tonight' : 'Tomorrow';
-  return WEEKDAY_FORMAT.format(start);
+  if (day === tomorrow) return smallHours ? copy.tonight : copy.tomorrow;
+  return capitalized(WEEKDAY_FORMATS[language].format(start), language);
 }

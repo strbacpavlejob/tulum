@@ -31,6 +31,8 @@ export interface Look {
   highlightText: string;
   /** Secondary text, such as the venue. */
   soft: string;
+  /** The logo sits on a dark tile, as the base would swallow its purple. */
+  logoTile: boolean;
 }
 
 export const LOOKS: Record<VideoTemplate, Look> = {
@@ -42,6 +44,7 @@ export const LOOKS: Record<VideoTemplate, Look> = {
     highlight: VIOLET,
     highlightText: WHITE,
     soft: LILAC,
+    logoTile: false,
   },
   // Brighter, for daytime themes.
   pop: {
@@ -51,6 +54,7 @@ export const LOOKS: Record<VideoTemplate, Look> = {
     highlight: WHITE,
     highlightText: BRAND,
     soft: '#f5f0ff',
+    logoTile: true,
   },
 };
 

@@ -1,4 +1,11 @@
-import { afterEach, describe, expect, it, jest } from '@jest/globals';
+import {
+  afterEach,
+  beforeEach,
+  describe,
+  expect,
+  it,
+  jest,
+} from '@jest/globals';
 import * as downloads from '../common/download-picture';
 import { R2Service } from '../r2/r2.service';
 import { RedisService } from '../redis/redis.service';
@@ -17,11 +24,11 @@ import {
   InstagramNewYearService,
   NewYearShowing,
 } from './instagram-new-year.service';
-import { NEW_YEAR_THEMES } from './instagram-new-year-rules';
 import { InstagramPostsDataService } from './instagram-posts-data.service';
 import { InstagramPostsService, PostRecord } from './instagram-posts.service';
 import { PublishingQuota } from './instagram-publishing-budget';
 import * as slides from './instagram-slides';
+import { COPY } from './instagram-copy';
 import {
   Publication,
   PublicationFormat,
@@ -242,8 +249,14 @@ function promotedEvent(eventId: string, title: string): Publication {
 }
 
 describe('InstagramPostsService', () => {
+  // Most tests read the English copy; the language's own tests unset it.
+  beforeEach(() => {
+    process.env.INSTAGRAM_LANGUAGE = 'EN';
+  });
+
   afterEach(() => {
     jest.restoreAllMocks();
+    delete process.env.INSTAGRAM_LANGUAGE;
     delete process.env.INSTAGRAM_POSTS_SCHEDULE;
     delete process.env.INSTAGRAM_NEW_YEAR_POSTS;
     delete process.env.INSTAGRAM_NEW_YEAR_STORIES;
@@ -281,6 +294,33 @@ describe('InstagramPostsService', () => {
     expect(graph.publishCarousel).toHaveBeenCalledTimes(1);
     // The later run stopped before reading the events.
     expect(data.fetchEvents).toHaveBeenCalledTimes(1);
+  });
+
+  it('writes in INSTAGRAM_LANGUAGE, Serbian unless it says otherwise', async () => {
+    delete process.env.INSTAGRAM_LANGUAGE;
+    const serbian = setup();
+    const run = await serbian.service.publish('week', { now: MONDAY });
+
+    expect(run.caption).toContain('Ove nedelje u Beogradu ✨ 30. nov – 6. dec');
+    expect(serbian.render.mock.calls[0][0]).toMatchObject({
+      type: 'cover',
+      dateRange: '30. nov – 6. dec',
+    });
+    expect(serbian.render.mock.calls.every((call) => call[3] === 'sr')).toBe(
+      true,
+    );
+
+    process.env.INSTAGRAM_LANGUAGE = 'RU';
+    jest.restoreAllMocks();
+    const russian = setup();
+    const inRussian = await russian.service.publish('week', { now: MONDAY });
+
+    expect(inRussian.caption).toContain(
+      'На этой неделе в Белграде ✨ 30 нояб. – 6 дек.',
+    );
+    expect(russian.render.mock.calls.every((call) => call[3] === 'ru')).toBe(
+      true,
+    );
   });
 
   it('posts a cover, a slide per event with its venue tagged, and a closing slide', async () => {
@@ -656,7 +696,7 @@ describe('InstagramPostsService', () => {
         year: 2027,
         countdown: '28 days to go',
         eventCount: 5,
-        theme: run?.theme ? NEW_YEAR_THEMES[run.theme].title : null,
+        theme: run?.theme ? COPY.en.newYear.themes[run.theme] : null,
       });
       expect(render.mock.calls.at(-1)?.[0]).toEqual({
         type: 'new-year-closing',

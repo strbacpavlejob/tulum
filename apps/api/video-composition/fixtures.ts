@@ -133,6 +133,7 @@ export function previewProps(options: PreviewOptions): SocialVideoProps {
     theme: options.theme,
     title: options.title,
     subtitle: options.subtitle,
+    picks: `${events.length} picks`,
     cta: options.cta ?? 'Find events. Meet new people.',
     link: 'tulum-app.com',
     introMascot: options.animated?.intro

@@ -12,7 +12,7 @@ import type {
 import { Chip, Logo } from '../components/brand-marks';
 import { Mascot } from '../components/mascot';
 import { PopText } from '../components/pop-text';
-import { BRAND, SAFE, WHITE } from '../theme';
+import { BRAND, LOOKS, SAFE, WHITE } from '../theme';
 
 const HEARTS = 9;
 
@@ -51,7 +51,7 @@ export const OutroScene = ({
           transform: `scale(${logoIn * pulse})`,
         }}
       >
-        <Logo height={230} />
+        <Logo height={230} tile={LOOKS[template].logoTile} />
       </div>
       <div
         style={{

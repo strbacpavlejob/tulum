@@ -4,6 +4,12 @@ import {
   normalizeText,
   zonedTimeToUtc,
 } from '../scrape/shared/scraper.helpers';
+import {
+  byLanguage,
+  capitalized,
+  COPY,
+  InstagramLanguage,
+} from './instagram-copy';
 
 /*
  * The weekly Instagram posts' rules: which post goes out on which day, which
@@ -53,23 +59,6 @@ export const GROUP_ORDER: readonly EventGroup[] = [
   'culture',
   'food',
 ];
-
-export const GROUP_LABELS: Record<EventGroup, string> = {
-  bars: 'Bars',
-  taverns: 'Taverns',
-  clubs: 'Clubs & nightlife',
-  food: 'Restaurants & cafés',
-  culture: 'Concerts & culture',
-};
-
-/** The groups' names on the week's cover, where five have to fit a row. */
-export const GROUP_SHORT_LABELS: Record<EventGroup, string> = {
-  bars: 'Bars',
-  taverns: 'Taverns',
-  clubs: 'Clubs',
-  food: 'Food',
-  culture: 'Culture',
-};
 
 export const GROUP_EMOJI: Record<EventGroup, string> = {
   bars: '🍸',
@@ -200,6 +189,8 @@ export interface PostEvent {
   group: EventGroup;
   /** The venue's Instagram username, tagged on its slide; null when unknown. */
   instagramHandle: string | null;
+  /** Its Instagram followers, 0 when unknown: venues with more come first. */
+  venueFollowers?: number;
   /** Guests going (tickets). */
   guestCount: number;
   /** The event's tags, as the source gave them (the videos match music to them). */
@@ -233,12 +224,12 @@ export function eventDate(event: Pick<PostEvent, 'startsAt'>): string {
 }
 
 /**
- * The events a post shows, at most maxEvents, in date order. Events more
- * guests are going to come first; among equals, ones on a day the post has
- * fewer events on, so that a post isn't all Thursday while nobody has joined
- * anything yet (`spreadBy` can spread them over something else than days).
- * A venue appears once, and so does a title: the same act is often listed
- * at several venues. The week's post takes the groups in turn, so the bars,
+ * The events a post shows, at most maxEvents, in date order. Events at
+ * venues with more Instagram followers come first, then events more guests
+ * are going to; among equals, ones on a day the post has fewer events on
+ * (`spreadBy` can spread them over something else than days). A venue
+ * appears once, and so does a title: the same act is often listed at
+ * several venues. The week's post takes the groups in turn, so the bars,
  * which have most of the week's events, don't fill it.
  */
 export function pickEvents(
@@ -263,6 +254,7 @@ export function pickEvents(
   const isNew = (event: PostEvent) =>
     !venues.has(event.venueId) && !titles.has(titleKey(event.title));
   const rank = (a: PostEvent, b: PostEvent) =>
+    byFollowers(a, b) ||
     b.guestCount - a.guestCount ||
     (perDay.get(dayOf.get(a.id)) ?? 0) - (perDay.get(dayOf.get(b.id)) ?? 0) ||
     byStart(a, b);
@@ -298,6 +290,14 @@ export function titleKey(title: string): string {
   );
 }
 
+/** Events at venues with more Instagram followers first. */
+export function byFollowers(
+  a: Pick<PostEvent, 'venueFollowers'>,
+  b: Pick<PostEvent, 'venueFollowers'>,
+): number {
+  return (b.venueFollowers ?? 0) - (a.venueFollowers ?? 0);
+}
+
 /** Events in date order. */
 export function byStart(a: PostEvent, b: PostEvent): number {
   return (
@@ -329,12 +329,15 @@ export function withoutPromoted<T extends Pick<PostEvent, 'id' | 'title'>>(
   );
 }
 
-const DAY_FORMAT = new Intl.DateTimeFormat('en-GB', {
-  timeZone: POST_TIME_ZONE,
-  weekday: 'short',
-  day: 'numeric',
-  month: 'short',
-});
+const DAY_FORMATS = byLanguage(
+  (locale) =>
+    new Intl.DateTimeFormat(locale, {
+      timeZone: POST_TIME_ZONE,
+      weekday: 'short',
+      day: 'numeric',
+      month: 'short',
+    }),
+);
 
 const TIME_FORMAT = new Intl.DateTimeFormat('en-GB', {
   timeZone: POST_TIME_ZONE,
@@ -343,15 +346,24 @@ const TIME_FORMAT = new Intl.DateTimeFormat('en-GB', {
   hourCycle: 'h23',
 });
 
-const CALENDAR_DATE_FORMAT = new Intl.DateTimeFormat('en-GB', {
-  timeZone: 'UTC',
-  day: 'numeric',
-  month: 'short',
-});
+const CALENDAR_DATE_FORMATS = byLanguage(
+  (locale) =>
+    new Intl.DateTimeFormat(locale, {
+      timeZone: 'UTC',
+      day: 'numeric',
+      month: 'short',
+    }),
+);
 
-/** "Fri 4 Dec", the event's day in Belgrade. */
-export function formatDay(startsAt: string): string {
-  return DAY_FORMAT.format(new Date(startsAt));
+/** "Fri 4 Dec", "Pet 4. dec", "Пт, 4 дек.": the event's day in Belgrade. */
+export function formatDay(
+  startsAt: string,
+  language: InstagramLanguage = 'en',
+): string {
+  return capitalized(
+    DAY_FORMATS[language].format(new Date(startsAt)),
+    language,
+  );
 }
 
 /** "22:00", the event's start in Belgrade. */
@@ -359,18 +371,21 @@ export function formatTime(startsAt: string): string {
   return TIME_FORMAT.format(new Date(startsAt));
 }
 
-/** The days a post covers: "26 – 29 Nov", "30 Nov – 6 Dec" or "29 Nov". */
+/**
+ * The days a post covers: "26 – 29 Nov", "30 Nov – 6 Dec" or "29 Nov"; in
+ * Serbian "26–29. nov", "30. nov – 6. dec". Intl's own ranges add the year.
+ */
 export function formatDateRange(
   window: Pick<PostWindow, 'date' | 'lastDate'>,
+  language: InstagramLanguage = 'en',
 ): string {
+  const format = CALENDAR_DATE_FORMATS[language];
   const first = new Date(`${window.date}T12:00Z`);
-  const last = CALENDAR_DATE_FORMAT.format(
-    new Date(`${window.lastDate}T12:00Z`),
-  );
+  const last = format.format(new Date(`${window.lastDate}T12:00Z`));
   if (window.date === window.lastDate) return last;
   return window.date.slice(0, 7) === window.lastDate.slice(0, 7)
-    ? `${first.getUTCDate()} – ${last}`
-    : `${CALENDAR_DATE_FORMAT.format(first)} – ${last}`;
+    ? COPY[language].sameMonthRange(first.getUTCDate(), last)
+    : `${format.format(first)} – ${last}`;
 }
 
 /* Instagram's "fancy" letters: bold, italic or script ones (𝐓𝐫𝐚𝐧𝐳𝐢𝐭), circled
@@ -415,26 +430,6 @@ const HASHTAGS: Record<PostKind, string[]> = {
   culture: ['#livemusic', '#koncert'],
 };
 
-/*
- * The caption's first line, the one the feed shows before "more": an ask to
- * send or save the post, in capitals, the way @belgradish's most liked lists
- * open. Sends and saves bring a post to people who don't follow the account.
- * The asks take turns by day.
- */
-const CAPTION_HOOKS = [
-  'SEND THIS TO YOUR CREW 👯',
-  'SAVE THE LIST 📌',
-  'SEND THIS TO YOUR GROUP CHAT 💬',
-];
-
-/* Asks for a swipe to the end and a comment, and a tagged friend sees the
- * post too. */
-const CAPTION_QUESTION =
-  "Made it to the last slide? Tag who you're going with 👇";
-
-export const CAPTION_CLOSING =
-  'Join an event on Tulum, check in when you get there and meet the people who are there too 👉 tulum-app.com';
-
 /**
  * The post's caption: an ask to send or save it, what it covers, a line per
  * event with the venue's Instagram tagged, an ask to tag a friend, how Tulum
@@ -445,20 +440,25 @@ export function buildCaption(
   kind: PostKind,
   events: readonly PostEvent[],
   window: PostWindow,
+  language: InstagramLanguage = 'en',
 ): string {
-  const range = formatDateRange(window);
+  const copy = COPY[language];
+  const range = formatDateRange(window, language);
   const heading =
     kind === 'week'
-      ? `This week in Belgrade ✨ ${range}`
-      : `${GROUP_LABELS[kind]} in Belgrade this week ${GROUP_EMOJI[kind]} ${range}`;
+      ? copy.weekHeading(range)
+      : copy.groupHeading(kind, GROUP_EMOJI[kind], range);
   // One line break, so that the feed shows the heading under the ask.
-  const opening = `${captionHook(window.date)}\n${heading}`;
+  const opening = `${captionHook(window.date, copy.captionHooks)}\n${heading}`;
   const hashtags = [...COMMON_HASHTAGS, ...HASHTAGS[kind]].join(' ');
-  return captionWithEvents(opening, events, [
-    CAPTION_QUESTION,
-    CAPTION_CLOSING,
-    hashtags,
-  ]);
+  // The question asks for a swipe to the end and a comment, and a tagged
+  // friend sees the post too.
+  return captionWithEvents(
+    opening,
+    events,
+    [copy.question, copy.closingLine, hashtags],
+    language,
+  );
 }
 
 /**
@@ -471,8 +471,11 @@ export function captionWithEvents(
   opening: string,
   events: readonly PostEvent[],
   rest: readonly string[],
-  when: (event: PostEvent) => string = (event) => formatDay(event.startsAt),
+  language: InstagramLanguage = 'en',
+  when: (event: PostEvent) => string = (event) =>
+    formatDay(event.startsAt, language),
 ): string {
+  const separator = COPY[language].venueSeparator;
   let mentions = 0;
   const lines = events.map((event) => {
     const tagged = event.instagramHandle !== null && mentions < MAX_MENTIONS;
@@ -480,7 +483,7 @@ export function captionWithEvents(
     const venue = tagged
       ? `@${event.instagramHandle}`
       : captionText(event.venueName);
-    return `${GROUP_EMOJI[event.group]} ${when(event)} · ${captionText(event.title)} at ${venue}`;
+    return `${GROUP_EMOJI[event.group]} ${when(event)} · ${captionText(event.title)}${separator}${venue}`;
   });
 
   const caption = (eventLines: string[]) =>
@@ -491,10 +494,16 @@ export function captionWithEvents(
   return caption(lines);
 }
 
-/* The ask a post made on `date` (YYYY-MM-DD) opens with. */
-function captionHook(date: string): string {
+/*
+ * The ask a post made on `date` (YYYY-MM-DD) opens with: the caption's first
+ * line, the one the feed shows before "more". It asks to send or save the
+ * post, in capitals, the way @belgradish's most liked lists open: sends and
+ * saves bring a post to people who don't follow the account. The asks take
+ * turns by day.
+ */
+function captionHook(date: string, hooks: readonly string[]): string {
   const day = Math.floor(Date.parse(`${date}T00:00:00Z`) / 86_400_000);
-  return CAPTION_HOOKS[day % CAPTION_HOOKS.length];
+  return hooks[day % hooks.length];
 }
 
 /* A title or venue name in the caption: on one line, without @ or #, and

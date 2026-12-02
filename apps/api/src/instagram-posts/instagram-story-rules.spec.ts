@@ -192,6 +192,25 @@ describe('pickStoryEvents', () => {
     }
   });
 
+  it('takes the venues with the most Instagram followers first, one event each', () => {
+    const followed = [
+      event({ id: 'small-bar', venueFollowers: 300 }),
+      event({ id: 'big-bar', venueId: 'big', venueFollowers: 90_000 }),
+      event({ id: 'big-bar-2', venueId: 'big', venueFollowers: 90_000 }),
+      event({ id: 'club', group: 'clubs', venueFollowers: 20_000 }),
+      event({ id: 'gig', group: 'culture' }),
+      event({ id: 'big-club', group: 'clubs', venueId: 'big' }),
+    ];
+    for (let seed = 1; seed <= 20; seed++) {
+      const picks = pickStoryEvents(followed, 3, { random: seeded(seed) });
+      const ids = picks.map((e) => e.id);
+      expect(ids).toHaveLength(3);
+      expect(ids.filter((id) => id.startsWith('big-bar'))).toHaveLength(1);
+      // A new group comes before more followers in a group already shown.
+      expect(ids).toEqual(expect.arrayContaining(['club', 'gig']));
+    }
+  });
+
   it("prefers venues the last day's stories didn't show, but uses them when it must", () => {
     const bars = [
       event({ id: 'shown', venueId: 'recent' }),
@@ -267,5 +286,26 @@ describe('storyDay', () => {
     // 01:30 and 00:00 on Saturday in Belgrade.
     expect(storyDay('2026-11-28T00:30:00Z', now)).toBe('Tonight');
     expect(storyDay('2026-11-27T23:00:00Z', now)).toBe('Tomorrow');
+  });
+
+  it('speaks Serbian and Russian', () => {
+    const starts = [
+      '2026-11-27T19:00:00Z',
+      '2026-11-27T12:00:00Z',
+      '2026-11-28T19:00:00Z',
+      '2026-11-29T19:00:00Z',
+    ];
+    expect(starts.map((start) => storyDay(start, now, 'sr'))).toEqual([
+      'Večeras',
+      'Danas',
+      'Sutra',
+      'Nedelja',
+    ]);
+    expect(starts.map((start) => storyDay(start, now, 'ru'))).toEqual([
+      'Сегодня вечером',
+      'Сегодня',
+      'Завтра',
+      'Воскресенье',
+    ]);
   });
 });

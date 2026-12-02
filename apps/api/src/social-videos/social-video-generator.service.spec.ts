@@ -240,6 +240,39 @@ describe('SocialVideoGeneratorService', () => {
     expect(result.video.events.map((e) => e.id)).toEqual(['a', 'b', 'c', 'd']);
   });
 
+  it('speaks INSTAGRAM_LANGUAGE, Serbian unless it says otherwise', async () => {
+    const serbian = setup();
+    const result = await serbian.generate();
+
+    expect(serbian.props()).toMatchObject({
+      title: 'Koncerti i kultura ove nedelje',
+      subtitle: '1–6. dec',
+      picks: '4 događaja',
+      cta: 'Pronađi događaje. Upoznaj nove ljude.',
+    });
+    expect(serbian.props().events[0]).toMatchObject({
+      groupLabel: 'Koncerti i kultura',
+      day: 'Sre 2. dec',
+    });
+    if (result.outcome !== 'rendered') throw new Error(result.outcome);
+    expect(result.video.captions.instagram).toContain(
+      '🎟️ Sre 2. dec · Event a 📍 @handle.a',
+    );
+
+    process.env.INSTAGRAM_LANGUAGE = 'EN';
+    try {
+      const english = setup();
+      await english.generate();
+      expect(english.props()).toMatchObject({
+        title: 'Concerts & culture this week',
+        subtitle: '1 – 6 Dec',
+        picks: '4 picks',
+      });
+    } finally {
+      delete process.env.INSTAGRAM_LANGUAGE;
+    }
+  });
+
   it('keeps each poster whole, with its own size', async () => {
     const { generate, props, jobs } = setup();
 

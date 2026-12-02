@@ -116,8 +116,10 @@ attached by Instagram, like one picked in the app.
   "This week in Belgrade", logged as `theme-fallback`); it is given up only
   when the week has too few too (`render_status` abandoned, "too few
   events"). Three events make 15 seconds, four 18.5 and five 22.
-- **Which:** picked at random as the Stories pick: never two at one venue or
-  with one title, groups in turn, venues of the last day's videos last.
+- **Which:** picked as the Stories pick: never two at one venue or with one
+  title, groups in turn, venues of the last day's videos last, the venues
+  with the most Instagram followers first, then at random
+  ([venue followers](instagram-posts.md#venue-followers)).
   Events with a picture of their own come before ones showing their venue's.
   An event whose poster won't download is swapped for another.
 - **No repeats:** an event shown in an earlier video (in the last two weeks)
@@ -135,12 +137,20 @@ attached by Instagram, like one picked in the app.
   Reels spec (which forbids edit lists) and TikTok's. FFmpeg writes edit lists
   for the encoder delay, so the worker copies the file once more without them.
 - **Intro** (2 s): the brand, a title from the theme's list (never the
-  previous video's), the days it covers, "5 picks", and the intro capybara.
+  previous video's), the days it covers, how many events ("5 događaja"),
+  and the intro capybara.
 - **Event** (4 s each): the group's chip and "2/5", the whole poster on a
   card over a faint blur of itself (never cropped: any shape fits), the
   title, venue, day and time, and the capybara for the venue type.
-- **Outro** (3 s): the logo, a call to action from a list ("Find events.
-  Meet new people."), tulum-app.com on a pill, hearts and a capybara.
+- **Outro** (3 s): the logo, a call to action from a list ("Pronađi
+  događaje. Upoznaj nove ljude."), tulum-app.com on a pill, hearts and a
+  capybara.
+- **Words** in `INSTAGRAM_LANGUAGE`, the posts' language: Serbian unless
+  it says `EN` or `RU` ([language](instagram-posts.md#language)). The
+  titles, calls to action and captions are in `social-video-copy.ts`.
+- **The logo** in the host website's colours, as on the posts: purple, cut
+  out in the website's dark background. The pop look, whose background is
+  purple, sets it on a dark tile.
 - Half-second transitions; with a library track's tempo, scene lengths
   become whole beats, every cut lands on a beat, and the track starts where
   its first beat meets the first cut (`video-timeline.ts`). A reel with
@@ -661,7 +671,8 @@ to Railway (main). Before that:
 ## Not built yet
 
 - Collaborators and a location on reels (the posts have them off by default).
-- Serbian captions and titles; the copy is English and awaits approval.
+- Approval of the titles, calls to action and captions, in all three
+  languages.
 - Reading reels' insights.
 - Pinning chosen Instagram tracks to a style (only searches can be set).
 - Setting where Instagram's track starts: the Audio API has no field for it.
