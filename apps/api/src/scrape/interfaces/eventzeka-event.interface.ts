@@ -18,6 +18,11 @@ export interface EventZekaCard {
   time?: string;
   /** "confirmed" when the time comes from the announcement, else "unknown". */
   timeStatus?: string;
+  /**
+   * The venue's opening hours that day, "23:30–04:00", which the site shows
+   * when the time isn't announced. Only day pages carry it.
+   */
+  venueHoursLabel?: string;
   venue: string;
   venueId: string;
   /** Mostly "venue"; also "club", "culture", "restaurant/cafe". */
