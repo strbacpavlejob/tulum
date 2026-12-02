@@ -1,4 +1,11 @@
-import { afterEach, describe, expect, it, jest } from '@jest/globals';
+import {
+  afterEach,
+  beforeEach,
+  describe,
+  expect,
+  it,
+  jest,
+} from '@jest/globals';
 import * as downloads from '../common/download-picture';
 import { R2Service } from '../r2/r2.service';
 import { RedisService } from '../redis/redis.service';
@@ -37,6 +44,7 @@ const minutes = (n: number) => new Date(AT_10.getTime() + n * 60_000);
 const SLOT_KEY = 'instagram-stories:slot:2026-11-27T10:00';
 const BUCKET = 'https://img.tulum-app.com/';
 const ENV_KEYS = [
+  'INSTAGRAM_LANGUAGE',
   'INSTAGRAM_STORIES_SCHEDULE',
   'INSTAGRAM_STORIES_EVENTS',
   'INSTAGRAM_STORIES_WINDOW_HOURS',
@@ -291,9 +299,36 @@ function setup({
 }
 
 describe('InstagramStoriesService', () => {
+  // Most tests read the English copy; the language's own tests unset it.
+  beforeEach(() => {
+    process.env.INSTAGRAM_LANGUAGE = 'EN';
+  });
+
   afterEach(() => {
     jest.restoreAllMocks();
     for (const key of ENV_KEYS) delete process.env[key];
+  });
+
+  it('labels the stories in INSTAGRAM_LANGUAGE, Serbian unless it says otherwise', async () => {
+    delete process.env.INSTAGRAM_LANGUAGE;
+    const serbian = setup();
+    const run = await serbian.service.publishDueStories(AT_10);
+
+    expect(run?.stories.length).toBeGreaterThan(0);
+    for (const story of run!.stories) {
+      expect(['Večeras', 'Danas', 'Sutra']).toContain(story.day);
+    }
+    expect(serbian.render.mock.calls.every((call) => call[2] === 'sr')).toBe(
+      true,
+    );
+
+    process.env.INSTAGRAM_LANGUAGE = 'ru';
+    jest.restoreAllMocks();
+    const russian = setup();
+    await russian.service.publishDueStories(AT_10);
+    expect(russian.render.mock.calls.every((call) => call[2] === 'ru')).toBe(
+      true,
+    );
   });
 
   it("publishes the slot's stories at 10:00, and marks each event once Instagram confirms it", async () => {
@@ -713,6 +748,19 @@ describe('InstagramStoriesService', () => {
         status: 'published',
       };
     }
+
+    it("labels the campaign's stories in INSTAGRAM_LANGUAGE, Serbian unless it says otherwise", async () => {
+      delete process.env.INSTAGRAM_LANGUAGE;
+      const { service, render } = setup({ events: newYearEvents(16) });
+
+      const run = await service.publishDueNewYearStories(FIRST);
+
+      expect(run?.stories.map((s) => s.day)).toEqual([
+        'Doček Nove godine',
+        'Doček Nove godine',
+      ]);
+      expect(render.mock.calls.every((call) => call[2] === 'sr')).toBe(true);
+    });
 
     it("publishes the slot's two never-shown stories at 19:00 on 3 December, in the campaign's look", async () => {
       const { service, data, history, graph, redis, render, uploads, newYear } =

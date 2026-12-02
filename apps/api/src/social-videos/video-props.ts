@@ -96,6 +96,8 @@ export type SocialVideoProps = {
   title: string;
   /** Under the title: the days the video covers, e.g. "30 Nov – 6 Dec". */
   subtitle: string;
+  /** How many events it shows, on the intro's pill: "5 picks". */
+  picks: string;
   /** The outro's call to action. */
   cta: string;
   /** The outro's address, "tulum-app.com". */

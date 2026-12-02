@@ -39,7 +39,10 @@ function row(
   };
 }
 
-function setup(events: unknown[]) {
+function setup(
+  events: unknown[],
+  { followersColumn = true }: { followersColumn?: boolean } = {},
+) {
   const calls: Call[] = [];
   const fetch = (input: string | URL | Request, init?: RequestInit) => {
     const url = new URL(
@@ -53,11 +56,27 @@ function setup(events: unknown[]) {
     const table = url.pathname.split('/').pop() ?? '';
     calls.push({ method, table, params: url.searchParams });
     const reply = method === 'GET' && table === 'events' ? events : [];
+    // As PostgREST answers before the followers' migration.
+    const missing =
+      !followersColumn &&
+      table === 'events' &&
+      url.searchParams.get('select')?.includes('instagram_followers');
     return Promise.resolve(
-      new Response(JSON.stringify(reply), {
-        status: 200,
-        headers: { 'Content-Type': 'application/json' },
-      }),
+      new Response(
+        JSON.stringify(
+          missing
+            ? {
+                code: '42703',
+                message:
+                  'column venue_contacts_1.instagram_followers does not exist',
+              }
+            : reply,
+        ),
+        {
+          status: missing ? 400 : 200,
+          headers: { 'Content-Type': 'application/json' },
+        },
+      ),
     );
   };
 
@@ -108,6 +127,46 @@ describe('InstagramPostsDataService', () => {
         instagramHandle: 'kptm.bar',
         guestCount: 0,
       }),
+    ]);
+  });
+
+  it("reads the venue's Instagram followers, none when unknown", async () => {
+    const { service, calls } = setup([
+      row('followed', 'club', {
+        venues: {
+          id: 'venue-followed',
+          name: 'Lafayette',
+          venue_type: 'club',
+          picture_url: null,
+          venue_contacts: {
+            instagram_handle: 'lafayette.belgrade',
+            instagram_followers: 112_322,
+          },
+        },
+      }),
+      row('unknown', 'bar'),
+    ]);
+
+    const events = await service.fetchEvents(FROM, UNTIL);
+
+    expect(calls[0].params.get('select')).toContain('instagram_followers');
+    expect(events.map((e) => [e.id, e.venueFollowers])).toEqual([
+      ['followed', 112_322],
+      ['unknown', 0],
+    ]);
+  });
+
+  it('reads the events without followers until their migration is applied', async () => {
+    const { service, calls } = setup([row('e1', 'bar')], {
+      followersColumn: false,
+    });
+
+    const events = await service.fetchEvents(FROM, UNTIL);
+
+    expect(calls.filter((call) => call.table === 'events')).toHaveLength(2);
+    expect(calls[1].params.get('select')).not.toContain('instagram_followers');
+    expect(events).toEqual([
+      expect.objectContaining({ id: 'e1', venueFollowers: 0 }),
     ]);
   });
 

@@ -74,7 +74,7 @@ export const SocialVideo = (props: SocialVideoProps) => {
               template={props.template}
               title={props.title}
               subtitle={props.subtitle}
-              eventCount={props.events.length}
+              picks={props.picks}
               mascot={props.introMascot}
             />
           </TransitionSeries.Sequence>

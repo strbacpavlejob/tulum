@@ -1,6 +1,11 @@
 import {
+  byLanguage,
+  capitalized,
+  COPY,
+  InstagramLanguage,
+} from '../instagram-posts/instagram-copy';
+import {
   byStart,
-  CAPTION_CLOSING,
   captionText,
   COMMON_HASHTAGS,
   EventGroup,
@@ -26,6 +31,7 @@ import {
   normalizeText,
   zonedTimeToUtc,
 } from '../scrape/shared/scraper.helpers';
+import { REEL_COPY } from './social-video-copy';
 import type { VideoTemplate, VideoTheme } from './video-props';
 
 /*
@@ -61,15 +67,6 @@ export const THEME_GROUPS: Record<VideoTheme, readonly EventGroup[]> = {
   tonight: GROUP_ORDER,
 };
 
-export const THEME_LABELS: Record<VideoTheme, string> = {
-  week: 'This week in Belgrade',
-  culture: 'Concerts & culture',
-  food: 'Restaurants & cafés',
-  bars: 'Bars & taverns',
-  clubs: 'Clubs & nightlife',
-  tonight: 'Where to go tonight',
-};
-
 const THEME_EMOJI: Record<VideoTheme, string> = {
   week: '✨',
   culture: '🎟️',
@@ -78,48 +75,6 @@ const THEME_EMOJI: Record<VideoTheme, string> = {
   clubs: '🪩',
   tonight: '🌙',
 };
-
-/* The intro's titles; a video never repeats the previous one's. */
-const TITLES: Record<VideoTheme, readonly string[]> = {
-  week: [
-    'This week in Belgrade',
-    "Events you shouldn't miss this week",
-    'Your week in Belgrade, sorted',
-  ],
-  culture: [
-    'Concerts & culture this week',
-    'Live music in Belgrade this week',
-    "Belgrade's stages this week",
-  ],
-  food: [
-    'Looking for your next date spot?',
-    'Where to eat out this week',
-    'Restaurants & cafés worth a visit',
-  ],
-  bars: [
-    'Bars & taverns this week',
-    'Where to drink in Belgrade',
-    'Your next round is here',
-  ],
-  clubs: [
-    'Belgrade nightlife this weekend',
-    'Where to dance this weekend',
-    'Clubs worth staying up for',
-  ],
-  tonight: [
-    'Where to go tonight',
-    'Your plans for tonight',
-    'Tonight in Belgrade',
-  ],
-};
-
-/* The outro's calls to action. */
-const CTAS: readonly string[] = [
-  'Find events. Meet new people.',
-  'Join an event. Meet who is there.',
-  'See who is going. Then go too.',
-  'Find events. Meet new people. Discover Tulum.',
-];
 
 export function isVideoTheme(value: unknown): value is VideoTheme {
   return (
@@ -214,22 +169,32 @@ export function videoWindow(
   return { date, lastDate: week.lastDate, publishAt, from, until: week.until };
 }
 
-const LONG_DAY = new Intl.DateTimeFormat('en-GB', {
-  timeZone: 'UTC',
-  weekday: 'long',
-  day: 'numeric',
-  month: 'short',
-});
+const LONG_DAYS = byLanguage(
+  (locale) =>
+    new Intl.DateTimeFormat(locale, {
+      timeZone: 'UTC',
+      weekday: 'long',
+      day: 'numeric',
+      month: 'short',
+    }),
+);
 
 /** Under the intro's title: "30 Nov – 6 Dec", or "Saturday 5 Dec" tonight. */
-export function videoSubtitle(theme: VideoTheme, window: VideoWindow): string {
+export function videoSubtitle(
+  theme: VideoTheme,
+  window: VideoWindow,
+  language: InstagramLanguage = 'en',
+): string {
   if (theme === 'tonight') {
-    return LONG_DAY.format(new Date(`${window.date}T12:00:00Z`)).replace(
-      ',',
-      '',
+    const day = LONG_DAYS[language].format(
+      new Date(`${window.date}T12:00:00Z`),
     );
+    return capitalized(day.replace(',', ''), language);
   }
-  return formatDateRange({ date: window.date, lastDate: window.lastDate });
+  return formatDateRange(
+    { date: window.date, lastDate: window.lastDate },
+    language,
+  );
 }
 
 /** What an event's scene calls its day: "Fri 4 Dec", or "Tonight" tonight. */
@@ -237,10 +202,11 @@ export function sceneDay(
   theme: VideoTheme,
   startsAt: string,
   publishAt: Date,
+  language: InstagramLanguage = 'en',
 ): string {
   return theme === 'tonight'
-    ? storyDay(startsAt, publishAt)
-    : formatDay(startsAt);
+    ? storyDay(startsAt, publishAt, language)
+    : formatDay(startsAt, language);
 }
 
 /** The events a theme can show: its groups' events with a title to show. */
@@ -331,12 +297,17 @@ export function pickVariation(
   return pool[Math.min(pool.length - 1, Math.floor(random() * pool.length))];
 }
 
-export function titleOptions(theme: VideoTheme): readonly string[] {
-  return TITLES[theme];
+export function titleOptions(
+  theme: VideoTheme,
+  language: InstagramLanguage = 'en',
+): readonly string[] {
+  return REEL_COPY[language].titles[theme];
 }
 
-export function ctaOptions(): readonly string[] {
-  return CTAS;
+export function ctaOptions(
+  language: InstagramLanguage = 'en',
+): readonly string[] {
+  return REEL_COPY[language].ctas;
 }
 
 /* The template each theme looks best in; the week's alternates. */
@@ -365,16 +336,6 @@ export function pickTemplate(
       : preferred;
   return allowed.includes(wanted) ? wanted : (allowed[0] ?? 'night');
 }
-
-/* The caption's first line, as the carousels' open: an ask in capitals to
- * send or save it. */
-const REEL_HOOKS = [
-  'SEND THIS TO YOUR CREW 👯',
-  'SAVE THIS FOR LATER 📌',
-  'SEND THIS TO YOUR GROUP CHAT 💬',
-];
-
-const REEL_QUESTION = 'Which one are you going to? 👇';
 
 /* Two per theme after #beograd #belgrade #tulumapp: Instagram counts 5. */
 const THEME_HASHTAGS: Record<VideoTheme, string[]> = {
@@ -407,9 +368,12 @@ export function buildReelCaption(
   subtitle: string,
   events: readonly CaptionEvent[],
   musicCredit: string | null,
+  language: InstagramLanguage = 'en',
 ): string {
+  const copy = REEL_COPY[language];
   const day = Math.floor(Date.parse(`${date}T00:00:00Z`) / 86_400_000);
-  const opening = `${REEL_HOOKS[day % REEL_HOOKS.length]}\n${THEME_LABELS[theme]} ${THEME_EMOJI[theme]} ${subtitle}`;
+  const opening = `${copy.hooks[day % copy.hooks.length]}\n${copy.themes[theme]} ${THEME_EMOJI[theme]} ${subtitle}`;
+  const separator = COPY[language].venueSeparator;
   let mentions = 0;
   const lines = events.map((event) => {
     const tagged = event.instagramHandle !== null && mentions < MAX_MENTIONS;
@@ -417,11 +381,11 @@ export function buildReelCaption(
     const venue = tagged
       ? `@${event.instagramHandle}`
       : captionText(event.venueName);
-    return `${GROUP_EMOJI[event.group]} ${event.day} · ${captionText(event.title)} at ${venue}`;
+    return `${GROUP_EMOJI[event.group]} ${event.day} · ${captionText(event.title)}${separator}${venue}`;
   });
   const tail = [
-    REEL_QUESTION,
-    CAPTION_CLOSING,
+    copy.question,
+    COPY[language].closingLine,
     musicCredit ? `🎵 ${musicCredit}` : null,
     [...COMMON_HASHTAGS, ...THEME_HASHTAGS[theme]].join(' '),
   ].filter((part): part is string => part !== null);
@@ -442,15 +406,17 @@ export function buildTikTokCaption(
   subtitle: string,
   events: readonly CaptionEvent[],
   musicCredit: string | null,
+  language: InstagramLanguage = 'en',
 ): string {
+  const copy = REEL_COPY[language];
   const lines = events.map(
     (event) =>
-      `${GROUP_EMOJI[event.group]} ${event.day} · ${captionText(event.title)} @ ${captionText(event.venueName)}`,
+      `${GROUP_EMOJI[event.group]} ${event.day} · ${captionText(event.title)}${copy.tiktokSeparator}${captionText(event.venueName)}`,
   );
   return [
-    `${THEME_LABELS[theme]} ${THEME_EMOJI[theme]} ${subtitle}`,
+    `${copy.themes[theme]} ${THEME_EMOJI[theme]} ${subtitle}`,
     lines.join('\n'),
-    'Find events and meet the people going on Tulum 👉 tulum-app.com',
+    copy.tiktokLine,
     musicCredit ? `🎵 ${musicCredit}` : null,
     [...COMMON_HASHTAGS, ...THEME_HASHTAGS[theme], '#fyp'].join(' '),
   ]

@@ -15,12 +15,11 @@ import {
   VIOLET,
   WHITE,
 } from './brand';
+import { COPY, InstagramLanguage } from './instagram-copy';
 import {
   EventGroup,
   formatDay,
   formatTime,
-  GROUP_LABELS,
-  GROUP_SHORT_LABELS,
   GROUP_VENUE_TYPES,
   PostEvent,
   PostKind,
@@ -103,6 +102,14 @@ const CARD_HEIGHT = 630;
 
 const PADDING = 64;
 
+/* The width a slide's text has between its sides' padding. */
+const CONTENT_WIDTH = SLIDE_WIDTH - 2 * PADDING;
+
+/* The widest a story's call to action is, to stay clear of the capybara. */
+const STORY_CALL_WIDTH = 600;
+
+const WEBSITE = 'tulum-app.com';
+
 /* The capybara on an event's slide, by its venue's type; a group's cover
  * shows its first type's. The week's cover and the closing slide have the
  * landing page's (apps/host/public/images/mascots). The New Year look has
@@ -153,8 +160,9 @@ const FONT_FAMILY = FONT_FILES.map(([, name]) => `"${name}"`).join(', ');
 
 type IconName = keyof typeof ICONS;
 
-/* Tulum's logo in white, with its cut-outs in the slides' night colour. */
-const LOGO_SVG = logoSvg(NIGHT);
+/* Tulum's logo in the website's colours: purple, its cut-outs the website's
+ * dark background. */
+const LOGO_SVG = logoSvg();
 
 type Style = Record<string, string | number>;
 type Child = SlideNode | string | null | false;
@@ -188,6 +196,8 @@ interface SlideAssets {
   mascots: Mascots;
   logo: string;
   look: SlideLook;
+  /** The language the slide's words are in. */
+  language: InstagramLanguage;
 }
 
 let fontsAndLogo: Promise<{ fonts: Fonts; logo: string }> | null = null;
@@ -198,8 +208,9 @@ export async function renderSlide(
   slide: Slide,
   page: SlidePage,
   look: SlideLook = 'standard',
+  language: InstagramLanguage = 'en',
 ): Promise<Buffer> {
-  const loaded = await loadAssets(look);
+  const loaded = await loadAssets(look, language);
   let tree: SlideNode;
   switch (slide.type) {
     case 'cover':
@@ -230,8 +241,9 @@ export async function renderSlide(
 export async function renderStory(
   story: Story,
   look: SlideLook = 'standard',
+  language: InstagramLanguage = 'en',
 ): Promise<Buffer> {
-  const loaded = await loadAssets(look);
+  const loaded = await loadAssets(look, language);
   const picture = await eventPicture(story.picture, STORY_SIZE);
   return draw(storyFrame(story, picture, loaded), STORY_SIZE, loaded);
 }
@@ -252,7 +264,10 @@ async function draw(
     .toBuffer();
 }
 
-async function loadAssets(look: SlideLook): Promise<SlideAssets> {
+async function loadAssets(
+  look: SlideLook,
+  language: InstagramLanguage,
+): Promise<SlideAssets> {
   fontsAndLogo ??= readFontsAndLogo().catch((error: unknown) => {
     // Let the next post try again.
     fontsAndLogo = null;
@@ -267,7 +282,7 @@ async function loadAssets(look: SlideLook): Promise<SlideAssets> {
     mascotSets.set(look, mascots);
   }
   const [{ fonts, logo }, loaded] = await Promise.all([fontsAndLogo, mascots]);
-  return { fonts, logo, mascots: loaded, look };
+  return { fonts, logo, mascots: loaded, look, language };
 }
 
 async function readFontsAndLogo(): Promise<{ fonts: Fonts; logo: string }> {
@@ -330,9 +345,15 @@ async function eventPicture(picture: Buffer, size: Size) {
 function coverSlide(
   slide: Extract<Slide, { type: 'cover' }>,
   page: SlidePage,
-  { mascots, logo }: SlideAssets,
+  { mascots, logo, language }: SlideAssets,
 ): SlideNode {
+  const copy = COPY[language];
   if (slide.kind === 'week') {
+    // Both lines take the size the longer one fits at.
+    const size = Math.min(
+      fittedSize(copy.weekTitle, 132),
+      fittedSize(`${copy.weekIn} ${copy.city}`, 132, HIGHLIGHT_EMS),
+    );
     return frame(
       NIGHT_BACKGROUND,
       [
@@ -349,19 +370,19 @@ function coverSlide(
       header(page, logo),
       box(
         { display: 'flex', flexDirection: 'column', marginTop: 64 },
-        box({ fontSize: 132, fontWeight: 900, lineHeight: 1 }, 'This week'),
+        box({ fontSize: size, fontWeight: 900, lineHeight: 1 }, copy.weekTitle),
         box(
           {
             display: 'flex',
             alignItems: 'center',
             gap: 28,
             marginTop: 18,
-            fontSize: 132,
+            fontSize: size,
             fontWeight: 900,
             lineHeight: 1,
           },
-          'in',
-          highlight('Belgrade', 132),
+          copy.weekIn,
+          highlight(copy.city, size),
         ),
       ),
       dateChip(slide.dateRange, 46),
@@ -372,15 +393,9 @@ function coverSlide(
           alignSelf: 'flex-end',
           marginBottom: 44,
         },
-        swipePill(`${slide.eventCount} picks`, BRAND, WHITE),
+        swipePill(copy.picks(slide.eventCount), BRAND, WHITE),
       ),
-      // Smaller pills than the other slides', so that five fit a row.
-      box(
-        { display: 'flex', gap: 12, flexWrap: 'wrap' },
-        ...slide.groups.map((group) =>
-          chip(group, GROUP_SHORT_LABELS[group], 30, '12px 22px'),
-        ),
-      ),
+      groupChips(slide.groups, language),
     );
   }
 
@@ -407,7 +422,7 @@ function coverSlide(
         letterSpacing: 5,
         color: LILAC,
       },
-      'THIS WEEK IN BELGRADE',
+      copy.weekKicker,
     ),
     box(
       {
@@ -418,13 +433,13 @@ function coverSlide(
         fontWeight: 900,
         lineHeight: 1.02,
       },
-      GROUP_LABELS[slide.kind],
+      copy.groups[slide.kind],
     ),
     dateChip(slide.dateRange, 46),
     box({ flexGrow: 1 }),
     box(
       { display: 'flex', alignSelf: 'flex-start' },
-      swipePill(`${slide.eventCount} picks`, colors.background, colors.text),
+      swipePill(copy.picks(slide.eventCount), colors.background, colors.text),
     ),
   );
 }
@@ -438,14 +453,19 @@ function coverSlide(
 function newYearCoverSlide(
   slide: Extract<Slide, { type: 'new-year-cover' }>,
   page: SlidePage,
-  { mascots, logo }: SlideAssets,
+  { mascots, logo, language }: SlideAssets,
 ): SlideNode {
+  const copy = COPY[language];
   const kicker = (
     slide.theme ??
-    (slide.newYearsDay
-      ? "New Year's Day in Belgrade"
-      : "New Year's Eve in Belgrade")
+    (slide.newYearsDay ? copy.newYear.dayKicker : copy.newYear.eveKicker)
   ).toUpperCase();
+  const greeting = slide.newYearsDay ? copy.newYear.hello : copy.newYear.ringIn;
+  const greetingSize = fittedSize(
+    `${greeting} ${slide.year}`,
+    124,
+    HIGHLIGHT_EMS,
+  );
   return frame(
     NIGHT_BACKGROUND,
     [
@@ -479,12 +499,12 @@ function newYearCoverSlide(
         alignItems: 'center',
         gap: 28,
         marginTop: 22,
-        fontSize: 124,
+        fontSize: greetingSize,
         fontWeight: 900,
         lineHeight: 1,
       },
-      slide.newYearsDay ? 'Hello' : 'Ring in',
-      highlight(String(slide.year), 124, GOLD_HIGHLIGHT),
+      greeting,
+      highlight(String(slide.year), greetingSize, GOLD_HIGHLIGHT),
     ),
     box(
       { display: 'flex', alignItems: 'center', gap: 16, marginTop: 40 },
@@ -494,14 +514,9 @@ function newYearCoverSlide(
     box({ flexGrow: 1 }),
     box(
       { display: 'flex', alignSelf: 'flex-end', marginBottom: 44 },
-      swipePill(`${slide.eventCount} picks`, BRAND, WHITE),
+      swipePill(copy.picks(slide.eventCount), BRAND, WHITE),
     ),
-    box(
-      { display: 'flex', gap: 12, flexWrap: 'wrap' },
-      ...slide.groups.map((group) =>
-        chip(group, GROUP_SHORT_LABELS[group], 30, '12px 22px'),
-      ),
-    ),
+    groupChips(slide.groups, language),
   );
 }
 
@@ -509,15 +524,9 @@ function eventSlide(
   event: PostEvent,
   picture: { card: string; backdrop: string },
   page: SlidePage,
-  { mascots, logo }: SlideAssets,
+  { mascots, logo, language }: SlideAssets,
 ): SlideNode {
   const title = slideText(event.title);
-  const time = formatTime(event.startsAt);
-  // Midnight is what the sources store when they give no time.
-  const when =
-    time === '00:00'
-      ? formatDay(event.startsAt)
-      : `${formatDay(event.startsAt)} · ${time}`;
 
   return frame(
     NIGHT,
@@ -549,7 +558,7 @@ function eventSlide(
     header(page, logo),
     box(
       { display: 'flex', marginTop: 36 },
-      chip(event.group, GROUP_LABELS[event.group], 34),
+      chip(event.group, COPY[language].groups[event.group], 34),
     ),
     image(picture.card, {
       alignSelf: 'center',
@@ -573,16 +582,15 @@ function eventSlide(
       },
       title,
     ),
-    infoRow('calendar', when, { marginTop: 20 }),
+    infoRow('calendar', dayAndTime(event, language), { marginTop: 20 }),
     infoRow('pin', slideText(event.venueName), { marginTop: 10 }),
   );
 }
 
 function closingSlide(
   page: SlidePage,
-  { mascots, logo }: SlideAssets,
+  { mascots, logo, language }: SlideAssets,
 ): SlideNode {
-  const line = { fontSize: 100, fontWeight: 900, lineHeight: 1.08 };
   return frame(
     NIGHT_BACKGROUND,
     [
@@ -597,20 +605,11 @@ function closingSlide(
       }),
     ],
     header(page, logo),
-    box(
-      { display: 'flex', flexDirection: 'column', marginTop: 64 },
-      box(line, 'Discover events.'),
-      box(line, 'Meet people.'),
-      box(
-        { ...line, display: 'flex', alignItems: 'center', gap: 24 },
-        'Find',
-        highlight('your vibe.', 100),
-      ),
-    ),
+    closingLines(COPY[language].closing, VIOLET_HIGHLIGHT),
     box({ flexGrow: 1 }),
     box(
       { display: 'flex', alignSelf: 'center' },
-      swipePill('tulum-app.com', BRAND, WHITE, 52),
+      swipePill(WEBSITE, BRAND, WHITE, 52),
     ),
   );
 }
@@ -619,9 +618,8 @@ function closingSlide(
  * hat, confetti, and what Tulum is for on the night. */
 function newYearClosingSlide(
   page: SlidePage,
-  { mascots, logo }: SlideAssets,
+  { mascots, logo, language }: SlideAssets,
 ): SlideNode {
-  const line = { fontSize: 100, fontWeight: 900, lineHeight: 1.08 };
   return frame(
     NIGHT_BACKGROUND,
     [
@@ -638,20 +636,11 @@ function newYearClosingSlide(
       }),
     ],
     header(page, logo),
-    box(
-      { display: 'flex', flexDirection: 'column', marginTop: 64 },
-      box(line, 'New year.'),
-      box(line, 'New people.'),
-      box(
-        { ...line, display: 'flex', alignItems: 'center', gap: 24 },
-        'Find',
-        highlight('your vibe.', 100, GOLD_HIGHLIGHT),
-      ),
-    ),
+    closingLines(COPY[language].newYear.closing, GOLD_HIGHLIGHT),
     box({ flexGrow: 1 }),
     box(
       { display: 'flex', alignSelf: 'center' },
-      swipePill('tulum-app.com', BRAND, WHITE, 52),
+      swipePill(WEBSITE, BRAND, WHITE, 52),
     ),
   );
 }
@@ -665,16 +654,11 @@ function newYearClosingSlide(
 function storyFrame(
   { event, day }: Story,
   picture: { card: string; backdrop: string },
-  { mascots, logo, look }: SlideAssets,
+  { mascots, logo, look, language }: SlideAssets,
 ): SlideNode {
+  const copy = COPY[language];
   const newYear = look === 'new-year';
   const title = slideText(event.title);
-  const time = formatTime(event.startsAt);
-  // Midnight is what the sources store when they give no time.
-  const when =
-    time === '00:00'
-      ? formatDay(event.startsAt)
-      : `${formatDay(event.startsAt)} · ${time}`;
 
   return canvas(
     STORY_SIZE,
@@ -732,7 +716,7 @@ function storyFrame(
     }),
     box(
       { display: 'flex', marginTop: 44 },
-      chip(event.group, GROUP_LABELS[event.group], 34),
+      chip(event.group, copy.groups[event.group], 34),
     ),
     box(
       {
@@ -746,12 +730,12 @@ function storyFrame(
       },
       title,
     ),
-    infoRow('calendar', when, { marginTop: 22 }),
+    infoRow('calendar', dayAndTime(event, language), { marginTop: 22 }),
     infoRow('pin', slideText(event.venueName), { marginTop: 10 }),
     box({ flexGrow: 1 }),
     box(
       { display: 'flex', alignSelf: 'flex-start', marginTop: 28 },
-      swipePill('Join on tulum-app.com', BRAND, WHITE),
+      swipePill(storyCall(copy.join), BRAND, WHITE),
     ),
   );
 }
@@ -866,6 +850,97 @@ const GOLD_HIGHLIGHT: HighlightColors = {
   text: NIGHT,
   glow: 'rgba(255, 209, 102, 0.7)',
 };
+
+/* About how wide Nunito Black's letters and spaces are, in ems. Satori
+ * can't measure text, so the lines that are longer in Serbian or Russian
+ * are fitted by these; Cyrillic letters are the widest. */
+const LETTER_EMS = 0.56;
+const CYRILLIC_LETTER_EMS = 0.62;
+const SPACE_EMS = 0.25;
+
+/* What a highlight adds to its line, in ems: its padding. */
+const HIGHLIGHT_EMS = 0.48;
+
+/* About how many ems wide `text` is. */
+function textEms(text: string): number {
+  let ems = 0;
+  for (const letter of text) {
+    if (letter === ' ') ems += SPACE_EMS;
+    else if (/\p{Script=Cyrillic}/u.test(letter)) ems += CYRILLIC_LETTER_EMS;
+    else ems += LETTER_EMS;
+  }
+  return ems;
+}
+
+/**
+ * The size, at most `size`, at which `text` fits on one line of the
+ * slide's width; `extraEms` is what else the line holds.
+ */
+function fittedSize(text: string, size: number, extraEms = 0): number {
+  return Math.min(size, Math.floor(CONTENT_WIDTH / (textEms(text) + extraEms)));
+}
+
+/* The groups' chips on the week's covers: smaller than the other slides',
+ * and smaller still for longer names, so that five fit a row. */
+function groupChips(
+  groups: readonly EventGroup[],
+  language: InstagramLanguage,
+): SlideNode {
+  const labels = groups.map((group) => COPY[language].groupsShort[group]);
+  // A chip's padding and the gap after its icon, and the gaps between chips.
+  const fixed = labels.length * 58 + (labels.length - 1) * 12;
+  const ems = labels.reduce((sum, label) => sum + textEms(label) + 1.05, 0);
+  const size = Math.min(30, Math.floor((CONTENT_WIDTH - fixed) / ems));
+  return box(
+    { display: 'flex', gap: 12, flexWrap: 'wrap' },
+    ...groups.map((group, i) => chip(group, labels[i], size, '12px 22px')),
+  );
+}
+
+/* A story's call to action, "Join on tulum-app.com", on two lines when one
+ * would reach the capybara. */
+function storyCall(join: string): string | string[] {
+  const line = `${join} ${WEBSITE}`;
+  // The pill's padding, gap and arrow add 130 px.
+  return textEms(line) * 42 + 130 <= STORY_CALL_WIDTH ? line : [join, WEBSITE];
+}
+
+/* The closing slide's words: two lines, then "Find [your vibe.]", all at
+ * the size the longest fits at. */
+function closingLines(
+  [first, second, plain, highlighted]: readonly [
+    string,
+    string,
+    string,
+    string,
+  ],
+  colors: HighlightColors,
+): SlideNode {
+  const size = Math.min(
+    fittedSize(first, 100),
+    fittedSize(second, 100),
+    fittedSize(`${plain} ${highlighted}`, 100, HIGHLIGHT_EMS),
+  );
+  const line = { fontSize: size, fontWeight: 900, lineHeight: 1.08 };
+  return box(
+    { display: 'flex', flexDirection: 'column', marginTop: 64 },
+    box(line, first),
+    box(line, second),
+    box(
+      { ...line, display: 'flex', alignItems: 'center', gap: 24 },
+      plain,
+      highlight(highlighted, size, colors),
+    ),
+  );
+}
+
+/* "Fri 4 Dec · 22:00": an event's day and time, or the day alone when the
+ * source gave no time (midnight is what the sources store then). */
+function dayAndTime(event: PostEvent, language: InstagramLanguage): string {
+  const day = formatDay(event.startsAt, language);
+  const time = formatTime(event.startsAt);
+  return time === '00:00' ? day : `${day} · ${time}`;
+}
 
 /* A word on a glowing pill, as in "in Belgrade". */
 function highlight(
@@ -1021,26 +1096,33 @@ function chip(
   );
 }
 
+/* A pill with an arrow; given lines, a rounded box with them. */
 function swipePill(
-  text: string,
+  text: string | readonly string[],
   background: string,
   color: string,
   fontSize = 42,
 ): SlideNode {
+  const oneLine = typeof text === 'string';
   return box(
     {
       display: 'flex',
       alignItems: 'center',
-      gap: 16,
-      padding: '18px 36px',
-      borderRadius: 999,
+      gap: oneLine ? 16 : 28,
+      padding: oneLine ? '18px 36px' : '22px 40px',
+      borderRadius: oneLine ? 999 : Math.round(fontSize * 0.9),
       backgroundColor: background,
       color,
       fontSize,
       fontWeight: 900,
       boxShadow: `0 0 44px ${background}99`,
     },
-    text,
+    typeof text === 'string'
+      ? text
+      : box(
+          { display: 'flex', flexDirection: 'column', lineHeight: 1.15 },
+          ...text.map((line) => box({ display: 'flex' }, line)),
+        ),
     icon('arrow', color, fontSize),
   );
 }

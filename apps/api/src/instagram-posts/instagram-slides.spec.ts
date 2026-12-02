@@ -1,6 +1,7 @@
 import { describe, expect, it } from '@jest/globals';
 import sharp from 'sharp';
-import { EventGroup, VenueType } from './instagram-post-rules';
+import { COPY, InstagramLanguage } from './instagram-copy';
+import { EventGroup, PostEvent, VenueType } from './instagram-post-rules';
 import {
   renderSlide,
   renderStory,
@@ -260,4 +261,86 @@ describe('the New Year look', () => {
       space: 'srgb',
     });
   }, 30_000);
+});
+
+describe('the slides in Serbian and Russian', () => {
+  const event: PostEvent = {
+    id: 'sr',
+    title: 'Doček Nove godine uz Gorana Vanderasa',
+    startsAt: '2026-12-31T21:00:00Z',
+    pictureUrl: 'https://img.tulum-app.com/event-images/sr.webp',
+    venueId: 'v-sr',
+    venueName: 'Kafana Pavle Korčagin',
+    venueType: 'tavern',
+    group: 'taverns',
+    instagramHandle: null,
+    guestCount: 0,
+  };
+
+  it.each<InstagramLanguage>(['sr', 'ru'])(
+    'draws every kind of slide and story in %s',
+    async (language) => {
+      const picture = await sharp({
+        create: { width: 500, height: 375, channels: 3, background: '#3355aa' },
+      })
+        .webp()
+        .toBuffer();
+      const page = { number: 1, total: 10 };
+      const groups: EventGroup[] = ['clubs', 'bars', 'taverns', 'culture'];
+      for (const kind of ['week', 'clubs'] as const) {
+        await expectInstagramJpeg(
+          await renderSlide(
+            {
+              type: 'cover',
+              kind,
+              dateRange: '30. nov – 6. dec',
+              eventCount: 8,
+              groups: [...groups, 'food'],
+            },
+            page,
+            'standard',
+            language,
+          ),
+        );
+      }
+      await expectInstagramJpeg(
+        await renderSlide({ type: 'closing' }, page, 'standard', language),
+      );
+      await expectInstagramJpeg(
+        await renderSlide(
+          {
+            type: 'new-year-cover',
+            year: 2027,
+            newYearsDay: false,
+            theme: COPY[language].newYear.themes['last-minute'],
+            dateRange: '31. dec – 1. jan',
+            countdown: COPY[language].newYear.daysToGo(28),
+            eventCount: 5,
+            groups,
+          },
+          page,
+          'new-year',
+          language,
+        ),
+      );
+      await expectInstagramJpeg(
+        await renderSlide(
+          { type: 'new-year-closing' },
+          page,
+          'new-year',
+          language,
+        ),
+      );
+      const story = await renderStory(
+        { event, picture, day: COPY[language].newYear.eve },
+        'new-year',
+        language,
+      );
+      expect(await sharp(story).metadata()).toMatchObject({
+        width: STORY_WIDTH,
+        height: STORY_HEIGHT,
+      });
+    },
+    60_000,
+  );
 });

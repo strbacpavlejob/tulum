@@ -14,18 +14,19 @@ import { PopText } from '../components/pop-text';
 import { BRAND, LOOKS, SAFE, WHITE } from '../theme';
 
 /* The first two seconds: the brand, the day's title with its last word on
- * a pill, the days it covers, and a capybara springing up. */
+ * a pill, the days it covers and how many events, and a capybara springing
+ * up. */
 export const IntroScene = ({
   template,
   title,
   subtitle,
-  eventCount,
+  picks,
   mascot,
 }: {
   template: VideoTemplate;
   title: string;
   subtitle: string;
-  eventCount: number;
+  picks: string;
   mascot: VideoMascot;
 }) => {
   const frame = useCurrentFrame();
@@ -46,7 +47,7 @@ export const IntroScene = ({
           transform: `translateY(${(1 - brandIn) * -40}px)`,
         }}
       >
-        <Brand size={54} />
+        <Brand size={54} tile={look.logoTile} />
       </div>
       <div
         style={{
@@ -90,7 +91,7 @@ export const IntroScene = ({
           />
           <Chip
             icon="arrow"
-            text={`${eventCount} picks`}
+            text={picks}
             background={template === 'pop' ? WHITE : BRAND}
             color={template === 'pop' ? BRAND : WHITE}
             fontSize={40}

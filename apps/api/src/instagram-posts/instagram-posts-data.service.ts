@@ -1,5 +1,6 @@
-import { Injectable } from '@nestjs/common';
+import { Injectable, Logger } from '@nestjs/common';
 import { toUtcIsoString } from '../common/db-timestamp';
+import { isMissingTableOrColumn } from '../common/missing-schema';
 import { countTicketsByEvent } from '../common/ticket-counts';
 import { SupabaseService } from '../supabase/supabase.service';
 import { normalizeInstagramHandle } from '../venue-pictures/venue-picture-rules';
@@ -10,6 +11,16 @@ import {
 } from './instagram-post-rules';
 
 const EVENTS_TABLE = 'events';
+
+const EVENT_COLUMNS =
+  'id, title, tags, picture_url, start_date_time, venues!inner(id, name, venue_type, picture_url, venue_contacts!venues_contact_id_fkey(instagram_handle, instagram_followers))';
+
+/* Until migrations/20261202201116_venue_contacts_instagram_followers.sql
+ * is applied, every venue ranks alike. */
+const EVENT_COLUMNS_WITHOUT_FOLLOWERS = EVENT_COLUMNS.replace(
+  ', instagram_followers',
+  '',
+);
 
 interface EventRow {
   id: string;
@@ -30,11 +41,14 @@ interface VenueRow {
 
 interface VenueContactRow {
   instagram_handle: string | null;
+  instagram_followers?: number | null;
 }
 
 /** The weekly Instagram posts' database reads. */
 @Injectable()
 export class InstagramPostsDataService {
+  private readonly logger = new Logger(InstagramPostsDataService.name);
+
   constructor(private readonly supabaseService: SupabaseService) {}
 
   private get db() {
@@ -43,21 +57,22 @@ export class InstagramPostsDataService {
 
   /**
    * Active events at imported venues that start from `from` until `until`,
-   * with a picture and the number of guests going. Venues made in the
-   * dashboard are left out: every one so far is a test venue, and
-   * development and production share the database.
+   * with a picture, the number of guests going and the venue's Instagram
+   * followers. Venues made in the dashboard are left out: every one so far
+   * is a test venue, and development and production share the database.
    */
   async fetchEvents(from: Date, until: Date): Promise<PostEvent[]> {
-    const { data, error } = await this.db
-      .from(EVENTS_TABLE)
-      .select(
-        'id, title, tags, picture_url, start_date_time, venues!inner(id, name, venue_type, picture_url, venue_contacts!venues_contact_id_fkey(instagram_handle))',
-      )
-      .eq('status', 'active')
-      .gte('start_date_time', from.toISOString())
-      .lt('start_date_time', until.toISOString())
-      .not('venues.scraper', 'is', null)
-      .order('start_date_time', { ascending: true });
+    let { data, error } = await this.queryEvents(from, until, EVENT_COLUMNS);
+    if (isMissingTableOrColumn(error)) {
+      this.logger.warn(
+        'venue_contacts.instagram_followers is missing: apply migrations/20261202201116_venue_contacts_instagram_followers.sql; until then every venue ranks alike',
+      );
+      ({ data, error } = await this.queryEvents(
+        from,
+        until,
+        EVENT_COLUMNS_WITHOUT_FOLLOWERS,
+      ));
+    }
     if (error) {
       throw new Error(`Failed to fetch the week's events: ${error.message}`);
     }
@@ -79,6 +94,7 @@ export class InstagramPostsDataService {
         return [];
       }
 
+      const contact = first(venue.venue_contacts);
       return [
         {
           id: row.id,
@@ -89,9 +105,8 @@ export class InstagramPostsDataService {
           venueName: venue.name,
           venueType,
           group: groupOfVenueType(venueType),
-          instagramHandle: normalizeInstagramHandle(
-            first(venue.venue_contacts)?.instagram_handle,
-          ),
+          instagramHandle: normalizeInstagramHandle(contact?.instagram_handle),
+          venueFollowers: contact?.instagram_followers ?? 0,
           guestCount: guests.get(row.id) ?? 0,
           tags: row.tags ?? [],
           ownPicture: Boolean(row.picture_url),
@@ -99,8 +114,19 @@ export class InstagramPostsDataService {
       ];
     });
   }
+
+  private queryEvents(from: Date, until: Date, columns: string) {
+    return this.db
+      .from(EVENTS_TABLE)
+      .select(columns)
+      .eq('status', 'active')
+      .gte('start_date_time', from.toISOString())
+      .lt('start_date_time', until.toISOString())
+      .not('venues.scraper', 'is', null)
+      .order('start_date_time', { ascending: true });
+  }
 }
 
-function first<T>(value: T | T[] | null): T | undefined {
+function first<T>(value: T | T[] | null | undefined): T | undefined {
   return Array.isArray(value) ? value[0] : (value ?? undefined);
 }

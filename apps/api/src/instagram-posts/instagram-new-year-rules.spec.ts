@@ -378,6 +378,29 @@ describe('what a run shows', () => {
     ).toBeNull();
   });
 
+  it('counts down and names the days in Serbian and Russian', () => {
+    const december = new Date('2026-12-03T19:00:00Z');
+    expect(newYearCountdown(december, CAMPAIGN, 'sr')).toBe('Još 28 dana');
+    expect(newYearCountdown(december, CAMPAIGN, 'ru')).toBe('Ещё 28 дней');
+    expect(
+      newYearCountdown(new Date('2026-12-30T19:00:00Z'), CAMPAIGN, 'sr'),
+    ).toBe('Sutra');
+    expect(
+      newYearCountdown(new Date('2026-12-30T23:30:00Z'), CAMPAIGN, 'ru'),
+    ).toBe('Сегодня');
+
+    const window = {
+      from: new Date('2026-12-30T23:00:00Z'),
+      until: NEW_YEARS_DAY_END,
+    };
+    expect(newYearDateRange(window, CAMPAIGN, 'sr')).toBe('31. dec – 1. jan');
+    expect(newYearDateRange(window, CAMPAIGN, 'ru')).toBe('31 дек. – 1 янв.');
+    expect(newYearStoryDay('2026-12-31T21:00:00Z', 'sr')).toBe(
+      'Doček Nove godine',
+    );
+    expect(newYearStoryDay('2027-01-01T18:00:00Z', 'ru')).toBe('1 января');
+  });
+
   it('names the days it covers', () => {
     const range = (from: string) =>
       newYearDateRange(
@@ -440,6 +463,20 @@ describe('newYearTiers', () => {
     expect(ids(tiers.newToFormat)).toEqual(['nye-1']);
     // nye-2 was last shown on the 4th, nye-3 on the 8th.
     expect(ids(tiers.repeats)).toEqual(['nye-2', 'nye-3']);
+  });
+
+  it('repeats the venues with more Instagram followers first among those shown as long ago', () => {
+    const events = newYearEvents(3).map((event, i) => ({
+      ...event,
+      venueFollowers: [500, 80_000, 4_000][i],
+    }));
+    const tiers = tiersAt(
+      SAT,
+      events.map((event) => shown(event.id, 'feed', '2026-12-04T19:00:00Z')),
+      'feed',
+      events,
+    );
+    expect(ids(tiers.repeats)).toEqual(['nye-1', 'nye-2', 'nye-0']);
   });
 
   it('never shows an event twice a day, in a carousel and a story alike', () => {
@@ -753,6 +790,37 @@ describe('buildNewYearCaption', () => {
     expect(caption.split('\n')[1]).toBe(
       "New Year's Eve: Club Edition 🪩 31 Dec – 1 Jan · 26 days to go",
     );
+  });
+
+  it('writes Serbian and Russian, themes too', () => {
+    const serbian = buildNewYearCaption(events, {
+      campaign: CAMPAIGN,
+      window,
+      at: new Date('2026-12-05T19:00:00Z'),
+      theme: 'club',
+      language: 'sr',
+    });
+    expect(serbian.split('\n')[1]).toBe(
+      'Doček u klubu 🪩 31. dec – 1. jan · još 26 dana',
+    );
+    expect(serbian).toContain(
+      '🍸 Čet 31. dec 13:00 · NYE Matinée 📍 @cheri.bar',
+    );
+    expect(serbian).toContain('Kraj liste! Označi s kim dočekuješ 👇');
+
+    const russian = buildNewYearCaption(events.slice(0, 1), {
+      campaign: CAMPAIGN,
+      window: {
+        from: new Date('2027-01-01T12:00:00Z'),
+        until: NEW_YEARS_DAY_END,
+      },
+      at: new Date('2027-01-01T12:00:00Z'),
+      language: 'ru',
+    });
+    expect(russian.split('\n').slice(0, 2)).toEqual([
+      'ПРАЗДНИК ПРОДОЛЖАЕТСЯ 🥂',
+      '1 января в Белграде 🥂 1 янв.',
+    ]);
   });
 
   it('takes turns between asks by the hour, one of them naming the new year', () => {

@@ -1,9 +1,9 @@
 import { mkdir, readFile, rm } from 'node:fs/promises';
 import * as path from 'node:path';
 import { Injectable, Logger } from '@nestjs/common';
+import { COPY, instagramLanguage } from '../instagram-posts/instagram-copy';
 import {
   formatTime,
-  GROUP_LABELS,
   PostEvent,
   slideText,
 } from '../instagram-posts/instagram-post-rules';
@@ -203,6 +203,8 @@ export class SocialVideoGeneratorService {
 
   async generate(input: GenerateInput): Promise<GenerateResult> {
     const { theme, date, config, history, dryRun } = input;
+    // The reels speak the posts' language, and so do their TikTok copies.
+    const language = instagramLanguage();
     const runId = Date.now().toString(36);
     const jobDir = path.join(VIDEO_CACHE_DIR, 'jobs', runId);
     await mkdir(jobDir, { recursive: true });
@@ -282,9 +284,17 @@ export class SocialVideoGeneratorService {
 
       const previous = history.find((v) => v.theme === theme)?.script.title;
       const script = {
-        title: pickVariation(titleOptions(theme), previous, this.random),
-        subtitle: videoSubtitle(theme, window),
-        cta: pickVariation(ctaOptions(), history[0]?.script.cta, this.random),
+        title: pickVariation(
+          titleOptions(theme, language),
+          previous,
+          this.random,
+        ),
+        subtitle: videoSubtitle(theme, window, language),
+        cta: pickVariation(
+          ctaOptions(language),
+          history[0]?.script.cta,
+          this.random,
+        ),
       };
       const posterDir = `jobs/${runId}`;
       const scenes: VideoEventScene[] = chosen.map(({ event, poster }, i) => {
@@ -295,8 +305,8 @@ export class SocialVideoGeneratorService {
           venue: slideText(event.venueName),
           venueType: event.venueType,
           group: event.group,
-          groupLabel: GROUP_LABELS[event.group],
-          day: sceneDay(theme, event.startsAt, window.publishAt),
+          groupLabel: COPY[language].groups[event.group],
+          day: sceneDay(theme, event.startsAt, window.publishAt, language),
           time: formatTime(event.startsAt),
           poster: {
             src: `${posterDir}/poster-${i}.jpg`,
@@ -325,6 +335,7 @@ export class SocialVideoGeneratorService {
         theme,
         title: script.title,
         subtitle: script.subtitle,
+        picks: COPY[language].picks(scenes.length),
         cta: script.cta,
         link: 'tulum-app.com',
         introMascot: mascots.props[0],
@@ -399,12 +410,14 @@ export class SocialVideoGeneratorService {
             script.subtitle,
             captionEvents,
             credit,
+            language,
           ),
           tiktok: buildTikTokCaption(
             theme,
             script.subtitle,
             captionEvents,
             credit,
+            language,
           ),
         },
         window,

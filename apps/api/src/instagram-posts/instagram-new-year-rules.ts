@@ -3,7 +3,9 @@ import {
   calendarDateInZone,
   zonedTimeToUtc,
 } from '../scrape/shared/scraper.helpers';
+import { COPY, InstagramLanguage } from './instagram-copy';
 import {
+  byFollowers,
   byStart,
   captionWithEvents,
   COMMON_HASHTAGS,
@@ -403,7 +405,8 @@ export interface NewYearTiers {
   unshown: PostEvent[];
   /** Shown only in the other format, and not today. */
   newToFormat: PostEvent[];
-  /** Shown in this format before its cooldown, longest ago first. */
+  /** Shown in this format before its cooldown, longest ago first, then the
+   * venues with the most followers. */
   repeats: PostEvent[];
   /** Left out: shown today already, in either format. */
   shownToday: PostEvent[];
@@ -468,7 +471,9 @@ export function newYearTiers(
   }
   tiers.repeats.sort(
     (a, b) =>
-      (lastShown.get(a.id) ?? 0) - (lastShown.get(b.id) ?? 0) || byStart(a, b),
+      (lastShown.get(a.id) ?? 0) - (lastShown.get(b.id) ?? 0) ||
+      byFollowers(a, b) ||
+      byStart(a, b),
   );
   return tiers;
 }
@@ -524,40 +529,35 @@ export type NewYearTheme =
   | 'new-years-day'
   | 'last-minute';
 
+/** Each theme's emoji and events; its title is in instagram-copy. */
 export const NEW_YEAR_THEMES: Record<
   NewYearTheme,
-  { title: string; emoji: string; fits: (event: PostEvent) => boolean }
+  { emoji: string; fits: (event: PostEvent) => boolean }
 > = {
   club: {
-    title: "New Year's Eve: Club Edition",
     emoji: '🪩',
     fits: (event) =>
       event.group === 'clubs' && newYearPart(event) !== 'new-years-day',
   },
   'dinner-drinks': {
-    title: "New Year's Dinner & Drinks",
     emoji: '🥂',
     fits: (event) =>
       ['food', 'bars', 'taverns'].includes(event.group) &&
       newYearPart(event) !== 'new-years-day',
   },
   matinee: {
-    title: "New Year's Matinée",
     emoji: '☀️',
     fits: (event) => newYearPart(event) === 'matinee',
   },
   'live-music': {
-    title: 'Live Music & Concerts',
     emoji: '🎤',
     fits: isLiveMusic,
   },
   'new-years-day': {
-    title: "New Year's Day & Afterparties",
     emoji: '🎉',
     fits: (event) => eventDate(event).endsWith('-01-01'),
   },
   'last-minute': {
-    title: "Last-Minute New Year's Eve Plans",
     emoji: '⏰',
     fits: (event) => newYearPart(event) !== 'new-years-day',
   },
@@ -821,51 +821,41 @@ export function isNewYearsDay(now: Date, campaign: NewYearCampaign): boolean {
 export function newYearCountdown(
   now: Date,
   campaign: NewYearCampaign,
+  language: InstagramLanguage = 'en',
 ): string | null {
+  const copy = COPY[language].newYear;
   const days = -campaignDay(now, campaign);
   if (days < 0) return null;
-  if (days === 0) return 'Tonight';
-  if (days === 1) return 'Tomorrow';
-  return `${days} days to go`;
+  if (days === 0) return copy.tonight;
+  if (days === 1) return copy.tomorrow;
+  return copy.daysToGo(days);
 }
 
 /** The days a campaign post covers: "31 Dec – 1 Jan", or "1 Jan" once the eve is over. */
 export function newYearDateRange(
   window: EventWindow,
   campaign: NewYearCampaign,
+  language: InstagramLanguage = 'en',
 ): string {
-  return formatDateRange({
-    date: isNewYearsDay(window.from, campaign)
-      ? campaign.newYearsDay
-      : campaign.eve,
-    lastDate: campaign.newYearsDay,
-  });
+  return formatDateRange(
+    {
+      date: isNewYearsDay(window.from, campaign)
+        ? campaign.newYearsDay
+        : campaign.eve,
+      lastDate: campaign.newYearsDay,
+    },
+    language,
+  );
 }
 
-/** What a campaign story calls its event's day. */
-export function newYearStoryDay(startsAt: string): string {
-  return newYearPart({ startsAt }) === 'new-years-day'
-    ? "New Year's Day"
-    : "New Year's Eve";
+/** What a campaign story calls its event's day: New Year's Eve or Day. */
+export function newYearStoryDay(
+  startsAt: string,
+  language: InstagramLanguage = 'en',
+): string {
+  const copy = COPY[language].newYear;
+  return newYearPart({ startsAt }) === 'new-years-day' ? copy.day : copy.eve;
 }
-
-/*
- * The caption's first line, an ask in capitals as on the weekly posts. They
- * take turns by the hour the post goes out.
- */
-const EVE_HOOKS = [
-  "SAVE THIS FOR NEW YEAR'S EVE 📌",
-  'SEND THIS TO YOUR NYE CREW 🥂',
-  'WHERE ARE YOU RINGING IN {year}? 🎆',
-];
-
-const NEW_YEARS_DAY_HOOK = "THE PARTY ISN'T OVER 🥂";
-
-const NEW_YEAR_QUESTION =
-  "Made it to the last slide? Tag who you're celebrating with 👇";
-
-const NEW_YEAR_CLOSING =
-  "Going out for New Year's? Join your party on Tulum, check in when you get there and meet the people celebrating with you 👉 tulum-app.com";
 
 /* What Belgrade's venues tag their New Year's parties with. */
 const NEW_YEAR_HASHTAGS = ['#novagodina', '#doceknovegodine'];
@@ -883,40 +873,46 @@ export function buildNewYearCaption(
     window,
     at,
     theme = null,
+    language = 'en',
   }: {
     campaign: NewYearCampaign;
     window: EventWindow;
     at: Date;
     theme?: NewYearTheme | null;
+    language?: InstagramLanguage;
   },
 ): string {
-  const range = newYearDateRange(window, campaign);
-  const countdown = newYearCountdown(at, campaign);
+  const copy = COPY[language].newYear;
+  const range = newYearDateRange(window, campaign, language);
+  const countdown = newYearCountdown(at, campaign, language);
   const titled = theme
-    ? `${NEW_YEAR_THEMES[theme].title} ${NEW_YEAR_THEMES[theme].emoji}`
+    ? `${copy.themes[theme]} ${NEW_YEAR_THEMES[theme].emoji}`
     : null;
   let opening: string;
   if (isNewYearsDay(window.from, campaign)) {
-    opening = `${NEW_YEARS_DAY_HOOK}\n${titled ?? "New Year's Day in Belgrade 🥂"} ${range}`;
+    opening = `${copy.dayHook}\n${titled ?? copy.dayHeading} ${range}`;
   } else {
-    const hook = EVE_HOOKS[
-      Math.floor(at.getTime() / HOUR_MS) % EVE_HOOKS.length
+    // An ask in capitals, as on the weekly posts; they take turns by the
+    // hour the post goes out.
+    const hook = copy.eveHooks[
+      Math.floor(at.getTime() / HOUR_MS) % copy.eveHooks.length
     ].replace('{year}', String(campaign.year + 1));
-    opening = `${hook}\n${titled ?? "New Year's Eve in Belgrade 🎆"} ${range}${countdown ? ` · ${countdown.toLowerCase()}` : ''}`;
+    opening = `${hook}\n${titled ?? copy.eveHeading} ${range}${countdown ? ` · ${countdown.toLowerCase()}` : ''}`;
   }
   const hashtags = [...COMMON_HASHTAGS, ...NEW_YEAR_HASHTAGS].join(' ');
   return captionWithEvents(
     opening,
     events,
-    [NEW_YEAR_QUESTION, NEW_YEAR_CLOSING, hashtags],
-    dayAndTime,
+    [copy.question, copy.closingLine, hashtags],
+    language,
+    (event) => dayAndTime(event, language),
   );
 }
 
 /* "Thu 31 Dec 23:00", or the day alone when the source gave no time. */
-function dayAndTime(event: PostEvent): string {
+function dayAndTime(event: PostEvent, language: InstagramLanguage): string {
   const time = formatTime(event.startsAt);
-  const day = formatDay(event.startsAt);
+  const day = formatDay(event.startsAt, language);
   return time === '00:00' ? day : `${day} ${time}`;
 }
 

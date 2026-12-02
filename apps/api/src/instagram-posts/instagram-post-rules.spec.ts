@@ -162,6 +162,37 @@ describe('pickEvents', () => {
     ]);
   });
 
+  it("puts the venues with the most Instagram followers first, before guests, and each venue's event once", () => {
+    const events = [
+      event({ id: 'small', startsAt: '2026-11-26T19:00:00Z', guestCount: 40 }),
+      event({
+        id: 'big',
+        startsAt: '2026-11-29T19:00:00Z',
+        venueId: 'lafayette',
+        venueFollowers: 112_322,
+      }),
+      event({
+        id: 'big-again',
+        startsAt: '2026-11-28T19:00:00Z',
+        venueId: 'lafayette',
+        venueFollowers: 112_322,
+        guestCount: 5,
+      }),
+      event({
+        id: 'middle',
+        startsAt: '2026-11-27T19:00:00Z',
+        venueFollowers: 4_800,
+      }),
+      event({ id: 'unknown', startsAt: '2026-11-28T20:00:00Z', guestCount: 9 }),
+    ];
+    // In date order.
+    expect(pickEvents(events, 'bars', 3).map((e) => e.id)).toEqual([
+      'small',
+      'middle',
+      'big-again',
+    ]);
+  });
+
   it('spreads the picks over the days while nobody has joined anything', () => {
     const events = [
       event({ id: 'thu-1', startsAt: '2026-11-26T18:00:00Z' }),
@@ -294,6 +325,38 @@ describe('buildCaption', () => {
     expect(caption.match(/@/g)).toHaveLength(1);
   });
 
+  it('writes Serbian and Russian, with a pin before each venue', () => {
+    const events = [
+      event({
+        id: 'a',
+        title: 'Jazz Night',
+        startsAt: '2026-11-27T19:00:00Z',
+        instagramHandle: 'kptm.bar',
+      }),
+    ];
+    expect(buildCaption('bars', events, window, 'sr')).toBe(
+      [
+        'POŠALJI U GRUPNI ČET 💬',
+        'Barovi u Beogradu ove nedelje 🍸 26–29. nov',
+        '',
+        '🍸 Pet 27. nov · Jazz Night 📍 @kptm.bar',
+        '',
+        'Kraj liste! Označi s kim ideš 👇',
+        '',
+        'Pridruži se događaju na Tulumu, potvrdi dolazak kad stigneš i upoznaj ljude koji su tu 👉 tulum-app.com',
+        '',
+        '#beograd #belgrade #tulumapp #beogradnocu #belgradebars',
+      ].join('\n'),
+    );
+    const russian = buildCaption('week', events, window, 'ru');
+    expect(russian.split('\n').slice(0, 4)).toEqual([
+      'ОТПРАВЬТЕ В ОБЩИЙ ЧАТ 💬',
+      'На этой неделе в Белграде ✨ 26–29 нояб.',
+      '',
+      '🍸 Пт, 27 нояб. · Jazz Night 📍 @kptm.bar',
+    ]);
+  });
+
   it("keeps within Instagram's 2,200 characters, 20 tags and 5 hashtags", () => {
     const events = Array.from({ length: 30 }, (_, i) =>
       event({
@@ -321,6 +384,24 @@ describe('dates and text on the slides', () => {
     expect(formatDateRange(postWindow(new Date('2026-11-29T17:05:00Z')))).toBe(
       '29 Nov',
     );
+  });
+
+  it('names the days in Serbian and Russian', () => {
+    const days = ['2026-11-26', '2026-11-30', '2026-11-29'].map((date) =>
+      postWindow(new Date(`${date}T17:05:00Z`)),
+    );
+    expect(days.map((day) => formatDateRange(day, 'sr'))).toEqual([
+      '26–29. nov',
+      '30. nov – 6. dec',
+      '29. nov',
+    ]);
+    expect(days.map((day) => formatDateRange(day, 'ru'))).toEqual([
+      '26–29 нояб.',
+      '30 нояб. – 6 дек.',
+      '29 нояб.',
+    ]);
+    expect(formatDay('2026-12-04T21:00:00Z', 'sr')).toBe('Pet 4. dec');
+    expect(formatDay('2026-12-04T21:00:00Z', 'ru')).toBe('Пт, 4 дек.');
   });
 
   it("shows an event's day and time in Belgrade", () => {
