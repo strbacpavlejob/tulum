@@ -776,7 +776,7 @@ describe('buildNewYearCaption', () => {
     );
     expect(caption).toContain('tulum-app.com');
     expect(caption.split('\n').at(-1)).toBe(
-      '#beograd #belgrade #tulumapp #novagodina #doceknovegodine',
+      '#belgrade #tulumapp #novagodina #doceknovegodine #beogradnocu',
     );
   });
 
@@ -806,7 +806,9 @@ describe('buildNewYearCaption', () => {
     expect(serbian).toContain(
       '🍸 Čet 31. dec 13:00 · NYE Matinée 📍 @cheri.bar',
     );
-    expect(serbian).toContain('Kraj liste! Označi s kim dočekuješ 👇');
+    expect(serbian).toContain(
+      'Kraj liste! Napiši u komentaru gde dočekuješ 👇',
+    );
 
     const russian = buildNewYearCaption(events.slice(0, 1), {
       campaign: CAMPAIGN,

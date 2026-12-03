@@ -14,9 +14,10 @@ export interface ReelCopy {
   titles: Record<VideoTheme, readonly string[]>;
   /** The outro's calls to action. */
   ctas: readonly string[];
-  /** The caption's first line, as the carousels' open: an ask in capitals
-   * to send or save it. */
-  hooks: readonly string[];
+  /** The first line of tonight's caption: an ask in capitals to send it to
+   * someone, as the carousels open. The other themes take the weekly posts'
+   * asks for the same events (COPY's captionHooks). */
+  tonightHooks: readonly string[];
   question: string;
   /** The TikTok caption's line on what Tulum is for. */
   tiktokLine: string;
@@ -72,10 +73,9 @@ export const REEL_COPY: Record<InstagramLanguage, ReelCopy> = {
       'See who is going. Then go too.',
       'Find events. Meet new people. Discover Tulum.',
     ],
-    hooks: [
-      'SEND THIS TO YOUR CREW 👯',
-      'SAVE THIS FOR LATER 📌',
-      'SEND THIS TO YOUR GROUP CHAT 💬',
+    tonightHooks: [
+      "SEND THIS TO WHOEVER YOU'RE GOING OUT WITH TONIGHT 🌙",
+      "SEND THIS TO THE FRIEND WHO ASKS WHAT WE'RE DOING TONIGHT 👀",
     ],
     question: 'Which one are you going to? 👇',
     tiktokLine:
@@ -129,10 +129,9 @@ export const REEL_COPY: Record<InstagramLanguage, ReelCopy> = {
       'Vidi ko ide. Pa idi i ti.',
       'Pronađi događaje. Upoznaj nove ljude. Otkrij Tulum.',
     ],
-    hooks: [
-      'POŠALJI EKIPI 👯',
-      'SAČUVAJ ZA KASNIJE 📌',
-      'POŠALJI U GRUPNI ČET 💬',
+    tonightHooks: [
+      'POŠALJI ONOM S KIM IZLAZIŠ VEČERAS 🌙',
+      'POŠALJI ONOM KO PITA „GDE ĆEMO VEČERAS?“ 👀',
     ],
     question: 'Na koji ideš? 👇',
     tiktokLine:
@@ -186,10 +185,9 @@ export const REEL_COPY: Record<InstagramLanguage, ReelCopy> = {
       'Узнайте, кто идёт. И присоединяйтесь.',
       'Находите события. Знакомьтесь. Откройте для себя Tulum.',
     ],
-    hooks: [
-      'ОТПРАВЬТЕ СВОЕЙ КОМПАНИИ 👯',
-      'СОХРАНИТЕ НА ПОТОМ 📌',
-      'ОТПРАВЬТЕ В ОБЩИЙ ЧАТ 💬',
+    tonightHooks: [
+      'ОТПРАВЬТЕ ТОМУ, С КЕМ ИДЁТЕ КУДА-НИБУДЬ СЕГОДНЯ 🌙',
+      'ОТПРАВЬТЕ ТОМУ, КТО СПРАШИВАЕТ «КУДА ИДЁМ СЕГОДНЯ?» 👀',
     ],
     question: 'Куда пойдёте? 👇',
     tiktokLine:

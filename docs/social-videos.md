@@ -385,11 +385,14 @@ neither waits for the other.
    `publishing` for 15 minutes (the process stopped before Instagram had a
    container) is tried again; a container alone posts nothing.
 
-The caption follows the carousels' style: an ask in capitals, the title and
-days, a line per event with the venue's Instagram tagged, a question, how
-Tulum works, a library track's credit when it has one and five hashtags
-(#beograd #belgrade #tulumapp and two per theme). Instagram's own tracks
-need no credit: the reel names them.
+The caption follows the carousels' style: an ask in capitals (the weekly
+post's asks for the same events, and for tonight's video "SEND THIS TO
+WHOEVER YOU'RE GOING OUT WITH TONIGHT 🌙" or another), the title and days,
+a line per event with the venue's Instagram tagged, a question, how Tulum
+works, a library track's credit when it has one and five hashtags, chosen
+as the carousels' are: the city's, #tulumapp and three per theme. TikTok's
+manual caption keeps #beograd #belgrade #tulumapp, two per theme and #fyp.
+Instagram's own tracks need no credit: the reel names them.
 
 ### TikTok videos from the dashboard
 

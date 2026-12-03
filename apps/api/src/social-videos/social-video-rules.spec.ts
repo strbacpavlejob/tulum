@@ -270,6 +270,31 @@ describe('captions', () => {
     expect(caption).not.toContain('🎵');
   });
 
+  it("opens with the weekly posts' ask for the same events, and tonight's own", () => {
+    expect(
+      buildReelCaption('clubs', '2026-11-30', 'x', events, null).split('\n')[0],
+    ).toBe('SEND THIS TO THE FRIEND WHO NEVER LEAVES BEFORE 5 🪩');
+    expect(
+      buildReelCaption('tonight', '2026-11-30', 'x', events, null).split(
+        '\n',
+      )[0],
+    ).toBe("SEND THIS TO THE FRIEND WHO ASKS WHAT WE'RE DOING TONIGHT 👀");
+  });
+
+  it('tags the city once, in the spelling its readers search for', () => {
+    const tags = (language: 'en' | 'sr') =>
+      buildReelCaption('week', '2026-11-30', 'x', events, null, language)
+        .split('\n')
+        .at(-1);
+    expect(tags('en')).toBe(
+      '#belgrade #tulumapp #beogradnocu #gdeizaci #belgradenightlife',
+    );
+    expect(tags('sr')).toMatch(/^#beograd #tulumapp /);
+    expect(
+      buildTikTokCaption('week', 'x', events, null).split('\n').at(-1),
+    ).toBe('#beograd #belgrade #tulumapp #beogradnocu #gdeizaci #fyp');
+  });
+
   it('credits the track when its license asks for it', () => {
     const credit = 'Night Drive by Someone (CC BY 4.0)';
 

@@ -116,22 +116,70 @@ Instagram followers first ([Venue followers](#venue-followers)).
 Modelled on [@belgradish](https://www.instagram.com/belgradish/)'s venue
 lists and on the venues' own posts ([why](#where-the-caption-style-comes-from)):
 
-- An ask in capitals to send or save the post, with the heading under it,
-  so the feed shows both before "more": "SEND THIS TO YOUR CREW 👯",
-  "Bars in Belgrade this week 🍸 26 – 29 Nov". Three asks take
-  turns by day.
+- An ask in capitals to send the post to someone or save it, with the
+  heading under it, so the feed shows both within its first 125 characters,
+  before "more": "SEND THIS TO THE FRIEND WHO NEVER LEAVES BEFORE 5 🪩",
+  "Clubs & nightlife in Belgrade this week 🪩 4 – 6 Dec". Each kind has two
+  send asks and a save ask (`captionHooks` in `instagram-copy.ts`), which
+  take turns by day. A send ask names whom to send the post to: a reader
+  who can picture that person sends it more often than one asked to send
+  it to "your crew", and sends are what brings a post to people who don't
+  follow the account ([why](#what-the-social-media-skills-changed)).
 - A line per event with the venue's Instagram tagged. Each venue is also
   tagged on its slide. Meta's docs don't say whether a carousel's slides
   take user tags, so a slide whose tags are refused is posted untagged.
-- "Made it to the last slide? Tag who you're going with 👇"
+- "Made it to the last slide? Tell us which one you're going to 👇". It
+  asks for a comment, not a tag: Instagram ranks "tag a friend" asks down
+  as engagement bait.
 - A line on how Tulum works, with tulum-app.com.
-- Five hashtags: #beograd #belgrade #tulumapp and two for the post's
-  kind (`HASHTAGS` in `instagram-post-rules.ts`).
+- Five hashtags: the city's (#beograd in Serbian, #belgrade in English and
+  Russian), #tulumapp, the kind's own (#belgradebars, #kafana,
+  #belgradenightlife, #belgradefood, #koncert; #beogradnocu for the week)
+  and two more from its list (`HASHTAGS` in `instagram-post-rules.ts`),
+  which move along each Monday, so that no set repeats on every post.
 
 It keeps within Instagram's limits: 2,200 characters, 20 @ tags and 5
 hashtags (Instagram has allowed 5 since December 2025; the API still took
 the first post's 8, but past 5 they may not count). A title's own @ and #
 are dropped, so only the venues are tagged.
+
+Each slide also has alt text, which screen readers read out and Instagram's
+search reads: the cover's heading and count ("Bars in Belgrade this week
+30 Nov – 6 Dec: 8 picks"), an event's title, day, time and venue ("Jazz
+night, Fri 4 Dec 22:00, Bitef Art Cafe") and the closing slide's lines
+(`slideAltText` in `instagram-slides.ts`). Instagram has taken alt text on
+image posts and carousel slides since March 2025 (not on stories or
+reels); a slide whose alt text is refused is posted without it.
+
+#### What the social media skills changed
+
+On 3 December 2026 the captions and slides were checked against five
+published sets of Instagram agent skills: vyralcontent's
+[content-skills](https://github.com/vyralcontent/content-skills)
+(viral-instagram-reels, viral-captions-and-ctas),
+[sergebulaev/instagram-skills](https://github.com/sergebulaev/instagram-skills),
+[Jakeschincariol/instagram-agent-skill](https://github.com/Jakeschincariol/instagram-agent-skill),
+[coreyhaines31/marketingskills](https://github.com/coreyhaines31/marketingskills)
+(social) and
+[ScrapeAtlas/social-media-agent-skills](https://github.com/ScrapeAtlas/social-media-agent-skills).
+They agree that sends, then saves and comments, decide a post's reach to
+non-followers, and that hashtags are labels rather than reach. What changed:
+
+- Send asks name a recipient ("the friend who never leaves before 5")
+  instead of "your crew" or "your group chat".
+- The last question asks for a comment instead of a tag.
+- One broad hashtag instead of two (#beograd and #belgrade), and a set that
+  changes week to week.
+- Alt text on every slide.
+
+What they suggest that the posts already did: an ask and the heading
+before "more", numbered slides, the 4:5 size, the venues tagged, the
+keyword in the reels' first frame (the intro's title) and 3–5 hashtags at
+the caption's end. Left out: Trial Reels (in the API since December 2025
+with `trial_params`, but only for accounts with 1,000 followers), a first
+comment from the account (Instagram's API can only reply to comments) and
+stickers (the API has none). ScrapeAtlas's skills research other accounts
+through its paid API, which Tulum doesn't use.
 
 #### Where the caption style comes from
 
@@ -466,14 +514,14 @@ own. A carousel without a theme is "New Year's Eve in Belgrade".
 - **Stories:** the daily stories' picture with confetti, and "New Year's
   Eve" or "New Year's Day" in gold where they say Tonight or Tomorrow.
 - **Caption:** like the weekly posts', with one of three asks, which take
-  turns by the hour ("SAVE THIS FOR NEW YEAR'S EVE 📌", "SEND THIS TO YOUR
-  NYE CREW 🥂", "WHERE ARE YOU RINGING IN 2027? 🎆"; on New Year's Day
-  "THE PARTY ISN'T OVER 🥂"), the heading with the theme and the countdown
+  turns by the hour ("SAVE THIS FOR NEW YEAR'S EVE 📌", "SEND THIS TO
+  WHOEVER STILL HAS NO NYE PLANS 🥂", "WHERE ARE YOU RINGING IN 2027? 🎆";
+  on New Year's Day "THE PARTY ISN'T OVER 🥂"), the heading with the theme and the countdown
   ("New Year's Eve: Club Edition 🪩 31 Dec – 1 Jan · 26 days to go"), each
-  event with its time and its venue tagged, an ask to tag who you're
-  celebrating with, Tulum's line for the night ("Going out for New Year's?
-  Join your party on Tulum…") and
-  `#beograd #belgrade #tulumapp #novagodina #doceknovegodine`. The two New
+  event with its time and its venue tagged, a question for the comments
+  ("Tell us where you're ringing it in 👇"), Tulum's line for the night
+  ("Going out for New Year's? Join your party on Tulum…") and the city's
+  tag, `#tulumapp #novagodina #doceknovegodine #beogradnocu`. The two New
   Year hashtags haven't been checked against what Belgrade's venues use.
 - In `INSTAGRAM_LANGUAGE`, Serbian by default ([Language](#language)):
   "Dočekaj 2027", "Još 28 dana", "Doček u klubu", "Nova godina. Novi
@@ -550,8 +598,9 @@ Serbian.
   take the word's right form: "1 događaj", "5 događaja"; "1 событие",
   "3 события", "5 событий".
 - Captions put 📍 between an event and its venue in Serbian and Russian,
-  where English says "at". The hashtags stay the same in every language:
-  they are the ones Belgrade's venues use.
+  where English says "at". The hashtags are the ones Belgrade's venues use
+  in every language, but for the city's: #beograd in Serbian, #belgrade in
+  English and Russian.
 - Satori can't measure text, so the slides estimate it (`textEms` in
   `instagram-slides.ts`): the lines that are longer in Serbian or Russian
   (the week's cover, the campaign cover's greeting, the closing slide and

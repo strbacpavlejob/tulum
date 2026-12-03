@@ -417,24 +417,60 @@ export const MAX_MENTIONS = 20;
 
 const MAX_TITLE_LENGTH = 80;
 
-/* The tags Belgrade's venues and @belgradish use most, and ours. */
-export const COMMON_HASHTAGS = ['#beograd', '#belgrade', '#tulumapp'];
-
-/* Two per post, from the tags Belgrade's venues give such events. */
-const HASHTAGS: Record<PostKind, string[]> = {
-  week: ['#beogradnocu', '#gdeizaci'],
-  bars: ['#beogradnocu', '#belgradebars'],
-  taverns: ['#beogradnocu', '#kafana'],
-  clubs: ['#beogradnocu', '#belgradenightlife'],
-  food: ['#belgradefood', '#beogradrestorani'],
-  culture: ['#livemusic', '#koncert'],
+/* The city's tag, the one broad tag a post has, as its readers would search
+ * for it: Belgrade's venues and @belgradish use both spellings most. */
+const CITY_HASHTAG: Record<InstagramLanguage, string> = {
+  en: '#belgrade',
+  sr: '#beograd',
+  ru: '#belgrade',
 };
 
+const BRAND_HASHTAG = '#tulumapp';
+
+/* The tags Belgrade's venues give such events. A post takes the first and
+ * two of the others, after the city's and ours. */
+const HASHTAGS: Record<PostKind, readonly string[]> = {
+  week: ['#beogradnocu', '#gdeizaci', '#belgradenightlife', '#livemusic'],
+  bars: ['#belgradebars', '#beogradnocu', '#belgradenightlife', '#gdeizaci'],
+  taverns: ['#kafana', '#beogradnocu', '#livemusic', '#gdeizaci'],
+  clubs: ['#belgradenightlife', '#beogradnocu', '#gdeizaci'],
+  food: ['#belgradefood', '#beogradrestorani', '#gdeizaci'],
+  culture: ['#koncert', '#livemusic', '#gdeizaci', '#beogradnocu'],
+};
+
+/* Topic tags a post has besides the first of its list. */
+const ROTATING_HASHTAG_COUNT = 2;
+
 /**
- * The post's caption: an ask to send or save it, what it covers, a line per
- * event with the venue's Instagram tagged, an ask to tag a friend, how Tulum
- * works, and hashtags. docs/instagram-posts.md says where the style comes
- * from.
+ * A post's five hashtags: the city's, Tulum's, and three topic tags from
+ * `topics`, the first always. Instagram reads one set repeated on every post
+ * as automated, so with more than three topics the other two move along by
+ * one each week (`date` is YYYY-MM-DD).
+ */
+export function hashtagLine(
+  topics: readonly string[],
+  date: string,
+  language: InstagramLanguage = 'en',
+): string {
+  const [main, ...others] = topics;
+  // Weeks from Monday 29 December 1969, so that a week starts on a Monday.
+  const day = Math.floor(Date.parse(`${date}T00:00:00Z`) / 86_400_000);
+  const week = Math.floor((day + 3) / 7);
+  const rotating =
+    others.length <= ROTATING_HASHTAG_COUNT
+      ? others
+      : Array.from(
+          { length: ROTATING_HASHTAG_COUNT },
+          (_, i) => others[(week + i) % others.length],
+        );
+  return [CITY_HASHTAG[language], BRAND_HASHTAG, main, ...rotating].join(' ');
+}
+
+/**
+ * The post's caption: an ask to send it to someone or save it, what it
+ * covers, a line per event with the venue's Instagram tagged, a question to
+ * answer in the comments, how Tulum works, and hashtags.
+ * docs/instagram-posts.md says where the style comes from.
  */
 export function buildCaption(
   kind: PostKind,
@@ -449,14 +485,17 @@ export function buildCaption(
       ? copy.weekHeading(range)
       : copy.groupHeading(kind, GROUP_EMOJI[kind], range);
   // One line break, so that the feed shows the heading under the ask.
-  const opening = `${captionHook(window.date, copy.captionHooks)}\n${heading}`;
-  const hashtags = [...COMMON_HASHTAGS, ...HASHTAGS[kind]].join(' ');
-  // The question asks for a swipe to the end and a comment, and a tagged
-  // friend sees the post too.
+  const opening = `${captionHook(window.date, copy.captionHooks[kind])}\n${heading}`;
+  // The question asks for a swipe to the end and a comment. It doesn't ask
+  // for tags: Instagram ranks "tag a friend" asks down as engagement bait.
   return captionWithEvents(
     opening,
     events,
-    [copy.question, copy.closingLine, hashtags],
+    [
+      copy.question,
+      copy.closingLine,
+      hashtagLine(HASHTAGS[kind], window.date, language),
+    ],
     language,
   );
 }
@@ -494,14 +533,16 @@ export function captionWithEvents(
   return caption(lines);
 }
 
-/*
+/**
  * The ask a post made on `date` (YYYY-MM-DD) opens with: the caption's first
  * line, the one the feed shows before "more". It asks to send or save the
  * post, in capitals, the way @belgradish's most liked lists open: sends and
- * saves bring a post to people who don't follow the account. The asks take
- * turns by day.
+ * saves bring a post to people who don't follow the account. A send ask
+ * names whom to send it to ("the friend who never leaves before 5"), since a
+ * reader who can picture that person sends it more often than one asked to
+ * send it to "a friend". The asks take turns by day.
  */
-function captionHook(date: string, hooks: readonly string[]): string {
+export function captionHook(date: string, hooks: readonly string[]): string {
   const day = Math.floor(Date.parse(`${date}T00:00:00Z`) / 86_400_000);
   return hooks[day % hooks.length];
 }

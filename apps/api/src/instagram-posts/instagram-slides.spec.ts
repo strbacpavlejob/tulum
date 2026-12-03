@@ -7,6 +7,7 @@ import {
   renderStory,
   SLIDE_HEIGHT,
   SLIDE_WIDTH,
+  slideAltText,
   STORY_HEIGHT,
   STORY_WIDTH,
 } from './instagram-slides';
@@ -343,4 +344,87 @@ describe('the slides in Serbian and Russian', () => {
     },
     60_000,
   );
+});
+
+describe('slideAltText', () => {
+  const event: PostEvent = {
+    id: 'e1',
+    title: '🎉 Jazz night ✨',
+    startsAt: '2026-12-04T21:00:00Z',
+    pictureUrl: 'https://img.tulum-app.com/event-images/e1.webp',
+    venueId: 'v1',
+    venueName: 'Bitef Art Cafe',
+    venueType: 'bar',
+    group: 'bars',
+    instagramHandle: 'bitefartcafe',
+    guestCount: 0,
+  };
+  const picture = Buffer.alloc(0);
+
+  it("says what each slide shows, in the caption's words, without emoji", () => {
+    expect(
+      slideAltText({
+        type: 'cover',
+        kind: 'bars',
+        dateRange: '30 Nov – 6 Dec',
+        eventCount: 8,
+        groups: ['bars'],
+      }),
+    ).toBe('Bars in Belgrade this week 30 Nov – 6 Dec: 8 picks');
+    expect(slideAltText({ type: 'event', event, picture })).toBe(
+      'Jazz night, Fri 4 Dec 22:00, Bitef Art Cafe',
+    );
+    expect(slideAltText({ type: 'closing' })).toBe(
+      'Discover events. Meet people. Find your vibe. tulum-app.com',
+    );
+  });
+
+  it('leaves out the time when the source gave none', () => {
+    expect(
+      slideAltText({
+        type: 'event',
+        event: { ...event, startsAt: '2026-12-03T23:00:00Z' },
+        picture,
+      }),
+    ).toBe('Jazz night, Fri 4 Dec, Bitef Art Cafe');
+  });
+
+  it("describes the New Year campaign's cover and writes Serbian", () => {
+    expect(
+      slideAltText(
+        {
+          type: 'new-year-cover',
+          year: 2027,
+          newYearsDay: false,
+          theme: null,
+          dateRange: '31. dec – 1. jan',
+          countdown: 'Još 12 dana',
+          eventCount: 6,
+          groups: ['clubs'],
+        },
+        'sr',
+      ),
+    ).toBe(
+      'Doček Nove godine u Beogradu 31. dec – 1. jan, Još 12 dana: 6 događaja',
+    );
+    expect(
+      slideAltText(
+        {
+          type: 'cover',
+          kind: 'week',
+          dateRange: '30. nov – 6. dec',
+          eventCount: 8,
+          groups: ['bars', 'clubs'],
+        },
+        'sr',
+      ),
+    ).toBe('Ove nedelje u Beogradu 30. nov – 6. dec: 8 događaja');
+  });
+
+  it("keeps within Instagram's 1,000 characters", () => {
+    const long = { ...event, title: 'x'.repeat(2_000) };
+    expect(
+      slideAltText({ type: 'event', event: long, picture }).length,
+    ).toBeLessThanOrEqual(1_000);
+  });
 });
