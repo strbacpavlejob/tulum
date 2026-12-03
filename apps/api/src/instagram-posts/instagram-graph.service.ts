@@ -65,6 +65,8 @@ export interface CarouselSlide {
   imageUrl: string;
   /** Accounts tagged on the slide, at x and y between 0 and 1. */
   userTags: { username: string; x: number; y: number }[];
+  /** What the slide shows, for screen readers and Instagram's search. */
+  altText: string;
 }
 
 export interface StoryImage {
@@ -194,6 +196,7 @@ export class InstagramGraphService {
             { image_url: slide.imageUrl, is_carousel_item: 'true' },
             slide.userTags,
             token,
+            slide.altText,
           ),
         );
       }
@@ -571,27 +574,41 @@ export class InstagramGraphService {
     return { status: 'published', mediaId, permalink };
   }
 
-  /* A slide's or a story's container, with its tags. Instagram's docs don't
-   * say whether a carousel's slides take user tags, and an account can
-   * refuse to be tagged, so a picture whose tags are refused goes untagged. */
+  /* A slide's or a story's container, with its tags and a slide's alt text
+   * (stories take none). Instagram's docs don't say whether a carousel's
+   * slides take user tags, and an account can refuse to be tagged, so a
+   * picture whose tags are refused goes untagged. Alt text has been in the
+   * docs since March 2025, but a slide whose alt text is refused goes
+   * without it rather than holding the post back. */
   private async createTaggedContainer(
     accountId: string,
     params: Record<string, string>,
     userTags: object[],
     token: string,
+    altText = '',
   ): Promise<string> {
+    const described = altText ? { ...params, alt_text: altText } : params;
+    const attempts: { params: Record<string, string>; drops: string }[] = [];
     if (userTags.length > 0) {
+      attempts.push({
+        params: { ...described, user_tags: JSON.stringify(userTags) },
+        drops: 'tags; it goes untagged',
+      });
+    }
+    if (altText) {
+      attempts.push({
+        params: described,
+        drops: 'alt text; it goes without',
+      });
+    }
+    for (const attempt of attempts) {
       try {
-        return await this.createContainer(
-          accountId,
-          { ...params, user_tags: JSON.stringify(userTags) },
-          token,
-        );
+        return await this.createContainer(accountId, attempt.params, token);
       } catch (error) {
         if (!(error instanceof InstagramApiError) || !error.refused)
           throw error;
         this.logger.warn(
-          `Instagram refused a picture's tags; it goes untagged: ${describe(error)}`,
+          `Instagram refused a picture's ${attempt.drops}: ${describe(error)}`,
         );
       }
     }

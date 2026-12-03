@@ -8,7 +8,7 @@ import {
   byFollowers,
   byStart,
   captionWithEvents,
-  COMMON_HASHTAGS,
+  hashtagLine,
   eventDate,
   EventWindow,
   formatDateRange,
@@ -857,13 +857,14 @@ export function newYearStoryDay(
   return newYearPart({ startsAt }) === 'new-years-day' ? copy.day : copy.eve;
 }
 
-/* What Belgrade's venues tag their New Year's parties with. */
-const NEW_YEAR_HASHTAGS = ['#novagodina', '#doceknovegodine'];
+/* What Belgrade's venues tag their New Year's parties with, and their
+ * nights out. */
+const NEW_YEAR_HASHTAGS = ['#novagodina', '#doceknovegodine', '#beogradnocu'];
 
 /**
  * A campaign post's caption: like a weekly post's (an ask, the heading, a
- * line per event with its venue tagged, an ask to tag a friend, how Tulum
- * works and five hashtags), with its theme, the countdown and each event's
+ * line per event with its venue tagged, a question for the comments, how
+ * Tulum works and five hashtags), with its theme, the countdown and each event's
  * time.
  */
 export function buildNewYearCaption(
@@ -899,7 +900,11 @@ export function buildNewYearCaption(
     ].replace('{year}', String(campaign.year + 1));
     opening = `${hook}\n${titled ?? copy.eveHeading} ${range}${countdown ? ` · ${countdown.toLowerCase()}` : ''}`;
   }
-  const hashtags = [...COMMON_HASHTAGS, ...NEW_YEAR_HASHTAGS].join(' ');
+  const hashtags = hashtagLine(
+    NEW_YEAR_HASHTAGS,
+    calendarDateInZone(at, POST_TIME_ZONE),
+    language,
+  );
   return captionWithEvents(
     opening,
     events,

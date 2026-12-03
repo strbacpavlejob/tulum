@@ -6,8 +6,9 @@ import {
 } from '../instagram-posts/instagram-copy';
 import {
   byStart,
+  captionHook,
   captionText,
-  COMMON_HASHTAGS,
+  hashtagLine,
   EventGroup,
   formatDateRange,
   formatDay,
@@ -337,15 +338,32 @@ export function pickTemplate(
   return allowed.includes(wanted) ? wanted : (allowed[0] ?? 'night');
 }
 
-/* Two per theme after #beograd #belgrade #tulumapp: Instagram counts 5. */
-const THEME_HASHTAGS: Record<VideoTheme, string[]> = {
-  week: ['#beogradnocu', '#gdeizaci'],
-  culture: ['#livemusic', '#koncert'],
-  food: ['#belgradefood', '#beogradrestorani'],
-  bars: ['#beogradnocu', '#kafana'],
-  clubs: ['#beogradnocu', '#belgradenightlife'],
-  tonight: ['#beogradnocu', '#gdeizaci'],
+/* A theme's topic tags; a reel takes the first and two of the others after
+ * the city's and ours, as the posts do (hashtagLine), and a TikTok the
+ * first two. */
+const THEME_HASHTAGS: Record<VideoTheme, readonly string[]> = {
+  week: ['#beogradnocu', '#gdeizaci', '#belgradenightlife', '#livemusic'],
+  culture: ['#koncert', '#livemusic', '#gdeizaci', '#beogradnocu'],
+  food: ['#belgradefood', '#beogradrestorani', '#gdeizaci'],
+  bars: ['#beogradnocu', '#kafana', '#belgradebars', '#gdeizaci'],
+  clubs: ['#beogradnocu', '#belgradenightlife', '#gdeizaci'],
+  tonight: ['#beogradnocu', '#gdeizaci', '#belgradenightlife', '#livemusic'],
 };
+
+/* TikTok's tags before a theme's two and #fyp: both spellings of the city,
+ * and ours. */
+const TIKTOK_HASHTAGS = ['#beograd', '#belgrade', '#tulumapp'];
+
+/* The send asks a theme's caption opens with: the weekly posts' for the
+ * same events, the bars' for bars and taverns, and its own for tonight. */
+function reelHooks(
+  theme: VideoTheme,
+  language: InstagramLanguage,
+): readonly string[] {
+  return theme === 'tonight'
+    ? REEL_COPY[language].tonightHooks
+    : COPY[language].captionHooks[theme];
+}
 
 export interface CaptionEvent {
   title: string;
@@ -357,10 +375,10 @@ export interface CaptionEvent {
 }
 
 /**
- * The reel's caption, in the carousels' style: an ask to send or save it,
- * the title and days, a line per event with the venue tagged, a question,
- * how Tulum works, the music's credit when its license asks for one, and
- * five hashtags. Event lines past Instagram's limits are dropped.
+ * The reel's caption, in the carousels' style: an ask to send it to someone
+ * or save it, the title and days, a line per event with the venue tagged, a
+ * question, how Tulum works, the music's credit when its license asks for
+ * one, and five hashtags. Event lines past Instagram's limits are dropped.
  */
 export function buildReelCaption(
   theme: VideoTheme,
@@ -371,8 +389,7 @@ export function buildReelCaption(
   language: InstagramLanguage = 'en',
 ): string {
   const copy = REEL_COPY[language];
-  const day = Math.floor(Date.parse(`${date}T00:00:00Z`) / 86_400_000);
-  const opening = `${copy.hooks[day % copy.hooks.length]}\n${copy.themes[theme]} ${THEME_EMOJI[theme]} ${subtitle}`;
+  const opening = `${captionHook(date, reelHooks(theme, language))}\n${copy.themes[theme]} ${THEME_EMOJI[theme]} ${subtitle}`;
   const separator = COPY[language].venueSeparator;
   let mentions = 0;
   const lines = events.map((event) => {
@@ -387,7 +404,7 @@ export function buildReelCaption(
     copy.question,
     COPY[language].closingLine,
     musicCredit ? `🎵 ${musicCredit}` : null,
-    [...COMMON_HASHTAGS, ...THEME_HASHTAGS[theme]].join(' '),
+    hashtagLine(THEME_HASHTAGS[theme], date, language),
   ].filter((part): part is string => part !== null);
   const caption = (eventLines: string[]) =>
     [opening, eventLines.join('\n'), ...tail].join('\n\n');
@@ -418,7 +435,9 @@ export function buildTikTokCaption(
     lines.join('\n'),
     copy.tiktokLine,
     musicCredit ? `🎵 ${musicCredit}` : null,
-    [...COMMON_HASHTAGS, ...THEME_HASHTAGS[theme], '#fyp'].join(' '),
+    [...TIKTOK_HASHTAGS, ...THEME_HASHTAGS[theme].slice(0, 2), '#fyp'].join(
+      ' ',
+    ),
   ]
     .filter((part): part is string => part !== null)
     .join('\n\n')

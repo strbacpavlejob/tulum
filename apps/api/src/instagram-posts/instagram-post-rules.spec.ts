@@ -13,6 +13,7 @@ import {
   pickEvents,
   POST_KINDS,
   PostEvent,
+  PostKind,
   postWindow,
   slideText,
   withoutPromoted,
@@ -233,7 +234,7 @@ describe('buildCaption', () => {
   // Thursday 26 November, 18:05 in Belgrade.
   const window = postWindow(new Date('2026-11-26T17:05:00Z'));
 
-  it('asks for a send, lists the events with their venues tagged, asks for a tag, says how Tulum works and adds hashtags', () => {
+  it('asks for a send, lists the events with their venues tagged, asks which one, says how Tulum works and adds hashtags', () => {
     const caption = buildCaption(
       'bars',
       [
@@ -254,17 +255,17 @@ describe('buildCaption', () => {
     );
     expect(caption).toBe(
       [
-        'SEND THIS TO YOUR GROUP CHAT 💬',
+        'SEND THIS TO WHOEVER PICKS THE BAR 🍸',
         'Bars in Belgrade this week 🍸 26 – 29 Nov',
         '',
         '🍸 Fri 27 Nov · Jazz Night at @kptm.bar',
         '🍸 Sat 28 Nov · Quiz at Bar Central',
         '',
-        "Made it to the last slide? Tag who you're going with 👇",
+        "Made it to the last slide? Tell us which one you're going to 👇",
         '',
         'Join an event on Tulum, check in when you get there and meet the people who are there too 👉 tulum-app.com',
         '',
-        '#beograd #belgrade #tulumapp #beogradnocu #belgradebars',
+        '#belgrade #tulumapp #belgradebars #gdeizaci #beogradnocu',
       ].join('\n'),
     );
   });
@@ -286,7 +287,7 @@ describe('buildCaption', () => {
     expect(caption).toContain(
       '🍺 Fri 27 Nov · Tamburaši at @kafana.question.mark',
     );
-    expect(caption).toContain('#beogradnocu #kafana');
+    expect(caption).toContain('#tulumapp #kafana');
   });
 
   it('opens with another ask each day', () => {
@@ -295,10 +296,75 @@ describe('buildCaption', () => {
       .map((day) => buildCaption('week', [event({ id: 'a' })], day))
       .map((caption) => caption.split('\n')[0]);
     expect(openings).toEqual([
-      'SEND THIS TO YOUR CREW 👯',
-      'SAVE THE LIST 📌',
-      'SEND THIS TO YOUR GROUP CHAT 💬',
-      'SEND THIS TO YOUR CREW 👯',
+      'SEND THIS TO WHOEVER PLANS YOUR WEEKEND 🗓️',
+      'SAVE THIS FOR THE WEEK 📌',
+      "SEND THIS TO THE FRIEND WHO SAYS THERE'S NOTHING ON 👀",
+      'SEND THIS TO WHOEVER PLANS YOUR WEEKEND 🗓️',
+    ]);
+  });
+
+  it("asks each kind's readers to send it to someone they can picture", () => {
+    const opening = (kind: PostKind, date: string) =>
+      buildCaption(
+        kind,
+        [event({ id: 'a' })],
+        postWindow(new Date(`${date}T17:05:00Z`)),
+      ).split('\n')[0];
+    expect(opening('clubs', '2026-11-30')).toBe(
+      'SEND THIS TO THE FRIEND WHO NEVER LEAVES BEFORE 5 🪩',
+    );
+    expect(opening('food', '2026-12-02')).toBe(
+      'SEND THIS TO YOUR NEXT DATE ❤️',
+    );
+  });
+
+  it('shows the ask and the heading before "more", in every kind and language', () => {
+    for (const language of ['en', 'sr', 'ru'] as const) {
+      for (const kind of POST_KINDS) {
+        for (const date of ['2026-11-30', '2026-12-01', '2026-12-02']) {
+          const caption = buildCaption(
+            kind,
+            [event({ id: 'a' })],
+            postWindow(new Date(`${date}T17:05:00Z`)),
+            language,
+          );
+          const [ask, heading] = caption.split('\n');
+          // The feed shows about 125 characters before "more".
+          expect(`${ask}\n${heading}`.length).toBeLessThanOrEqual(125);
+        }
+      }
+    }
+  });
+
+  it('never asks for tags, which Instagram ranks down as bait', () => {
+    for (const language of ['en', 'sr', 'ru'] as const) {
+      const caption = buildCaption(
+        'week',
+        [event({ id: 'a' })],
+        window,
+        language,
+      );
+      expect(caption).not.toMatch(/\btag\b|označi s kim|отметьте, с кем/i);
+    }
+  });
+
+  it("keeps the kind's own tag and moves the others along each Monday", () => {
+    const tags = ['2026-11-30', '2026-12-06', '2026-12-07', '2026-12-14'].map(
+      (date) =>
+        buildCaption(
+          'bars',
+          [event({ id: 'a' })],
+          postWindow(new Date(`${date}T17:05:00Z`)),
+          'sr',
+        )
+          .split('\n')
+          .at(-1),
+    );
+    expect(tags).toEqual([
+      '#beograd #tulumapp #belgradebars #beogradnocu #belgradenightlife',
+      '#beograd #tulumapp #belgradebars #beogradnocu #belgradenightlife',
+      '#beograd #tulumapp #belgradebars #belgradenightlife #gdeizaci',
+      '#beograd #tulumapp #belgradebars #gdeizaci #beogradnocu',
     ]);
   });
 
@@ -336,21 +402,21 @@ describe('buildCaption', () => {
     ];
     expect(buildCaption('bars', events, window, 'sr')).toBe(
       [
-        'POŠALJI U GRUPNI ČET 💬',
+        'POŠALJI ONOM KO BIRA BAR 🍸',
         'Barovi u Beogradu ove nedelje 🍸 26–29. nov',
         '',
         '🍸 Pet 27. nov · Jazz Night 📍 @kptm.bar',
         '',
-        'Kraj liste! Označi s kim ideš 👇',
+        'Kraj liste! Napiši u komentaru gde ideš 👇',
         '',
         'Pridruži se događaju na Tulumu, potvrdi dolazak kad stigneš i upoznaj ljude koji su tu 👉 tulum-app.com',
         '',
-        '#beograd #belgrade #tulumapp #beogradnocu #belgradebars',
+        '#beograd #tulumapp #belgradebars #gdeizaci #beogradnocu',
       ].join('\n'),
     );
     const russian = buildCaption('week', events, window, 'ru');
     expect(russian.split('\n').slice(0, 4)).toEqual([
-      'ОТПРАВЬТЕ В ОБЩИЙ ЧАТ 💬',
+      'ОТПРАВЬТЕ ТОМУ, КТО ГОВОРИТ, ЧТО ПОЙТИ НЕКУДА 👀',
       'На этой неделе в Белграде ✨ 26–29 нояб.',
       '',
       '🍸 Пт, 27 нояб. · Jazz Night 📍 @kptm.bar',

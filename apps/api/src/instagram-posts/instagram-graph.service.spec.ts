@@ -33,6 +33,7 @@ interface Call {
 
 interface GraphBehaviour {
   tags?: 'refuse';
+  altText?: 'refuse';
   containerStatus?: string;
   /** How many container calls get a server error before one goes through. */
   containerServerErrors?: number;
@@ -175,6 +176,9 @@ function graphApi(behaviour: GraphBehaviour = {}): Call[] {
         if (call.params.user_tags && behaviour.tags === 'refuse') {
           return Promise.reject(graphError(400, 'Invalid user tag', 100));
         }
+        if (call.params.alt_text && behaviour.altText === 'refuse') {
+          return Promise.reject(graphError(400, 'Invalid parameter', 100));
+        }
         if (call.params.media_type === 'STORIES') {
           return Promise.resolve({ data: { id: 'story' } });
         }
@@ -232,14 +236,17 @@ const SLIDES: CarouselSlide[] = [
   {
     imageUrl: 'https://img.tulum-app.com/instagram-posts/x/01.jpg',
     userTags: [],
+    altText: 'This week in Belgrade 30 Nov – 6 Dec: 2 picks',
   },
   {
     imageUrl: 'https://img.tulum-app.com/instagram-posts/x/02.jpg',
     userTags: [{ username: 'kptm.bar', x: 0.5, y: 0.44 }],
+    altText: 'Jazz night, Fri 4 Dec 21:00, KPTM',
   },
   {
     imageUrl: 'https://img.tulum-app.com/instagram-posts/x/03.jpg',
     userTags: [],
+    altText: '',
   },
 ];
 
@@ -290,8 +297,12 @@ describe('InstagramGraphService', () => {
       expect(calls[1].params).toEqual({
         image_url: SLIDES[0].imageUrl,
         is_carousel_item: 'true',
+        alt_text: SLIDES[0].altText,
         access_token: TOKEN,
       });
+      expect(calls[2].params.alt_text).toBe(SLIDES[1].altText);
+      // A slide without alt text sends none.
+      expect(calls[3].params).not.toHaveProperty('alt_text');
       expect(JSON.parse(calls[2].params.user_tags)).toEqual([
         { username: 'kptm.bar', x: 0.5, y: 0.44 },
       ]);
@@ -352,6 +363,34 @@ describe('InstagramGraphService', () => {
       expect(slideCalls[1].params.user_tags).toBeDefined();
       expect(slideCalls[2].params.user_tags).toBeUndefined();
       expect(slideCalls[2].params.image_url).toBe(SLIDES[1].imageUrl);
+      // The untagged slide keeps its alt text.
+      expect(slideCalls[2].params.alt_text).toBe(SLIDES[1].altText);
+    });
+
+    it('posts a slide without alt text when Instagram refuses it', async () => {
+      const calls = graphApi({ altText: 'refuse' });
+      const { service } = serviceWith();
+
+      const result = await service.publishCarousel(SLIDES, 'caption');
+
+      expect(result.status).toBe('published');
+      const slideCalls = calls
+        .filter(
+          (call) => call.path === '/1789/media' && !call.params.media_type,
+        )
+        .map((call) => ({
+          image: call.params.image_url,
+          alt: call.params.alt_text,
+          tags: Boolean(call.params.user_tags),
+        }));
+      expect(slideCalls).toEqual([
+        { image: SLIDES[0].imageUrl, alt: SLIDES[0].altText, tags: false },
+        { image: SLIDES[0].imageUrl, alt: undefined, tags: false },
+        { image: SLIDES[1].imageUrl, alt: SLIDES[1].altText, tags: true },
+        { image: SLIDES[1].imageUrl, alt: SLIDES[1].altText, tags: false },
+        { image: SLIDES[1].imageUrl, alt: undefined, tags: false },
+        { image: SLIDES[2].imageUrl, alt: undefined, tags: false },
+      ]);
     });
 
     it('publishes nothing when a container fails', async () => {

@@ -58,6 +58,7 @@ import { publishingAllowance } from './instagram-publishing-budget';
 import { withPublishingLock } from './instagram-publishing-lock';
 import {
   renderSlide,
+  slideAltText,
   Slide,
   SlideLook,
   VENUE_TAG_POSITION,
@@ -1064,6 +1065,7 @@ export class InstagramPostsService {
         userTags: venueHandle
           ? [{ username: venueHandle, ...VENUE_TAG_POSITION }]
           : [],
+        altText: slideAltText(slide, post.language),
       });
     }
     return stored;

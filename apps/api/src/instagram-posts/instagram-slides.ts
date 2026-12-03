@@ -237,6 +237,55 @@ export async function renderSlide(
   return draw(tree, SLIDE_SIZE, loaded);
 }
 
+/* Instagram takes up to 1,000 characters of alt text a picture. */
+const MAX_ALT_TEXT_LENGTH = 1_000;
+
+/**
+ * A slide's alt text, which screen readers read out and Instagram's search
+ * reads: what the slide says, in the caption's words ("Bars in Belgrade this
+ * week 26 – 29 Nov: 8 picks"; "Jazz night, Fri 27 Nov 21:00, Bitef Art
+ * Cafe"), without emoji.
+ */
+export function slideAltText(
+  slide: Slide,
+  language: InstagramLanguage = 'en',
+): string {
+  const copy = COPY[language];
+  let text: string;
+  switch (slide.type) {
+    case 'cover': {
+      const heading =
+        slide.kind === 'week'
+          ? copy.weekHeading(slide.dateRange)
+          : copy.groupHeading(slide.kind, '', slide.dateRange);
+      text = `${heading}: ${copy.picks(slide.eventCount)}`;
+      break;
+    }
+    case 'new-year-cover': {
+      const heading =
+        slide.theme ??
+        (slide.newYearsDay ? copy.newYear.dayHeading : copy.newYear.eveHeading);
+      const countdown = slide.countdown ? `, ${slide.countdown}` : '';
+      text = `${heading} ${slide.dateRange}${countdown}: ${copy.picks(slide.eventCount)}`;
+      break;
+    }
+    case 'event': {
+      const { event } = slide;
+      const time = formatTime(event.startsAt);
+      const when = `${formatDay(event.startsAt, language)}${time === '00:00' ? '' : ` ${time}`}`;
+      text = `${slideText(event.title)}, ${when}, ${slideText(event.venueName)}`;
+      break;
+    }
+    case 'closing':
+      text = `${copy.closing.join(' ')} ${WEBSITE}`;
+      break;
+    case 'new-year-closing':
+      text = `${copy.newYear.closing.join(' ')} ${WEBSITE}`;
+      break;
+  }
+  return slideText(text).slice(0, MAX_ALT_TEXT_LENGTH);
+}
+
 /** Draws a story as a JPEG. */
 export async function renderStory(
   story: Story,
