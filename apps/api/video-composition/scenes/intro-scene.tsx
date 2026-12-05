@@ -15,7 +15,9 @@ import { BRAND, LOOKS, SAFE, WHITE } from '../theme';
 
 /* The first two seconds: the brand, the day's title with its last word on
  * a pill, the days it covers and how many events, and a capybara springing
- * up. */
+ * up. The title is already on the first frame, its last words still
+ * springing in: a reel's first frame is its hook, read before anyone
+ * unmutes. */
 export const IntroScene = ({
   template,
   title,
@@ -62,8 +64,8 @@ export const IntroScene = ({
       >
         <PopText
           text={title}
-          delay={3}
-          stagger={3}
+          delay={-10}
+          stagger={2}
           style={{
             fontSize,
             fontWeight: 900,

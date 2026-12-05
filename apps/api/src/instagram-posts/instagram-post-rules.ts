@@ -121,19 +121,24 @@ export function parseSchedule(value: string | undefined): PostSchedule {
 }
 
 /*
- * Slides per post, cover and closing slide included, unless
- * INSTAGRAM_POSTS_MAX_SLIDES says otherwise (3 to 20). Meta's publishing
- * guide allows 20, but its error table still says a carousel takes at most
- * 10, so 10 until a post with more has gone through.
+ * Slides per post, the cover, the list and the closing slide included,
+ * unless INSTAGRAM_POSTS_MAX_SLIDES says otherwise (6 to 20: the fewest
+ * holds a post's minimum of 3 events). Meta's publishing guide allows 20,
+ * but its error table still says a carousel takes at most 10, so 10 until a
+ * post with more has gone through.
  */
 export const DEFAULT_MAX_SLIDES = 10;
 
+const MIN_SLIDES = 6;
+
 const MAX_SLIDES_LIMIT = 20;
 
-/** The slides a post may have; its events are two fewer. */
+/** The slides a post may have; its events are three fewer. */
 export function maxSlides(value: string | undefined): number {
   const parsed = value?.trim() ? Number(value) : NaN;
-  return Number.isInteger(parsed) && parsed >= 3 && parsed <= MAX_SLIDES_LIMIT
+  return Number.isInteger(parsed) &&
+    parsed >= MIN_SLIDES &&
+    parsed <= MAX_SLIDES_LIMIT
     ? parsed
     : DEFAULT_MAX_SLIDES;
 }

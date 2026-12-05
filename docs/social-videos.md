@@ -7,7 +7,8 @@ that fits the venues (Meta's Audio API). The video file is deleted from R2
 as soon as Instagram has the reel. TikTok videos are made on the
 dashboard whenever an admin likes, and posted by hand. A video has an
 intro, a scene per event (its poster, title, venue, day and time, and a
-capybara for its venue type) and an outro with tulum-app.com.
+capybara for its venue type), a card asking to send the video on, and an
+outro with tulum-app.com.
 
 - **Where:** `apps/api/src/social-videos/` (the NestJS module) and
   `apps/api/video-composition/` (the Remotion composition: React, rendered
@@ -115,7 +116,7 @@ attached by Instagram, like one picked in the app.
   than 3 the day's reel shows the week's events instead (the `week` theme,
   "This week in Belgrade", logged as `theme-fallback`); it is given up only
   when the week has too few too (`render_status` abandoned, "too few
-  events"). Three events make 15 seconds, four 18.5 and five 22.
+  events"). Three events make 17 seconds, four 20.5 and five 24.
 - **Which:** picked as the Stories pick: never two at one venue or with one
   title, groups in turn, venues of the last day's videos last, the venues
   with the most Instagram followers first, then at random
@@ -138,11 +139,21 @@ attached by Instagram, like one picked in the app.
   for the encoder delay, so the worker copies the file once more without them.
 - **Intro** (2 s): the brand, a title from the theme's list (never the
   previous video's), the days it covers, how many events ("5 događaja"),
-  and the intro capybara.
+  and the intro capybara. The title is on the first frame already, its last
+  words still springing in: the first frame is a reel's hook, seen before
+  anyone unmutes, and it used to be empty.
 - **Event** (4 s each): the group's chip and "2/5", the whole poster on a
   card over a faint blur of itself (never cropped: any shape fits), the
   title, venue, day and time, and under them, bottom centre, a capybara
   dancing to suit the venue type.
+- **Ask card** (2.5 s): the caption's first line without its emoji
+  ("SEND THIS TO THE FRIEND WHO NEVER LEAVES BEFORE 5", or a save ask on
+  its day), under the paper plane of Instagram's share button
+  (`AskScene`, `reelAsk` in `social-video-rules.ts`). Sends bring a reel to
+  people who don't follow the account, and the reels skill installed for
+  Claude puts this ask at the end, on screen, with a beat of its own
+  ([why](instagram-posts.md#what-the-social-media-skills-changed)). It
+  comes before the outro, so the video still ends on the heart-hands dance.
 - **Outro** (3 s): the logo, a call to action from a list ("Pronađi
   događaje. Upoznaj nove ljude."), tulum-app.com on a pill, hearts and a
   capybara.
@@ -153,8 +164,9 @@ attached by Instagram, like one picked in the app.
   out in the website's dark background. The pop look, whose background is
   purple, sets it on a dark tile.
 - Half-second transitions; with a library track's tempo, scene lengths
-  become whole beats, every cut lands on a beat, and the track starts where
-  its first beat meets the first cut (`video-timeline.ts`). A reel with
+  become whole beats (the ask card about 2 s of them), every cut lands on a
+  beat, the video stays between 15 and 27 seconds, and the track starts
+  where its first beat meets the first cut (`video-timeline.ts`). A reel with
   Instagram's music has a silent file (Instagram adds the track), so its
   scenes keep their own lengths.
 - Text stays clear of what the apps lay over a video: the top 220 px, the

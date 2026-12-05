@@ -57,6 +57,9 @@ import { InstagramPostsDataService } from './instagram-posts-data.service';
 import { publishingAllowance } from './instagram-publishing-budget';
 import { withPublishingLock } from './instagram-publishing-lock';
 import {
+  CoverSlide,
+  coverHeading,
+  MAX_RECAP_EVENTS,
   renderSlide,
   slideAltText,
   Slide,
@@ -233,7 +236,7 @@ interface CarouselPost {
   /** Picks its events from the candidates. */
   pick: (candidates: readonly PostEvent[]) => PostSelection;
   caption: (selection: PostSelection) => string;
-  cover: (selection: PostSelection) => Slide;
+  cover: (selection: PostSelection) => CoverSlide;
   closing: Slide;
   /**
    * A New Year campaign's post. The campaign shows events again, so events
@@ -250,6 +253,10 @@ const NEW_YEAR_SLOT_KEY_PREFIX = 'instagram-posts:new-year-slot';
 /* A campaign carousel goes out with this few events, rather than none,
  * when no more can be shown. */
 const NEW_YEAR_MIN_POST_EVENTS = 2;
+
+/* A post with this many events or more has the list slide before its
+ * closing one: the summary the skills say people save and screenshot. */
+const MIN_RECAP_EVENTS = 3;
 
 /* A run's claim on the day's post. If the process dies while publishing, the
  * claim runs out before the next hourly run, which tries again. */
@@ -1036,14 +1043,28 @@ export class InstagramPostsService {
     picked: EventWithPicture[],
     selection: PostSelection,
   ): Promise<CarouselSlide[]> {
+    const cover = post.cover(selection);
+    const events = picked.map(({ event }) => event);
     const slides: SlideToStore[] = [
-      { slide: post.cover(selection), venueHandle: null },
+      { slide: cover, venueHandle: null },
       ...picked.map(
         ({ event, picture }): SlideToStore => ({
           slide: { type: 'event', event, picture },
           venueHandle: event.instagramHandle,
         }),
       ),
+      ...(events.length >= MIN_RECAP_EVENTS && events.length <= MAX_RECAP_EVENTS
+        ? [
+            {
+              slide: {
+                type: 'recap',
+                heading: coverHeading(cover, post.language),
+                events,
+              },
+              venueHandle: null,
+            } satisfies SlideToStore,
+          ]
+        : []),
       { slide: post.closing, venueHandle: null },
     ];
 
@@ -1102,9 +1123,10 @@ export class InstagramPostsService {
   }
 }
 
-/* The events a post can show: its slides less the cover and closing one. */
+/* The events a post can show: its slides less the cover, the list and the
+ * closing one. */
 function maxEventsPerPost(): number {
-  return maxSlides(process.env.INSTAGRAM_POSTS_MAX_SLIDES) - 2;
+  return maxSlides(process.env.INSTAGRAM_POSTS_MAX_SLIDES) - 3;
 }
 
 /* The groups of a post's events, for its cover. */

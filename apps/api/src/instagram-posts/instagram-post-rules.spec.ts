@@ -69,9 +69,12 @@ describe('parseSchedule', () => {
 });
 
 describe('maxSlides', () => {
-  it('takes 3 to 20 slides and falls back to the default otherwise', () => {
+  it('takes 6 to 20 slides and falls back to the default otherwise', () => {
     expect(maxSlides(undefined)).toBe(DEFAULT_MAX_SLIDES);
     expect(maxSlides('12')).toBe(12);
+    expect(maxSlides('6')).toBe(6);
+    // Too few for the cover, 3 events, the list and the closing slide.
+    expect(maxSlides('5')).toBe(DEFAULT_MAX_SLIDES);
     expect(maxSlides('2')).toBe(DEFAULT_MAX_SLIDES);
     expect(maxSlides('21')).toBe(DEFAULT_MAX_SLIDES);
     expect(maxSlides('ten')).toBe(DEFAULT_MAX_SLIDES);

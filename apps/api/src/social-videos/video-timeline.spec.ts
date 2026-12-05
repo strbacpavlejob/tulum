@@ -12,9 +12,9 @@ function cuts(timeline: ReturnType<typeof videoTimeline>['timeline']) {
 
 describe('videoTimeline', () => {
   it.each([
-    [3, 15],
-    [4, 18.5],
-    [5, 22],
+    [3, 17],
+    [4, 20.5],
+    [5, 24],
   ])('makes %i events last %f s without a beat', (events, total) => {
     const { timeline, musicStartSeconds } = videoTimeline(events);
 
@@ -22,6 +22,7 @@ describe('videoTimeline', () => {
     expect(timeline).toMatchObject({
       fps: 30,
       introFrames: 60,
+      askFrames: 75,
       outroFrames: 90,
       transitionFrames: 15,
     });
@@ -33,9 +34,25 @@ describe('videoTimeline', () => {
     const { timeline } = videoTimeline(4);
     const starts = sceneStarts(timeline);
 
-    expect(starts).toEqual([0, 45, 150, 255, 360, 465]);
-    expect(starts[5] + timeline.outroFrames).toBe(timeline.totalFrames);
+    // The intro, four events, the ask card and the outro.
+    expect(starts).toEqual([0, 45, 150, 255, 360, 465, 525]);
+    expect(starts[6] + timeline.outroFrames).toBe(timeline.totalFrames);
   });
+
+  it.each([
+    [120, 4],
+    [65, 2],
+    [174, 6],
+  ])(
+    'leaves the ask card on its own for whole beats, about 2 s, at %i BPM',
+    (bpm, beats) => {
+      const { timeline } = videoTimeline(3, 30, { bpm, firstBeatSeconds: 0 });
+      const alone = timeline.askFrames - timeline.transitionFrames;
+
+      // Within a frame: each cut is rounded to its own nearest frame.
+      expect(Math.abs(alone - (beats * 60 * 30) / bpm)).toBeLessThanOrEqual(1);
+    },
+  );
 
   it.each([
     [120, 3],
@@ -66,14 +83,14 @@ describe('videoTimeline', () => {
     [5, 86],
     [5, 120],
     [5, 145],
-  ])('keeps %i events at %i BPM between 15 and 25 seconds', (events, bpm) => {
+  ])('keeps %i events at %i BPM between 15 and 27 seconds', (events, bpm) => {
     const { timeline } = videoTimeline(events, 30, {
       bpm,
       firstBeatSeconds: 0,
     });
 
     expect(seconds(timeline.totalFrames)).toBeGreaterThanOrEqual(15);
-    expect(seconds(timeline.totalFrames)).toBeLessThanOrEqual(25);
+    expect(seconds(timeline.totalFrames)).toBeLessThanOrEqual(27);
   });
 
   it('takes one beat per transition when a beat is about half a second', () => {
@@ -103,7 +120,7 @@ describe('videoTimeline', () => {
       firstBeatSeconds: 0,
     });
 
-    expect(seconds(timeline.totalFrames)).toBe(15);
+    expect(seconds(timeline.totalFrames)).toBe(17);
     expect(musicStartSeconds).toBeNull();
   });
 

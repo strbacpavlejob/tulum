@@ -131,6 +131,8 @@ export interface PreviewOptions {
   music?: boolean;
   title: string;
   subtitle: string;
+  /** The ask card's words, as reelAsk gives them without the emoji. */
+  ask?: string;
   cta?: string;
 }
 
@@ -157,6 +159,7 @@ export function previewProps(options: PreviewOptions): SocialVideoProps {
     title: options.title,
     subtitle: options.subtitle,
     picks: `${events.length} picks`,
+    ask: options.ask ?? 'SEND THIS TO WHOEVER PLANS YOUR WEEKEND',
     cta: options.cta ?? 'Find events. Meet new people.',
     link: 'tulum-app.com',
     introMascot:
@@ -223,6 +226,7 @@ export const STUDIO_PRESETS: { id: string; props: SocialVideoProps }[] = [
       music: true,
       title: 'Where to dance this weekend',
       subtitle: '4 – 6 Dec',
+      ask: 'SEND THIS TO THE FRIEND WHO NEVER LEAVES BEFORE 5',
     }),
   },
   {
@@ -234,6 +238,7 @@ export const STUDIO_PRESETS: { id: string; props: SocialVideoProps }[] = [
       animated: { events: 'gif', intro: 'gif' },
       title: 'Looking for your next date spot?',
       subtitle: '2 – 6 Dec',
+      ask: 'SEND THIS TO YOUR NEXT DATE',
       cta: 'Join an event. Meet who is there.',
     }),
   },
@@ -246,6 +251,7 @@ export const STUDIO_PRESETS: { id: string; props: SocialVideoProps }[] = [
       music: true,
       title: 'Where to go tonight',
       subtitle: 'Saturday 5 Dec',
+      ask: "SEND THIS TO WHOEVER YOU'RE GOING OUT WITH TONIGHT",
     }),
   },
 ];
