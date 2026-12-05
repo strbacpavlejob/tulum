@@ -92,8 +92,9 @@ root ([conventions.md](conventions.md#folder-structure)).
   `event-details/[id]`; `e/[id]` (the QR join link).
 - `src/components/<screen>/`: pieces of one screen (`profile/`, `matches/`,
   `inbox/`, `event-details/`, `onboarding/`, `birthday-picker/`,
-  `listings-map/`, `profile-info/`). `src/components/ui/` is the shared UI kit
-  (react-native-reusables); keep it, even where a component is unused.
+  `listings-map/`, `profile-info/`, `welcome/`). `src/components/ui/` is the
+  shared UI kit (react-native-reusables); keep it, even where a component is
+  unused.
 - `src/components/map/`: native maps are Leaflet pages in WebViews;
   `*.web.tsx` / `*.native.tsx` files are picked by platform.
 - `src/lib/api.ts`: the API client (all fetches). `src/lib/geo.ts`: distance

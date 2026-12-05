@@ -11,9 +11,12 @@ one.
   password (Clerk; a new account confirms its address with an emailed code,
   and "Forgot password?" resets it with one). Apple is hidden until Clerk
   production has Apple credentials
-  (`apps/mobile/src/lib/sign-in-options.ts`). The sign-in screen first asks
-  "Create account" or "Sign in", then offers Google and email; the email form
-  opens on the step they chose. They then finish a short
+  (`apps/mobile/src/lib/sign-in-options.ts`). Signed out, the app opens on a
+  welcome carousel of three slides (find events, swipe on the people at the
+  event, match and meet; `apps/mobile/src/components/welcome/`) that move on
+  by themselves until the guest swipes or taps. Under them, "Get started"
+  and "I already have an account" each offer Google and email; the email
+  form opens on the step they chose. They then finish a short
   onboarding: first name, birthday, gender, who
   they want to meet, and at least one photo
   (`apps/mobile/src/components/onboarding/onboarding-steps.ts`). Onboarding counts
