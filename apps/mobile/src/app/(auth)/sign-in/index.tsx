@@ -5,6 +5,7 @@ import GoogleIcon from "@/components/illustrations/google-icon";
 import Logo from "@/components/illustrations/logo";
 import { Button } from "@/components/ui/button";
 import { Text } from "@/components/ui/text";
+import WelcomeCarousel from "@/components/welcome/welcome-carousel";
 
 import { useInAppBrowser } from "@/hooks/use-in-app-browser";
 import {
@@ -115,8 +116,9 @@ export default function SignInScreen() {
   }, [join, src]);
   const joinParams = join ? { join, ...(src ? { src } : {}) } : {};
 
-  // The welcome screen asks "Create account" or "Sign in"; the choice opens
-  // this screen again with the ways to do it (Google, email).
+  // The welcome carousel ends in "Get started" or "I already have an
+  // account"; the choice opens this screen again with the ways to do it
+  // (Google, email).
   const choice: Choice | null =
     mode === "signUp" || mode === "signIn" ? mode : null;
 
@@ -304,6 +306,15 @@ export default function SignInScreen() {
     return null;
   }
 
+  if (!choice) {
+    return (
+      <WelcomeCarousel
+        onGetStarted={() => choose("signUp")}
+        onSignIn={() => choose("signIn")}
+      />
+    );
+  }
+
   return (
     <View className="flex-1" style={{ backgroundColor: COLORS.purple }}>
       <Image
@@ -410,214 +421,168 @@ export default function SignInScreen() {
             className="w-full self-center px-6 pb-6 pt-10"
             style={{ maxWidth: 480 }}
           >
-            {choice ? (
-              <>
-                <Text
-                  style={{
-                    ...font("bold"),
-                    fontSize: 24,
-                    lineHeight: 30,
-                    color: COLORS.white,
-                    textAlign: "center",
-                  }}
-                >
-                  {choice === "signUp"
-                    ? t("authCreateAccountTitle")
-                    : t("authSignInTitle")}
+            <Text
+              style={{
+                ...font("bold"),
+                fontSize: 24,
+                lineHeight: 30,
+                color: COLORS.white,
+                textAlign: "center",
+              }}
+            >
+              {choice === "signUp"
+                ? t("authCreateAccountTitle")
+                : t("authSignInTitle")}
+            </Text>
+
+            {/* Terms */}
+            <Text
+              style={{
+                ...legalText,
+                textAlign: "center",
+                marginTop: 8,
+              }}
+            >
+              {t("authTermsPrefix")}{" "}
+              <Link href="https://tulum-app.com/terms" asChild>
+                <Text accessibilityRole="link" style={legalLink}>
+                  {t("authTermsOfService")}
                 </Text>
-
-                {/* Terms */}
-                <Text
-                  style={{
-                    ...legalText,
-                    textAlign: "center",
-                    marginTop: 8,
-                  }}
-                >
-                  {t("authTermsPrefix")}{" "}
-                  <Link href="https://tulum-app.com/terms" asChild>
-                    <Text accessibilityRole="link" style={legalLink}>
-                      {t("authTermsOfService")}
-                    </Text>
-                  </Link>{" "}
-                  {t("authTermsAnd")}{" "}
-                  <Link href="https://tulum-app.com/privacy" asChild>
-                    <Text accessibilityRole="link" style={legalLink}>
-                      {t("authPrivacyPolicy")}
-                    </Text>
-                  </Link>
+              </Link>{" "}
+              {t("authTermsAnd")}{" "}
+              <Link href="https://tulum-app.com/privacy" asChild>
+                <Text accessibilityRole="link" style={legalLink}>
+                  {t("authPrivacyPolicy")}
                 </Text>
+              </Link>
+            </Text>
 
-                <View className="mt-6 gap-3">
-                  {inAppBrowser ? (
-                    <View className="rounded-2xl border border-white/15 bg-white/10 p-4">
-                      <Text
-                        className="mb-1"
-                        style={{
-                          ...font("semiBold"),
-                          fontSize: 16,
-                          color: COLORS.white,
-                        }}
-                      >
-                        {t("authInAppTitle")}
+            <View className="mt-6 gap-3">
+              {inAppBrowser ? (
+                <View className="rounded-2xl border border-white/15 bg-white/10 p-4">
+                  <Text
+                    className="mb-1"
+                    style={{
+                      ...font("semiBold"),
+                      fontSize: 16,
+                      color: COLORS.white,
+                    }}
+                  >
+                    {t("authInAppTitle")}
+                  </Text>
+                  <Text
+                    style={{
+                      ...font("medium"),
+                      fontSize: 14,
+                      color: COLORS.softWhite,
+                    }}
+                  >
+                    {inAppBrowser.platform === "android"
+                      ? t("authInAppBodyAndroid", { app: inAppBrowser.app })
+                      : t("authInAppBodyIos", { app: inAppBrowser.app })}
+                  </Text>
+                  {inAppBrowser.platform === "android" && (
+                    <Button
+                      onPress={openInChrome}
+                      className="mt-3 bg-white active:opacity-80"
+                      style={PILL_STYLE}
+                    >
+                      <Text style={{ ...buttonLabel, color: COLORS.ink }}>
+                        {t("authOpenInChrome")}
                       </Text>
-                      <Text
-                        style={{
-                          ...font("medium"),
-                          fontSize: 14,
-                          color: COLORS.softWhite,
-                        }}
-                      >
-                        {inAppBrowser.platform === "android"
-                          ? t("authInAppBodyAndroid", { app: inAppBrowser.app })
-                          : t("authInAppBodyIos", { app: inAppBrowser.app })}
+                    </Button>
+                  )}
+                </View>
+              ) : (
+                <>
+                  {/* Apple */}
+                  {APPLE_SIGN_IN_ENABLED && (
+                    <Button
+                      disabled={ssoDisabled}
+                      onPress={() => handleSSOSignIn("oauth_apple")}
+                      className="flex-row items-center justify-center gap-3 bg-white active:opacity-80"
+                      style={PILL_STYLE}
+                    >
+                      {loadingProvider === "oauth_apple" ? (
+                        <ActivityIndicator color={COLORS.purple} />
+                      ) : (
+                        <AppleIcon fill="#000000" />
+                      )}
+                      <Text style={{ ...buttonLabel, color: COLORS.ink }}>
+                        {t("authContinueWithApple")}
                       </Text>
-                      {inAppBrowser.platform === "android" && (
-                        <Button
-                          onPress={openInChrome}
-                          className="mt-3 bg-white active:opacity-80"
-                          style={PILL_STYLE}
-                        >
-                          <Text style={{ ...buttonLabel, color: COLORS.ink }}>
-                            {t("authOpenInChrome")}
-                          </Text>
-                        </Button>
-                      )}
-                    </View>
-                  ) : (
-                    <>
-                      {/* Apple */}
-                      {APPLE_SIGN_IN_ENABLED && (
-                        <Button
-                          disabled={ssoDisabled}
-                          onPress={() => handleSSOSignIn("oauth_apple")}
-                          className="flex-row items-center justify-center gap-3 bg-white active:opacity-80"
-                          style={PILL_STYLE}
-                        >
-                          {loadingProvider === "oauth_apple" ? (
-                            <ActivityIndicator color={COLORS.purple} />
-                          ) : (
-                            <AppleIcon fill="#000000" />
-                          )}
-                          <Text style={{ ...buttonLabel, color: COLORS.ink }}>
-                            {t("authContinueWithApple")}
-                          </Text>
-                        </Button>
-                      )}
-
-                      {/* Google */}
-                      <Button
-                        disabled={ssoDisabled}
-                        onPress={() => handleSSOSignIn("oauth_google")}
-                        className="flex-row items-center justify-center gap-3 bg-white active:opacity-80"
-                        style={PILL_STYLE}
-                      >
-                        {loadingProvider === "oauth_google" ? (
-                          <ActivityIndicator color={COLORS.purple} />
-                        ) : (
-                          <GoogleIcon />
-                        )}
-                        <Text style={{ ...buttonLabel, color: COLORS.ink }}>
-                          {t("authContinueWithGoogle")}
-                        </Text>
-                      </Button>
-                    </>
+                    </Button>
                   )}
 
-                  {/* Email and password: for in-app browsers and for anyone
-                      without Google. */}
+                  {/* Google */}
                   <Button
-                    disabled={loadingProvider !== null}
-                    onPress={openEmailSignIn}
-                    className="flex-row items-center justify-center gap-3 border-[1.5px] border-white bg-transparent shadow-none active:opacity-80"
+                    disabled={ssoDisabled}
+                    onPress={() => handleSSOSignIn("oauth_google")}
+                    className="flex-row items-center justify-center gap-3 bg-white active:opacity-80"
                     style={PILL_STYLE}
                   >
-                    <Mail size={20} color={COLORS.white} />
-                    <Text style={{ ...buttonLabel, color: COLORS.white }}>
-                      {t("authContinueWithEmail")}
+                    {loadingProvider === "oauth_google" ? (
+                      <ActivityIndicator color={COLORS.purple} />
+                    ) : (
+                      <GoogleIcon />
+                    )}
+                    <Text style={{ ...buttonLabel, color: COLORS.ink }}>
+                      {t("authContinueWithGoogle")}
                     </Text>
                   </Button>
-                </View>
+                </>
+              )}
 
-                {waiting && (
-                  <Text
-                    style={{
-                      ...legalText,
-                      textAlign: "center",
-                      marginTop: 12,
-                    }}
-                  >
-                    {t("authBusyRetrying")}
-                  </Text>
-                )}
-                {cooldownEndsAt !== null && (
-                  <Text
-                    style={{
-                      ...legalText,
-                      textAlign: "center",
-                      marginTop: 12,
-                    }}
-                  >
-                    {t("authBusyTryAgain", { seconds: cooldownSeconds })}
-                  </Text>
-                )}
-
-                <ClerkCaptcha />
-
-                <Button
-                  disabled={loadingProvider !== null}
-                  onPress={backToWelcome}
-                  className="mt-1 bg-transparent shadow-none active:opacity-80"
-                  style={PILL_STYLE}
-                >
-                  <Text style={{ ...buttonLabel, color: COLORS.white }}>
-                    {t("back")}
-                  </Text>
-                </Button>
-              </>
-            ) : (
-              <>
-                {/* Terms */}
-                <Text style={{ ...legalText, textAlign: "center" }}>
-                  {t("authWelcomeTermsPrefix", {
-                    createAccount: t("authCreateAccountButton"),
-                    signIn: t("authSignInButton"),
-                  })}{" "}
-                  <Link href="https://tulum-app.com/terms" asChild>
-                    <Text accessibilityRole="link" style={legalLink}>
-                      {t("authTermsOfService")}
-                    </Text>
-                  </Link>
-                  . {t("authWelcomePrivacyPrefix")}{" "}
-                  <Link href="https://tulum-app.com/privacy" asChild>
-                    <Text accessibilityRole="link" style={legalLink}>
-                      {t("authWelcomePrivacyPolicy")}
-                    </Text>
-                  </Link>
-                  .
+              {/* Email and password: for in-app browsers and for anyone
+                      without Google. */}
+              <Button
+                disabled={loadingProvider !== null}
+                onPress={openEmailSignIn}
+                className="flex-row items-center justify-center gap-3 border-[1.5px] border-white bg-transparent shadow-none active:opacity-80"
+                style={PILL_STYLE}
+              >
+                <Mail size={20} color={COLORS.white} />
+                <Text style={{ ...buttonLabel, color: COLORS.white }}>
+                  {t("authContinueWithEmail")}
                 </Text>
+              </Button>
+            </View>
 
-                <Button
-                  onPress={() => choose("signUp")}
-                  className="mt-6 bg-white active:opacity-80"
-                  style={PILL_STYLE}
-                >
-                  <Text style={{ ...buttonLabel, color: COLORS.ink }}>
-                    {t("authCreateAccountButton")}
-                  </Text>
-                </Button>
-
-                <Button
-                  onPress={() => choose("signIn")}
-                  className="mt-2 bg-transparent shadow-none active:opacity-80"
-                  style={PILL_STYLE}
-                >
-                  <Text style={{ ...buttonLabel, color: COLORS.white }}>
-                    {t("authSignInButton")}
-                  </Text>
-                </Button>
-              </>
+            {waiting && (
+              <Text
+                style={{
+                  ...legalText,
+                  textAlign: "center",
+                  marginTop: 12,
+                }}
+              >
+                {t("authBusyRetrying")}
+              </Text>
             )}
+            {cooldownEndsAt !== null && (
+              <Text
+                style={{
+                  ...legalText,
+                  textAlign: "center",
+                  marginTop: 12,
+                }}
+              >
+                {t("authBusyTryAgain", { seconds: cooldownSeconds })}
+              </Text>
+            )}
+
+            <ClerkCaptcha />
+
+            <Button
+              disabled={loadingProvider !== null}
+              onPress={backToWelcome}
+              className="mt-1 bg-transparent shadow-none active:opacity-80"
+              style={PILL_STYLE}
+            >
+              <Text style={{ ...buttonLabel, color: COLORS.white }}>
+                {t("back")}
+              </Text>
+            </Button>
           </View>
         </ScrollView>
       </SafeAreaView>

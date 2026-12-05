@@ -43,10 +43,6 @@ const resources = {
       authTermsOfService: "Terms of Service",
       authTermsAnd: "and",
       authPrivacyPolicy: "Privacy Policy",
-      authWelcomeTermsPrefix:
-        "By tapping ‘{{createAccount}}’ or ‘{{signIn}}’, you agree to our",
-      authWelcomePrivacyPrefix: "Learn how we process your data in our",
-      authWelcomePrivacyPolicy: "Privacy Policy",
       authSsoSignInFailed: "SSO sign in failed.",
       authEnterEmailOrUsername: "Enter your email or username.",
       authSignInLoading: "Sign in is still loading. Please try again.",
@@ -114,6 +110,24 @@ const resources = {
         "This password has appeared in a data breach and can't be used anymore. Tap “Forgot password?” to choose a new one.",
       authNoPasswordYet:
         "This account doesn't have a password yet. Continue with Google, or tap “Forgot password?” to set one.",
+
+      // Welcome carousel (the first screen when signed out)
+      welcomeGetStarted: "Get started",
+      welcomeHaveAccount: "I already have an account",
+      welcomeSlideLabel: "Slide {{number}} of {{count}}",
+      welcomeFindTitle: "Find the party",
+      welcomeFindBody:
+        "Clubs, bars, gigs and parties near you, all on one map.",
+      welcomeFindChipTonight: "Tonight",
+      welcomeFindChipNearYou: "Near you",
+      welcomeSwipeTitle: "Swipe on who's there",
+      welcomeSwipeBody:
+        "At the event? Swipe on the people who are there too. No randoms.",
+      welcomeSwipeChipHere: "You're here",
+      welcomeMatchTitle: "Match & meet IRL",
+      welcomeMatchBody:
+        "Matched? Say hi and find each other. The chat lasts 6 hours.",
+      welcomeMatchChipSayHi: "Say hi",
 
       // Onboarding
       onboardingStepNameTitle: "What's your name?",
@@ -599,10 +613,6 @@ const resources = {
       authTermsOfService: "Uslovima korišćenja",
       authTermsAnd: "i",
       authPrivacyPolicy: "Politikom privatnosti",
-      authWelcomeTermsPrefix:
-        "Dodirom na „{{createAccount}}“ ili „{{signIn}}“ slažeš se sa našim",
-      authWelcomePrivacyPrefix: "Saznaj kako obrađujemo tvoje podatke u našoj",
-      authWelcomePrivacyPolicy: "Politici privatnosti",
       authSsoSignInFailed: "SSO prijava nije uspela.",
       authEnterEmailOrUsername: "Unesi svoj email ili korisničko ime.",
       authSignInLoading: "Prijava se još učitava. Pokušaj ponovo.",
@@ -671,6 +681,23 @@ const resources = {
         "Ova lozinka se pojavila u curenju podataka i više ne može da se koristi. Dodirni „Zaboravljena lozinka?” da izabereš novu.",
       authNoPasswordYet:
         "Ovaj nalog još nema lozinku. Nastavi preko Google-a ili dodirni „Zaboravljena lozinka?” da je postaviš.",
+
+      // Welcome carousel (the first screen when signed out)
+      welcomeGetStarted: "Započni",
+      welcomeHaveAccount: "Već imam nalog",
+      welcomeSlideLabel: "Slajd {{number}} od {{count}}",
+      welcomeFindTitle: "Pronađi žurku",
+      welcomeFindBody:
+        "Klubovi, barovi i svirke u blizini, sve na jednoj mapi.",
+      welcomeFindChipTonight: "Večeras",
+      welcomeFindChipNearYou: "U blizini",
+      welcomeSwipeTitle: "Svajpuj one koji su tu",
+      welcomeSwipeBody:
+        "Na događaju si? Svajpuj ljude koji su takođe tu. Bez nasumičnih profila.",
+      welcomeSwipeChipHere: "Tu si",
+      welcomeMatchTitle: "Meč, pa uživo",
+      welcomeMatchBody: "Imaš meč? Javi se i nađite se. Ćaskanje traje 6 sati.",
+      welcomeMatchChipSayHi: "Javi se",
 
       // Onboarding
       onboardingStepNameTitle: "Kako se zoveš?",
@@ -1162,11 +1189,6 @@ const resources = {
       authTermsOfService: "Условиями использования",
       authTermsAnd: "и",
       authPrivacyPolicy: "Политикой конфиденциальности",
-      authWelcomeTermsPrefix:
-        "Нажимая «{{createAccount}}» или «{{signIn}}», вы соглашаетесь с нашими",
-      authWelcomePrivacyPrefix:
-        "Узнайте, как мы обрабатываем ваши данные, в нашей",
-      authWelcomePrivacyPolicy: "Политике конфиденциальности",
       authSsoSignInFailed: "SSO вход не удался.",
       authEnterEmailOrUsername: "Введите email или имя пользователя.",
       authSignInLoading: "Вход все еще загружается. Попробуйте снова.",
@@ -1234,6 +1256,23 @@ const resources = {
         "Этот пароль встречался в утечке данных и больше не подходит. Нажмите «Забыли пароль?», чтобы задать новый.",
       authNoPasswordYet:
         "У этого аккаунта ещё нет пароля. Продолжите через Google или нажмите «Забыли пароль?», чтобы задать его.",
+
+      // Welcome carousel (the first screen when signed out)
+      welcomeGetStarted: "Начать",
+      welcomeHaveAccount: "У меня уже есть аккаунт",
+      welcomeSlideLabel: "Слайд {{number}} из {{count}}",
+      welcomeFindTitle: "Найдите тусовку",
+      welcomeFindBody: "Клубы, бары и концерты рядом — всё на одной карте.",
+      welcomeFindChipTonight: "Сегодня",
+      welcomeFindChipNearYou: "Рядом",
+      welcomeSwipeTitle: "Свайпайте тех, кто здесь",
+      welcomeSwipeBody:
+        "Вы на событии? Свайпайте людей, которые тоже здесь. Никаких случайных анкет.",
+      welcomeSwipeChipHere: "Вы здесь",
+      welcomeMatchTitle: "Матч и встреча вживую",
+      welcomeMatchBody:
+        "Есть матч? Напишите и найдите друг друга. Чат живёт 6 часов.",
+      welcomeMatchChipSayHi: "Напишите",
 
       // Onboarding
       onboardingStepNameTitle: "Как вас зовут?",
