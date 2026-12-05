@@ -4,8 +4,8 @@ The API promotes events on Tulum's Instagram account in three ways:
 
 - **Weekly posts:** the week's events as carousels, Monday to Friday
   evenings. A carousel has a cover, one slide per event (its picture, title,
-  day and time, venue and a capybara) and a closing slide with
-  tulum-app.com.
+  day and time, venue and a capybara), a list slide with every event on it
+  and a closing slide with tulum-app.com.
 - **Stories:** two or three events of the next 48 hours, three times a day,
   one story per event ([Stories](#stories)).
 - **The New Year campaign:** carousels and stories of New Year's Eve's and
@@ -75,10 +75,11 @@ Instagram followers first ([Venue followers](#venue-followers)).
   appears once, and so does a title.
   The week's post takes the groups in turn, so the bars, which have about two
   thirds of a week's events, don't fill it.
-- A post has at most `INSTAGRAM_POSTS_MAX_SLIDES` slides (default 10: 8
-  events), and goes out only with at least 3 events. Meta's publishing guide
-  allows 20 slides, but its error table still says 10, so raise it only
-  after one post with more has gone through.
+- A post has at most `INSTAGRAM_POSTS_MAX_SLIDES` slides (6 to 20, default
+  10: the cover, 7 events, the list slide and the closing slide), and goes
+  out only with at least 3 events. Meta's publishing guide allows 20
+  slides, but its error table still says 10, so raise it only after one
+  post with more has gone through.
 - An event whose picture won't download is swapped for the next pick.
 
 ### Slides
@@ -102,6 +103,15 @@ Instagram followers first ([Venue followers](#venue-followers)).
   ones, such as the ticket capybara since 2 December 2026, are scaled down
   to fit 800 px when they load. `xmas/` has the same capybaras in Santa
   hats, under the same names, for the [New Year campaign](#new-year-campaign).
+- **The list slide**, before the closing one, when a post has 3 to 8
+  events: "Save [the list]" with a bookmark, the cover's heading ("Bars in
+  Belgrade this week 7 – 13 Dec"), and a line per event: its group's icon,
+  its title, and its day, time and venue (`recapSlide` in
+  `instagram-slides.ts`). Up to 5 events, the lines are bigger. It is the
+  summary the social media skills say people save and screenshot to send
+  on, and it goes with the caption's "Save the list" ask. The ticket
+  capybara sits in its corner; the New Year look makes it gold, with
+  confetti and the Santa hat.
 - The logo is drawn in the host website's colours (`brand.ts`): purple
   (`#6747f7`) hearts and eyes, cut out in the website's dark background
   (`#18181b`), as `apps/host/components/common/logo.tsx` draws it.
@@ -146,8 +156,9 @@ are dropped, so only the venues are tagged.
 Each slide also has alt text, which screen readers read out and Instagram's
 search reads: the cover's heading and count ("Bars in Belgrade this week
 30 Nov – 6 Dec: 8 picks"), an event's title, day, time and venue ("Jazz
-night, Fri 4 Dec 22:00, Bitef Art Cafe") and the closing slide's lines
-(`slideAltText` in `instagram-slides.ts`). Instagram has taken alt text on
+night, Fri 4 Dec 22:00, Bitef Art Cafe"), the list slide's ask, heading
+and events, and the closing slide's lines (`slideAltText` in
+`instagram-slides.ts`). Instagram has taken alt text on
 image posts and carousel slides since March 2025 (not on stories or
 reels); a slide whose alt text is refused is posted without it.
 
@@ -180,6 +191,31 @@ with `trial_params`, but only for accounts with 1,000 followers), a first
 comment from the account (Instagram's API can only reply to comments) and
 stickers (the API has none). ScrapeAtlas's skills research other accounts
 through its paid API, which Tulum doesn't use.
+
+On 5 December 2026 the same sets were installed for Claude Code (as plugins
+and skills) and checked again, for what the first pass didn't change:
+
+- **The list slide** before the closing one ([Slides](#slides)).
+  sergebulaev's carousel planner ends a carousel on "a one-slide summary
+  (the saveable artifact) and one ask", and Jake Schincariol's on a recap
+  slide, "the one people screenshot and send". Posts show 7 events instead
+  of 8 to keep 10 slides.
+- **Reels end on the send ask**, on a card of its own before the outro, in
+  the caption's words ([social videos](social-videos.md#the-video)):
+  vyral's reels skill puts the named-person send ask at the end, on
+  screen, with its own beat, since sends bring a reel to people who don't
+  follow the account.
+- **A reel's title is on its first frame**: the skills call the first three
+  seconds a cliff and the first frame the hook, read before anyone
+  unmutes. The title used to spring in over its first half-second, so the
+  first frame was empty.
+
+Left as they are: the stories already follow what the skills ask of one
+that the API can make (one idea a frame, text below the top band, the
+venue mentioned); what else they ask for, stickers, polls, links and
+reshares of a post, needs the app. Posting times stay until the account's
+insights can say when its audience is online: the token has no insights
+permission.
 
 #### Where the caption style comes from
 

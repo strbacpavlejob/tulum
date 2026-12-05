@@ -67,6 +67,8 @@ export interface InstagramCopy {
   city: string;
   /** Over a group's cover. */
   weekKicker: string;
+  /** The list slide's ask, "Save [the list]". */
+  recap: [string, string];
   /** The closing slide: two lines, then "Find [your vibe.]". */
   closing: [string, string, string, string];
   /** A story's button, before the website: "Join on". */
@@ -143,6 +145,7 @@ const EN: InstagramCopy = {
   weekIn: 'in',
   city: 'Belgrade',
   weekKicker: 'THIS WEEK IN BELGRADE',
+  recap: ['Save', 'the list'],
   closing: ['Discover events.', 'Meet people.', 'Find', 'your vibe.'],
   join: 'Join on',
   tonight: 'Tonight',
@@ -242,6 +245,7 @@ const SR: InstagramCopy = {
   weekIn: 'u',
   city: 'Beogradu',
   weekKicker: 'OVE NEDELJE U BEOGRADU',
+  recap: ['Sačuvaj', 'listu'],
   closing: ['Otkrij događaje.', 'Upoznaj ljude.', 'Pronađi', 'svoj vajb.'],
   join: 'Pridruži se na',
   tonight: 'Večeras',
@@ -342,6 +346,7 @@ const RU: InstagramCopy = {
   weekIn: 'в',
   city: 'Белграде',
   weekKicker: 'НА ЭТОЙ НЕДЕЛЕ В БЕЛГРАДЕ',
+  recap: ['Сохраните', 'список'],
   closing: ['Находите события.', 'Знакомьтесь.', 'Найдите', 'свой вайб.'],
   join: 'Присоединяйтесь на',
   tonight: 'Сегодня вечером',

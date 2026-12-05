@@ -15,6 +15,7 @@ import type {
 import { AnimatedBackground } from './components/animated-background';
 import { Soundtrack } from './components/soundtrack';
 import { FONT_FAMILY } from './fonts';
+import { AskScene } from './scenes/ask-scene';
 import { EventScene } from './scenes/event-scene';
 import { IntroScene } from './scenes/intro-scene';
 import { OutroScene } from './scenes/outro-scene';
@@ -37,10 +38,10 @@ const TRANSITIONS: Record<VideoTemplate, () => Presentation[]> = {
 };
 
 /**
- * The whole video: intro, a scene per event and the outro over a moving
- * background, with half-second (or one-beat) transitions and the
- * soundtrack. Drawn on a 1080-wide frame and scaled to the composition's
- * width.
+ * The whole video: intro, a scene per event, the card asking to send it on
+ * and the outro over a moving background, with half-second (or one-beat)
+ * transitions and the soundtrack. Drawn on a 1080-wide frame and scaled to
+ * the composition's width.
  */
 export const SocialVideo = (props: SocialVideoProps) => {
   const { width, height } = useVideoConfig();
@@ -94,6 +95,10 @@ export const SocialVideo = (props: SocialVideoProps) => {
             </Fragment>
           ))}
           {transition(props.events.length)}
+          <TransitionSeries.Sequence durationInFrames={timeline.askFrames}>
+            <AskScene template={props.template} ask={props.ask} />
+          </TransitionSeries.Sequence>
+          {transition(props.events.length + 1)}
           <TransitionSeries.Sequence durationInFrames={timeline.outroFrames}>
             <OutroScene
               template={props.template}

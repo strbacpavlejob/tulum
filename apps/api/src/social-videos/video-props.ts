@@ -82,6 +82,8 @@ export type VideoTimeline = {
   introFrames: number;
   /** One per event, so that each cut can land on a beat. */
   sceneFrames: number[];
+  /** The card asking to send the video on, before the outro. */
+  askFrames: number;
   outroFrames: number;
   transitionFrames: number;
   totalFrames: number;
@@ -98,6 +100,9 @@ export type SocialVideoProps = {
   subtitle: string;
   /** How many events it shows, on the intro's pill: "5 picks". */
   picks: string;
+  /** The card before the outro: the caption's first line, which asks to
+   * send the video to someone or save it ("SEND THIS TO …"). */
+  ask: string;
   /** The outro's call to action. */
   cta: string;
   /** The outro's address, "tulum-app.com". */

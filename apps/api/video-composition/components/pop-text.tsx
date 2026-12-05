@@ -13,7 +13,8 @@ export const PopText = ({
   highlight,
 }: {
   text: string;
-  /** Frames before the first word. */
+  /** Frames before the first word; below 0, the first words are already
+   * in on the scene's first frame. */
   delay?: number;
   /** Frames between words. */
   stagger?: number;

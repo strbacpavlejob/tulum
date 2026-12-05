@@ -365,6 +365,20 @@ function reelHooks(
     : COPY[language].captionHooks[theme];
 }
 
+/**
+ * The ask a reel made on `date` opens its caption with, to send it to
+ * someone the viewer can picture or to save it. The video says it too, on
+ * the card before the outro (without the emoji): the skills put the send
+ * ask at the end of a reel, on screen, with a beat of its own.
+ */
+export function reelAsk(
+  theme: VideoTheme,
+  date: string,
+  language: InstagramLanguage = 'en',
+): string {
+  return captionHook(date, reelHooks(theme, language));
+}
+
 export interface CaptionEvent {
   title: string;
   venueName: string;
@@ -389,7 +403,7 @@ export function buildReelCaption(
   language: InstagramLanguage = 'en',
 ): string {
   const copy = REEL_COPY[language];
-  const opening = `${captionHook(date, reelHooks(theme, language))}\n${copy.themes[theme]} ${THEME_EMOJI[theme]} ${subtitle}`;
+  const opening = `${reelAsk(theme, date, language)}\n${copy.themes[theme]} ${THEME_EMOJI[theme]} ${subtitle}`;
   const separator = COPY[language].venueSeparator;
   let mentions = 0;
   const lines = events.map((event) => {

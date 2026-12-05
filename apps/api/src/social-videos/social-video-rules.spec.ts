@@ -13,6 +13,7 @@ import {
   pickTemplate,
   pickVariation,
   pickVideoEvents,
+  reelAsk,
   retryDelayMinutes,
   sceneDay,
   themeEvents,
@@ -279,6 +280,17 @@ describe('captions', () => {
         '\n',
       )[0],
     ).toBe("SEND THIS TO THE FRIEND WHO ASKS WHAT WE'RE DOING TONIGHT 👀");
+  });
+
+  it('says the same ask on the card before the outro, a different one the next day', () => {
+    for (const date of ['2026-11-30', '2026-12-01']) {
+      expect(reelAsk('clubs', date, 'sr')).toBe(
+        buildReelCaption('clubs', date, 'x', events, null, 'sr').split('\n')[0],
+      );
+    }
+    expect(reelAsk('clubs', '2026-11-30')).not.toBe(
+      reelAsk('clubs', '2026-12-01'),
+    );
   });
 
   it('tags the city once, in the spelling its readers search for', () => {

@@ -75,8 +75,20 @@ export type Slide =
       groups: EventGroup[];
     }
   | { type: 'event'; event: PostEvent; picture: Buffer }
+  | {
+      /** The post's events on one slide, under an ask to save them. */
+      type: 'recap';
+      /** What the cover says: coverHeading(). */
+      heading: string;
+      events: PostEvent[];
+    }
   | { type: 'closing' }
   | { type: 'new-year-closing' };
+
+export type CoverSlide = Extract<Slide, { type: 'cover' | 'new-year-cover' }>;
+
+/** The most events a list slide fits, a line each. */
+export const MAX_RECAP_EVENTS = 8;
 
 /**
  * How the pictures look: the everyday way, or the New Year campaign's, with
@@ -227,6 +239,9 @@ export async function renderSlide(
         loaded,
       );
       break;
+    case 'recap':
+      tree = recapSlide(slide, page, loaded);
+      break;
     case 'closing':
       tree = closingSlide(page, loaded);
       break;
@@ -235,6 +250,28 @@ export async function renderSlide(
       break;
   }
   return draw(tree, SLIDE_SIZE, loaded);
+}
+
+/**
+ * What a cover says, on one line and without emoji: "Bars in Belgrade this
+ * week 26 – 29 Nov", "New Year's Eve: Club Edition 31 Dec".
+ */
+export function coverHeading(
+  slide: CoverSlide,
+  language: InstagramLanguage = 'en',
+): string {
+  const copy = COPY[language];
+  if (slide.type === 'cover') {
+    return slideText(
+      slide.kind === 'week'
+        ? copy.weekHeading(slide.dateRange)
+        : copy.groupHeading(slide.kind, '', slide.dateRange),
+    );
+  }
+  const heading =
+    slide.theme ??
+    (slide.newYearsDay ? copy.newYear.dayHeading : copy.newYear.eveHeading);
+  return slideText(`${heading} ${slide.dateRange}`);
 }
 
 /* Instagram takes up to 1,000 characters of alt text a picture. */
@@ -251,31 +288,27 @@ export function slideAltText(
   language: InstagramLanguage = 'en',
 ): string {
   const copy = COPY[language];
+  const described = (event: PostEvent) => {
+    const time = formatTime(event.startsAt);
+    const when = `${formatDay(event.startsAt, language)}${time === '00:00' ? '' : ` ${time}`}`;
+    return `${slideText(event.title)}, ${when}, ${slideText(event.venueName)}`;
+  };
   let text: string;
   switch (slide.type) {
-    case 'cover': {
-      const heading =
-        slide.kind === 'week'
-          ? copy.weekHeading(slide.dateRange)
-          : copy.groupHeading(slide.kind, '', slide.dateRange);
-      text = `${heading}: ${copy.picks(slide.eventCount)}`;
+    case 'cover':
+      text = `${coverHeading(slide, language)}: ${copy.picks(slide.eventCount)}`;
       break;
-    }
     case 'new-year-cover': {
-      const heading =
-        slide.theme ??
-        (slide.newYearsDay ? copy.newYear.dayHeading : copy.newYear.eveHeading);
       const countdown = slide.countdown ? `, ${slide.countdown}` : '';
-      text = `${heading} ${slide.dateRange}${countdown}: ${copy.picks(slide.eventCount)}`;
+      text = `${coverHeading(slide, language)}${countdown}: ${copy.picks(slide.eventCount)}`;
       break;
     }
-    case 'event': {
-      const { event } = slide;
-      const time = formatTime(event.startsAt);
-      const when = `${formatDay(event.startsAt, language)}${time === '00:00' ? '' : ` ${time}`}`;
-      text = `${slideText(event.title)}, ${when}, ${slideText(event.venueName)}`;
+    case 'event':
+      text = described(slide.event);
       break;
-    }
+    case 'recap':
+      text = `${copy.recap.join(' ')}. ${slide.heading}: ${slide.events.map(described).join('; ')}`;
+      break;
     case 'closing':
       text = `${copy.closing.join(' ')} ${WEBSITE}`;
       break;
@@ -633,6 +666,139 @@ function eventSlide(
     ),
     infoRow('calendar', dayAndTime(event, language), { marginTop: 20 }),
     infoRow('pin', slideText(event.venueName), { marginTop: 10 }),
+  );
+}
+
+/*
+ * The list slide, before the closing one: "Save [the list]", what the cover
+ * said, and a line per event with its day, time and venue. It is the slide
+ * people screenshot and send on, so it makes sense on its own. The ticket
+ * capybara sits in the corner below the list.
+ */
+function recapSlide(
+  slide: Extract<Slide, { type: 'recap' }>,
+  page: SlidePage,
+  { mascots, logo, look, language }: SlideAssets,
+): SlideNode {
+  const newYear = look === 'new-year';
+  const [plain, highlighted] = COPY[language].recap;
+  const accent = newYear ? GOLD : LILAC;
+  // The bookmark and the gap before it take about 1.1 em.
+  const size = fittedSize(`${plain} ${highlighted}`, 104, HIGHLIGHT_EMS + 1.1);
+  return frame(
+    NIGHT_BACKGROUND,
+    [
+      glow(-220, 160, 700, 'rgba(139, 92, 246, 0.45)'),
+      glow(
+        600,
+        820,
+        640,
+        newYear ? 'rgba(255, 209, 102, 0.22)' : 'rgba(236, 72, 153, 0.3)',
+      ),
+      ...(newYear ? confetti(RECAP_CONFETTI) : []),
+      image(mascots.week, {
+        position: 'absolute',
+        right: -24,
+        bottom: -16,
+        width: 300,
+        height: 250,
+      }),
+    ],
+    header(page, logo),
+    box(
+      {
+        display: 'flex',
+        alignItems: 'center',
+        gap: 24,
+        marginTop: 56,
+        fontSize: size,
+        fontWeight: 900,
+        lineHeight: 1,
+      },
+      plain,
+      highlight(highlighted, size, newYear ? GOLD_HIGHLIGHT : VIOLET_HIGHLIGHT),
+      icon('bookmark', accent, Math.round(size * 0.8)),
+    ),
+    box(
+      {
+        display: 'block',
+        marginTop: 22,
+        maxWidth: CONTENT_WIDTH,
+        fontSize: Math.max(28, fittedSize(slide.heading, 38)),
+        fontWeight: 800,
+        color: accent,
+        lineClamp: 1,
+      },
+      slide.heading,
+    ),
+    box(
+      {
+        display: 'flex',
+        flexDirection: 'column',
+        gap: slide.events.length > ROOMY_RECAP_EVENTS ? 20 : 30,
+        marginTop: 40,
+      },
+      ...slide.events
+        .slice(0, MAX_RECAP_EVENTS)
+        .map((event) =>
+          recapLine(
+            event,
+            slide.events.length > ROOMY_RECAP_EVENTS ? 1 : 1.15,
+            language,
+          ),
+        ),
+    ),
+  );
+}
+
+/* Up to this many events, a list slide's lines are bigger. */
+const ROOMY_RECAP_EVENTS = 5;
+
+/* A list slide's line, `scale` times the size eight fit at: the group's
+ * icon on its colour, the title, and the day, time and venue under it. */
+function recapLine(
+  event: PostEvent,
+  scale: number,
+  language: InstagramLanguage,
+): SlideNode {
+  const colors = GROUP_COLORS[event.group];
+  const px = (size: number) => Math.round(size * scale);
+  const words = (style: Style, text: string) =>
+    box(
+      {
+        display: 'block',
+        // Beside the icon and the gap after it.
+        maxWidth: CONTENT_WIDTH - px(72) - 26,
+        fontWeight: 900,
+        lineClamp: 1,
+        ...style,
+      },
+      text,
+    );
+  return box(
+    { display: 'flex', alignItems: 'center', gap: 26 },
+    box(
+      {
+        display: 'flex',
+        alignItems: 'center',
+        justifyContent: 'center',
+        flexShrink: 0,
+        width: px(72),
+        height: px(72),
+        borderRadius: px(36),
+        backgroundColor: colors.background,
+        boxShadow: `0 0 28px ${colors.background}88`,
+      },
+      icon(event.group, colors.text, px(38)),
+    ),
+    box(
+      { display: 'flex', flexDirection: 'column', gap: 4 },
+      words({ fontSize: px(40), lineHeight: 1.12 }, slideText(event.title)),
+      words(
+        { fontSize: px(30), fontWeight: 800, lineHeight: 1.2, color: LILAC },
+        `${dayAndTime(event, language)} · ${slideText(event.venueName)}`,
+      ),
+    ),
   );
 }
 
@@ -1090,6 +1256,16 @@ const CLOSING_CONFETTI: readonly Confetti[] = [
   [1000, 880, 12, 34, GOLD, -60],
   [846, 960, 14, 14, LILAC, 0],
   [960, 1040, 10, 28, PINK, 18],
+];
+
+/* Beside the list slide's ask, and around its capybara. */
+const RECAP_CONFETTI: readonly Confetti[] = [
+  [880, 160, 12, 34, GOLD, 24],
+  [990, 250, 16, 16, PINK, 0],
+  [930, 340, 10, 28, LILAC, -32],
+  [700, 1120, 12, 34, GOLD, -26],
+  [640, 1230, 14, 14, PINK, 0],
+  [760, 1270, 10, 30, WHITE, 40],
 ];
 
 /* On either side of a story's picture. */

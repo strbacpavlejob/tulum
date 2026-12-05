@@ -323,13 +323,13 @@ describe('InstagramPostsService', () => {
     );
   });
 
-  it('posts a cover, a slide per event with its venue tagged, and a closing slide', async () => {
-    const { service, graph, uploads, r2 } = setup();
+  it('posts a cover, a slide per event with its venue tagged, the list and a closing slide', async () => {
+    const { service, graph, uploads, r2, render } = setup();
 
     await service.publish('week', { now: MONDAY });
 
     const [carousel] = graph.publishCarousel.mock.calls[0];
-    expect(carousel).toHaveLength(6);
+    expect(carousel).toHaveLength(7);
     expect(carousel.map((slide) => slide.userTags)).toEqual([
       [],
       [{ username: 'kptm.bar', x: 0.5, y: 0.44 }],
@@ -337,8 +337,24 @@ describe('InstagramPostsService', () => {
       [],
       [],
       [],
+      [],
     ]);
-    expect(uploads).toHaveLength(6);
+    // The list repeats the events' slides, in order, under the cover's words.
+    const events = render.mock.calls
+      .map(([slide]) => slide)
+      .filter((slide) => slide.type === 'event')
+      .map((slide) => slide.event);
+    expect(render.mock.calls[5][0]).toEqual({
+      type: 'recap',
+      heading: 'This week in Belgrade 30 Nov – 6 Dec',
+      events,
+    });
+    expect(render.mock.calls[5][1]).toEqual({ number: 6, total: 7 });
+    expect(carousel[5].altText).toMatch(
+      /^Save the list\. This week in Belgrade 30 Nov – 6 Dec: Event bar, Tue 1 Dec 20:00, Venue bar; /,
+    );
+    expect(render.mock.calls[6][0]).toEqual({ type: 'closing' });
+    expect(uploads).toHaveLength(7);
     expect(uploads[0]).toMatch(
       /^instagram-posts\/2026-11-30-week-[a-z0-9]+\/01\.jpg$/,
     );
@@ -346,6 +362,28 @@ describe('InstagramPostsService', () => {
     expect(r2.deleteFolder).toHaveBeenCalledWith(
       uploads[0].replace('01.jpg', ''),
     );
+  });
+
+  it('shows up to 7 events, so that with the cover, the list and the closing slide a post has 10', async () => {
+    const groups: EventGroup[] = ['bars', 'culture', 'food', 'clubs'];
+    const many = Array.from({ length: 12 }, (_, i) =>
+      event({
+        id: `many-${i}`,
+        group: groups[i % groups.length],
+        startsAt: `2026-12-0${1 + (i % 6)}T19:00:00Z`,
+      }),
+    );
+    const { service, graph, render } = setup({ events: many });
+
+    await service.publish('week', { now: MONDAY });
+
+    expect(graph.publishCarousel.mock.calls[0][0]).toHaveLength(10);
+    expect(render.mock.calls.map(([slide]) => slide.type)).toEqual([
+      'cover',
+      ...Array<string>(7).fill('event'),
+      'recap',
+      'closing',
+    ]);
   });
 
   it('lets the next run try again after a failure', async () => {
@@ -491,7 +529,7 @@ describe('InstagramPostsService', () => {
     const run = await service.publish('week', { dryRun: true, now: MONDAY });
 
     expect(run.outcome).toBe('previewed');
-    expect(run.slideUrls).toHaveLength(6);
+    expect(run.slideUrls).toHaveLength(7);
     expect(
       uploads.every((key) => key.startsWith('instagram-posts/preview/')),
     ).toBe(true);
@@ -698,6 +736,13 @@ describe('InstagramPostsService', () => {
         eventCount: 5,
         theme: run?.theme ? COPY.en.newYear.themes[run.theme] : null,
       });
+      expect(render.mock.calls.at(-2)?.[0]).toMatchObject({
+        type: 'recap',
+        heading: expect.stringMatching(/ 31 Dec – 1 Jan$/),
+        events: run?.events?.map((event) =>
+          expect.objectContaining({ id: event.id }),
+        ),
+      });
       expect(render.mock.calls.at(-1)?.[0]).toEqual({
         type: 'new-year-closing',
       });
@@ -805,7 +850,21 @@ describe('InstagramPostsService', () => {
       await expect(
         few.service.publishDueNewYearPost(FIRST),
       ).resolves.toMatchObject({ outcome: 'published' });
-      expect(few.graph.publishCarousel.mock.calls[0][0]).toHaveLength(5);
+      // The cover, three events, the list and the closing slide.
+      expect(few.graph.publishCarousel.mock.calls[0][0]).toHaveLength(6);
+
+      // Two events go without the list.
+      const two = setup({ events: newYearEvents(2) });
+      two.render.mockClear();
+      await expect(
+        two.service.publishDueNewYearPost(FIRST),
+      ).resolves.toMatchObject({ outcome: 'published' });
+      expect(two.render.mock.calls.map(([slide]) => slide.type)).toEqual([
+        'new-year-cover',
+        'event',
+        'event',
+        'new-year-closing',
+      ]);
 
       const none = setup({ events: newYearEvents(1) });
       await expect(
@@ -941,7 +1000,7 @@ describe('InstagramPostsService', () => {
         outcome: 'previewed',
         newYearSlot: 'manual',
       });
-      expect(run.slideUrls).toHaveLength(7);
+      expect(run.slideUrls).toHaveLength(8);
       expect(
         uploads.every((key) =>
           key.startsWith('instagram-posts/preview/new-year-manual-'),

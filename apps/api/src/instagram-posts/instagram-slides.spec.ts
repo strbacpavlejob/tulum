@@ -3,6 +3,8 @@ import sharp from 'sharp';
 import { COPY, InstagramLanguage } from './instagram-copy';
 import { EventGroup, PostEvent, VenueType } from './instagram-post-rules';
 import {
+  coverHeading,
+  MAX_RECAP_EVENTS,
   renderSlide,
   renderStory,
   SLIDE_HEIGHT,
@@ -307,6 +309,28 @@ describe('the slides in Serbian and Russian', () => {
       await expectInstagramJpeg(
         await renderSlide({ type: 'closing' }, page, 'standard', language),
       );
+      const listed = Array.from({ length: MAX_RECAP_EVENTS }, (_, i) => ({
+        ...event,
+        id: `listed-${i}`,
+        group: groups[i % groups.length],
+      }));
+      for (const [look, events] of [
+        ['standard', listed],
+        ['new-year', listed.slice(0, 3)],
+      ] as const) {
+        await expectInstagramJpeg(
+          await renderSlide(
+            {
+              type: 'recap',
+              heading: 'Doček u klubu 31. dec',
+              events: [...events],
+            },
+            page,
+            look,
+            language,
+          ),
+        );
+      }
       await expectInstagramJpeg(
         await renderSlide(
           {
@@ -379,6 +403,21 @@ describe('slideAltText', () => {
     );
   });
 
+  it('lists the events on the list slide after its ask and the cover’s words', () => {
+    expect(
+      slideAltText({
+        type: 'recap',
+        heading: 'Bars in Belgrade this week 30 Nov – 6 Dec',
+        events: [
+          event,
+          { ...event, id: 'e2', title: 'Quiz', venueName: 'Kafeterija' },
+        ],
+      }),
+    ).toBe(
+      'Save the list. Bars in Belgrade this week 30 Nov – 6 Dec: Jazz night, Fri 4 Dec 22:00, Bitef Art Cafe; Quiz, Fri 4 Dec 22:00, Kafeterija',
+    );
+  });
+
   it('leaves out the time when the source gave none', () => {
     expect(
       slideAltText({
@@ -419,6 +458,33 @@ describe('slideAltText', () => {
         'sr',
       ),
     ).toBe('Ove nedelje u Beogradu 30. nov – 6. dec: 8 događaja');
+  });
+
+  it("puts a cover's words on one line, without emoji", () => {
+    expect(
+      coverHeading({
+        type: 'cover',
+        kind: 'week',
+        dateRange: '30 Nov – 6 Dec',
+        eventCount: 8,
+        groups: ['bars'],
+      }),
+    ).toBe('This week in Belgrade 30 Nov – 6 Dec');
+    expect(
+      coverHeading(
+        {
+          type: 'new-year-cover',
+          year: 2027,
+          newYearsDay: true,
+          theme: null,
+          dateRange: '1. jan',
+          countdown: null,
+          eventCount: 4,
+          groups: ['clubs'],
+        },
+        'sr',
+      ),
+    ).toBe('Prvi januar u Beogradu 1. jan');
   });
 
   it("keeps within Instagram's 1,000 characters", () => {

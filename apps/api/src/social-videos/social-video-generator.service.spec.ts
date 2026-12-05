@@ -10,6 +10,7 @@ import { describe, expect, it, jest } from '@jest/globals';
 import {
   GROUP_VENUE_TYPES,
   PostEvent,
+  slideText,
 } from '../instagram-posts/instagram-post-rules';
 import { InstagramPostsDataService } from '../instagram-posts/instagram-posts-data.service';
 import { R2Service } from '../r2/r2.service';
@@ -261,6 +262,11 @@ describe('SocialVideoGeneratorService', () => {
     expect(result.video.captions.instagram).toContain(
       '🎟️ Sre 2. dec · Event a 📍 @handle.a',
     );
+    // The card before the outro says the caption's first line.
+    expect(serbian.props().ask).toBe(
+      slideText(result.video.captions.instagram.split('\n')[0]),
+    );
+    expect(serbian.props().ask).toMatch(/^(POŠALJI|SAČUVAJ) /);
 
     process.env.INSTAGRAM_LANGUAGE = 'EN';
     try {
@@ -454,8 +460,8 @@ describe('SocialVideoGeneratorService', () => {
         profile: 'event_venue',
         extraSearches: ['jazz'],
         recentAudioIds: ['used-yesterday'],
-        // Three events make a 15-second video.
-        minSeconds: 16,
+        // Three events make a 17-second video.
+        minSeconds: 18,
       }),
     );
     if (result.outcome !== 'rendered') return;

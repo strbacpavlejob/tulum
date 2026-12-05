@@ -2,16 +2,18 @@ import type { VideoTimeline } from './video-props';
 
 /*
  * How long each part of a video lasts. Without a beat: a 2 s intro, 4 s per
- * event, a 3 s outro and half-second transitions, which overlap the scenes
- * on both sides, so 3 events make 15 s, 4 make 18.5 s and 5 make 22 s. With
- * the soundtrack's tempo, the cuts (the middle of each transition) land on
- * beats and the track starts so that the first cut does too.
+ * event, a 2.5 s card asking to send the video on, a 3 s outro and
+ * half-second transitions, which overlap the scenes on both sides, so 3
+ * events make 17 s, 4 make 20.5 s and 5 make 24 s. With the soundtrack's
+ * tempo, the cuts (the middle of each transition) land on beats and the
+ * track starts so that the first cut does too.
  */
 
 export const DEFAULT_FPS = 30;
 
 const INTRO_SECONDS = 2;
 const SCENE_SECONDS = 4;
+const ASK_SECONDS = 2.5;
 const OUTRO_SECONDS = 3;
 const TRANSITION_SECONDS = 0.5;
 
@@ -20,8 +22,12 @@ const TRANSITION_SECONDS = 0.5;
 const STRIDE_SECONDS = 3.6;
 const STRIDE_LIMITS = { min: 2.6, max: 4.6 };
 
+/* The ask card is on its own for about this long: time to read it. */
+const ASK_STRIDE_SECONDS = 2;
+const ASK_STRIDE_LIMITS = { min: 1.6, max: 2.6 };
+
 /* What a beat-matched video aims to last, as the plain one does. */
-const VIDEO_SECONDS = { min: 15, max: 25 };
+const VIDEO_SECONDS = { min: 15, max: 27 };
 
 /* A transition takes one beat when a beat is about this long. */
 const BEAT_TRANSITION_LIMITS = { min: 0.33, max: 0.7 };
@@ -64,6 +70,7 @@ export function videoTimeline(
         fps,
         introFrames,
         sceneFrames,
+        askFrames: frames(ASK_SECONDS),
         outroFrames,
         transitionFrames,
       }),
@@ -79,14 +86,20 @@ export function videoTimeline(
   // An even number of frames, so that a transition's middle, the cut, is a
   // whole frame.
   const transitionFrames = 2 * Math.round((transitionSeconds * fps) / 2);
+  const askStrideSeconds = askBeats(beatSeconds) * beatSeconds;
   const strideSeconds =
-    strideBeats(beatSeconds, eventCount, transitionSeconds) * beatSeconds;
+    strideBeats(beatSeconds, eventCount, transitionSeconds, askStrideSeconds) *
+    beatSeconds;
 
-  // Cut i (0 = intro to the first event) is at the middle of transition i.
-  // Each lands on the frame nearest its beat, so rounding doesn't add up.
+  // Cut i (0 = intro to the first event) is at the middle of transition i;
+  // the last is from the ask card to the outro. Each lands on the frame
+  // nearest its beat, so rounding doesn't add up.
   const firstCut = introFrames - transitionFrames / 2;
   const cuts = Array.from({ length: eventCount + 1 }, (_, i) =>
     Math.round(firstCut + i * strideSeconds * fps),
+  );
+  const outroCut = Math.round(
+    firstCut + (eventCount * strideSeconds + askStrideSeconds) * fps,
   );
   // A scene starts when the transition before it starts and ends when the
   // one after it ends: from cut i - T/2 to cut i+1 + T/2.
@@ -100,6 +113,7 @@ export function videoTimeline(
       fps,
       introFrames,
       sceneFrames,
+      askFrames: outroCut - cuts[eventCount] + transitionFrames,
       outroFrames,
       transitionFrames,
     }),
@@ -112,11 +126,13 @@ export function videoTimeline(
   };
 }
 
-/** Where scene i (0 = intro) starts, in frames. */
+/** Where scene i (0 = intro, then the events, the ask card and the outro)
+ * starts, in frames. */
 export function sceneStarts(timeline: VideoTimeline): number[] {
   const lengths = [
     timeline.introFrames,
     ...timeline.sceneFrames,
+    timeline.askFrames,
     timeline.outroFrames,
   ];
   const starts: number[] = [];
@@ -130,10 +146,15 @@ export function sceneStarts(timeline: VideoTimeline): number[] {
 
 function withTotal(parts: Omit<VideoTimeline, 'totalFrames'>): VideoTimeline {
   const scenes = parts.sceneFrames.reduce((sum, n) => sum + n, 0);
-  const transitions = (parts.sceneFrames.length + 1) * parts.transitionFrames;
+  const transitions = (parts.sceneFrames.length + 2) * parts.transitionFrames;
   return {
     ...parts,
-    totalFrames: parts.introFrames + scenes + parts.outroFrames - transitions,
+    totalFrames:
+      parts.introFrames +
+      scenes +
+      parts.askFrames +
+      parts.outroFrames -
+      transitions,
   };
 }
 
@@ -147,17 +168,30 @@ function isUsableBeat(beat: Beat): boolean {
   );
 }
 
+/* The beats the ask card is on its own: the whole number nearest
+ * ASK_STRIDE_SECONDS within ASK_STRIDE_LIMITS, else the nearest. */
+function askBeats(beatSeconds: number): number {
+  const nearest = Math.max(1, Math.round(ASK_STRIDE_SECONDS / beatSeconds));
+  const fits = (beats: number) =>
+    beats * beatSeconds >= ASK_STRIDE_LIMITS.min - 1e-9 &&
+    beats * beatSeconds <= ASK_STRIDE_LIMITS.max + 1e-9;
+  return [nearest, nearest + 1, nearest - 1].find(fits) ?? nearest;
+}
+
 /* The beats from one cut to the next: an even number (half bars) nearest
  * STRIDE_SECONDS, else any number, within STRIDE_LIMITS and, when it can,
- * within what keeps the video between 15 and 25 seconds. On a tie, the
+ * within what keeps the video between 15 and 27 seconds. On a tie, the
  * shorter. */
 function strideBeats(
   beatSeconds: number,
   eventCount: number,
   transitionSeconds: number,
+  askStrideSeconds: number,
 ): number {
-  // A video lasts intro + outro - one transition + eventCount strides.
-  const fixedSeconds = INTRO_SECONDS + OUTRO_SECONDS - transitionSeconds;
+  // A video lasts intro + outro - one transition + the ask card's stride +
+  // eventCount strides.
+  const fixedSeconds =
+    INTRO_SECONDS + OUTRO_SECONDS - transitionSeconds + askStrideSeconds;
   const forLength = {
     min: (VIDEO_SECONDS.min - fixedSeconds) / eventCount,
     max: (VIDEO_SECONDS.max - fixedSeconds) / eventCount,
