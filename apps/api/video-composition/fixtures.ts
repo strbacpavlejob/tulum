@@ -11,22 +11,39 @@ import { videoTimeline } from '../src/social-videos/video-timeline';
 /*
  * Made-up events and generated assets for Remotion Studio and the sample
  * render: posters, a 120 BPM beat and two looping capybaras made by
- * scripts/prepare-studio.ts into public/fixtures. No real event or venue.
+ * scripts/prepare-studio.ts into public/fixtures, plus the bundled dances
+ * preparePublicDir copies into public/mascots/dances. No real event or venue.
  */
 
 const STILL = (type: string): VideoMascot => ({
   src: `mascots/mascot-${type}.webp`,
   format: 'still',
-  height: 340,
-  placement: 'left',
+  height: 510,
+  placement: 'center',
 });
+
+const DANCE = (id: string): VideoMascot => ({
+  src: `mascots/dances/${id}.webm`,
+  format: 'webm',
+  height: 510,
+  placement: 'center',
+});
+
+/* A dance per fixture event's venue type. */
+const VENUE_DANCES: Record<string, string> = {
+  club: 'robot',
+  tavern: 'chicken-dance',
+  cafe: 'heart-hands',
+  event_venue: 'headbang',
+  bar: 'macarena',
+};
 
 const ANIMATED: Record<Exclude<MascotFormat, 'still'>, VideoMascot> = {
   webm: {
     src: 'fixtures/mascots/club-dance.webm',
     format: 'webm',
-    height: 340,
-    placement: 'left',
+    height: 510,
+    placement: 'center',
   },
   gif: {
     src: 'fixtures/mascots/intro-wave.gif',
@@ -106,8 +123,11 @@ export interface PreviewOptions {
   theme: VideoTheme;
   template: VideoTemplate;
   events: number;
-  /** Which capybaras move by themselves. */
-  animated?: { events?: 'webm' | 'gif'; intro?: 'webm' | 'gif' };
+  /** Which capybaras move by themselves ("dance": the bundled dances). */
+  animated?: {
+    events?: 'webm' | 'gif' | 'dance';
+    intro?: 'webm' | 'gif' | 'dance';
+  };
   music?: boolean;
   title: string;
   subtitle: string;
@@ -116,10 +136,13 @@ export interface PreviewOptions {
 
 /** Props for a preview: fixture events, assets and timeline. */
 export function previewProps(options: PreviewOptions): SocialVideoProps {
+  const animated = options.animated?.events;
   const events = EVENTS.slice(0, options.events).map((event, i) =>
-    options.animated?.events && i % 2 === 0
-      ? { ...event, mascot: ANIMATED[options.animated.events] }
-      : event,
+    animated === 'dance'
+      ? { ...event, mascot: DANCE(VENUE_DANCES[event.venueType]) }
+      : animated && i % 2 === 0
+        ? { ...event, mascot: ANIMATED[animated] }
+        : event,
   );
   const { timeline, musicStartSeconds } = videoTimeline(
     events.length,
@@ -136,10 +159,20 @@ export function previewProps(options: PreviewOptions): SocialVideoProps {
     picks: `${events.length} picks`,
     cta: options.cta ?? 'Find events. Meet new people.',
     link: 'tulum-app.com',
-    introMascot: options.animated?.intro
-      ? ANIMATED[options.animated.intro]
-      : { ...STILL('week'), height: 560, placement: 'right' },
-    outroMascot: { ...STILL('app'), height: 520, placement: 'left' },
+    introMascot:
+      options.animated?.intro === 'dance'
+        ? { ...DANCE('hand-wave'), height: 560, placement: 'right' }
+        : options.animated?.intro
+          ? {
+              ...ANIMATED[options.animated.intro],
+              height: 560,
+              placement: 'right',
+            }
+          : { ...STILL('week'), height: 560, placement: 'right' },
+    outroMascot:
+      options.animated?.intro === 'dance'
+        ? { ...DANCE('heart-hands'), height: 520, placement: 'center' }
+        : { ...STILL('app'), height: 520, placement: 'center' },
     events,
     soundtrack: options.music
       ? {
@@ -157,6 +190,18 @@ export function previewProps(options: PreviewOptions): SocialVideoProps {
 
 /** The compositions Studio lists under "Presets". */
 export const STUDIO_PRESETS: { id: string; props: SocialVideoProps }[] = [
+  {
+    id: 'week-5-dances-music',
+    props: previewProps({
+      theme: 'week',
+      template: 'night',
+      events: 5,
+      animated: { events: 'dance', intro: 'dance' },
+      music: true,
+      title: 'This week in Belgrade',
+      subtitle: '30 Nov – 6 Dec',
+    }),
+  },
   {
     id: 'week-5-still-music',
     props: previewProps({

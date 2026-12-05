@@ -1,5 +1,8 @@
+import { readFileSync } from 'node:fs';
+import * as path from 'node:path';
 import { describe, expect, it } from '@jest/globals';
 import {
+  bundledDanceAssets,
   MascotAsset,
   mascotVariations,
   parseMascotAssets,
@@ -87,6 +90,65 @@ describe('mascotVariations', () => {
   });
 });
 
+describe('bundledDanceAssets', () => {
+  it('gives each dance one asset per known category, sharing its key', () => {
+    const assets = bundledDanceAssets({
+      dances: [
+        {
+          id: 'air-guitar',
+          name: 'Air guitar',
+          file: 'air-guitar.webm',
+          categories: ['event_venue', 'nowhere'],
+          genres: ['rock'],
+        },
+        {
+          id: 'twist',
+          name: 'Twist',
+          file: 'twist.webm',
+          categories: ['bar', 'restaurant'],
+        },
+        { id: 'Bad Id', name: 'x', file: 'x.webm', categories: ['bar'] },
+      ],
+    });
+
+    expect(assets).toEqual([
+      {
+        key: 'bundled/dances/air-guitar.webm',
+        etag: null,
+        category: 'event_venue',
+        name: 'air-guitar',
+        format: 'webm',
+        publicPath: 'mascots/dances/air-guitar.webm',
+        genres: ['rock'],
+      },
+      expect.objectContaining({ category: 'bar', name: 'twist', genres: [] }),
+      expect.objectContaining({ category: 'restaurant', name: 'twist' }),
+    ]);
+  });
+
+  it('reads nothing from a manifest without dances', () => {
+    expect(bundledDanceAssets(null)).toEqual([]);
+    expect(bundledDanceAssets({ dances: 'none' })).toEqual([]);
+  });
+});
+
+describe('the bundled manifest', () => {
+  it('ends every video on the heart-hands dance', () => {
+    const manifest = JSON.parse(
+      readFileSync(
+        path.join(__dirname, '../../assets/social-videos/dances/manifest.json'),
+        'utf8',
+      ),
+    ) as unknown;
+    const picks = pickMascots(
+      [{ scene: 'outro' }],
+      bundledDanceAssets(manifest),
+    );
+
+    expect(picks[0]?.name).toBe('heart-hands');
+  });
+});
+
 describe('pickMascots', () => {
   const variations = [
     asset('intro', 'wave'),
@@ -134,6 +196,41 @@ describe('pickMascots', () => {
     expect(picks.map((p) => p?.name)).toEqual(['dj', 'disco', 'disco']);
   });
 
+  it("prefers a fresh dance that suits the event's music", () => {
+    const dances = bundledDanceAssets({
+      dances: [
+        {
+          id: 'robot',
+          name: 'Robot',
+          file: 'robot.webm',
+          categories: ['club'],
+          genres: ['techno'],
+        },
+        {
+          id: 'dab',
+          name: 'Dab',
+          file: 'dab.webm',
+          categories: ['club'],
+          genres: ['hip-hop'],
+        },
+      ],
+    });
+    const club = { scene: 'event' as const, venueType: 'club' as const };
+
+    expect(
+      pickMascots([{ ...club, genres: ['hip-hop'] }], dances, {
+        random: () => 0,
+      })[0]?.name,
+    ).toBe('dab');
+    // A recently used match gives way to a fresh dance.
+    expect(
+      pickMascots([{ ...club, genres: ['hip-hop'] }], dances, {
+        recentKeys: new Set(['bundled/dances/dab.webm']),
+        random: () => 0,
+      })[0]?.name,
+    ).toBe('robot');
+  });
+
   it('picks nothing when no category has an animation', () => {
     expect(pickMascots([{ scene: 'event', venueType: 'tavern' }], [])).toEqual([
       null,
@@ -148,8 +245,8 @@ describe('videoMascot', () => {
     expect(videoMascot(slot, null, null)).toEqual({
       src: 'mascots/mascot-event-venue.webp',
       format: 'still',
-      height: 340,
-      placement: 'left',
+      height: 510,
+      placement: 'center',
     });
     expect(stillMascotPath({ scene: 'intro' })).toBe(
       'mascots/mascot-week.webp',

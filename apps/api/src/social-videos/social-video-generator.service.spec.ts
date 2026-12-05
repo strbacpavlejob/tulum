@@ -95,6 +95,8 @@ interface Options {
   missingPosters?: string[];
   library?: Partial<AssetLibrary> | 'unlisted';
   mascotDownloadFails?: boolean;
+  /** The dances shipped with the API; none by default. */
+  bundled?: MascotAsset[];
   env?: Record<string, string>;
   history?: VideoRecord[];
   /** What Instagram's music answers; it doesn't, by default. */
@@ -146,6 +148,7 @@ function setup(options: Options = {}) {
           }),
     ),
     trackFile,
+    bundledMascots: jest.fn(() => Promise.resolve(options.bundled ?? [])),
   } as unknown as SocialVideoAssetsService;
   const jobs: RenderJob[] = [];
   const renderer = {
@@ -371,6 +374,34 @@ describe('SocialVideoGeneratorService', () => {
     });
     await failing.generate();
     expect(failing.props().events[0].mascot.format).toBe('still');
+  });
+
+  it('uses a bundled dance without downloading it, bottom centre', async () => {
+    const dance: MascotAsset = {
+      key: 'bundled/dances/air-guitar.webm',
+      etag: null,
+      category: 'event_venue',
+      name: 'air-guitar',
+      format: 'webm',
+      publicPath: 'mascots/dances/air-guitar.webm',
+      genres: ['rock'],
+    };
+    const { generate, props, jobs } = setup({ bundled: [dance] });
+
+    const result = await generate();
+
+    expect(props().events[0].mascot).toEqual({
+      src: 'mascots/dances/air-guitar.webm',
+      format: 'webm',
+      height: 510,
+      placement: 'center',
+    });
+    expect(jobs[0].files.some((f) => f.to.includes('air-guitar'))).toBe(false);
+    if (result.outcome === 'rendered') {
+      expect(result.video.mascots[1].key).toBe(
+        'bundled/dances/air-guitar.webm',
+      );
+    }
   });
 
   it('adds the licensed track, beat-matched, looped and credited', async () => {
