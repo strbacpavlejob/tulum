@@ -1,0 +1,627 @@
+{
+  "about": "Dancing capybaras for the reels: loops with alpha, made on Higgsfield (Kling O3 image reference, the idle pose as first and last frame), keyed and encoded as VP9 WebM. mascot-library.ts reads id, file, categories and genres; the rest records how each was made.",
+  "dances": [
+    {
+      "id": "idle-bounce",
+      "name": "Idle bounce",
+      "file": "idle-bounce.webm",
+      "categories": [
+        "cafe",
+        "restaurant",
+        "general",
+        "intro"
+      ],
+      "genres": [],
+      "energy": "low",
+      "bpm": [
+        80,
+        110
+      ],
+      "seconds": 4,
+      "fps": 24,
+      "size": 512,
+      "model": "kling-video/o3/image-reference (std, 720p, sound off)",
+      "generationUsd": 0.2732,
+      "approved": true
+    },
+    {
+      "id": "robot",
+      "name": "Robot",
+      "file": "robot.webm",
+      "categories": [
+        "club"
+      ],
+      "genres": [
+        "techno",
+        "house",
+        "electronic"
+      ],
+      "energy": "medium",
+      "bpm": [
+        110,
+        130
+      ],
+      "seconds": 3.96,
+      "fps": 24,
+      "size": 512,
+      "model": "kling-video/o3/image-reference (std, 720p, sound off)",
+      "generationUsd": 0.2732,
+      "approved": true
+    },
+    {
+      "id": "macarena",
+      "name": "Macarena",
+      "file": "macarena.webm",
+      "categories": [
+        "bar",
+        "tavern"
+      ],
+      "genres": [
+        "pop"
+      ],
+      "energy": "medium",
+      "bpm": [
+        100,
+        110
+      ],
+      "seconds": 4,
+      "fps": 24,
+      "size": 512,
+      "model": "kling-video/o3/image-reference (std, 720p, sound off)",
+      "generationUsd": 0.2732,
+      "approved": true
+    },
+    {
+      "id": "shuffle",
+      "name": "Shuffle",
+      "file": "shuffle.webm",
+      "categories": [
+        "club"
+      ],
+      "genres": [
+        "techno",
+        "house",
+        "electronic"
+      ],
+      "energy": "high",
+      "bpm": [
+        124,
+        132
+      ],
+      "seconds": 4,
+      "fps": 24,
+      "size": 512,
+      "model": "kling-video/o3/image-reference (std, 720p, sound off)",
+      "generationUsd": 0.2732,
+      "approved": true
+    },
+    {
+      "id": "hand-wave",
+      "name": "Friendly hand wave",
+      "file": "hand-wave.webm",
+      "categories": [
+        "cafe",
+        "intro",
+        "outro",
+        "general"
+      ],
+      "genres": [],
+      "energy": "low",
+      "bpm": null,
+      "seconds": 4,
+      "fps": 24,
+      "size": 512,
+      "model": "kling-video/o3/image-reference (std, 720p, sound off)",
+      "generationUsd": 0.2732,
+      "approved": true
+    },
+    {
+      "id": "head-bob",
+      "name": "Head bob",
+      "file": "head-bob.webm",
+      "categories": [
+        "cafe"
+      ],
+      "genres": [
+        "jazz",
+        "classical"
+      ],
+      "energy": "low",
+      "bpm": [
+        85,
+        115
+      ],
+      "seconds": 3,
+      "fps": 24,
+      "size": 512,
+      "model": "kling-video/o3/image-reference (std, 720p, sound off)",
+      "generationUsd": 0.2049,
+      "approved": true
+    },
+    {
+      "id": "shoulder-shimmy",
+      "name": "Shoulder shimmy",
+      "file": "shoulder-shimmy.webm",
+      "categories": [
+        "bar",
+        "tavern"
+      ],
+      "genres": [
+        "folk",
+        "balkan"
+      ],
+      "energy": "medium",
+      "bpm": [
+        100,
+        125
+      ],
+      "seconds": 3,
+      "fps": 24,
+      "size": 512,
+      "model": "kling-video/o3/image-reference (std, 720p, sound off)",
+      "generationUsd": 0.2049,
+      "approved": true
+    },
+    {
+      "id": "side-sway",
+      "name": "Side-to-side sway",
+      "file": "side-sway.webm",
+      "categories": [
+        "cafe",
+        "restaurant"
+      ],
+      "genres": [
+        "jazz",
+        "classical"
+      ],
+      "energy": "low",
+      "bpm": [
+        70,
+        100
+      ],
+      "seconds": 3,
+      "fps": 24,
+      "size": 512,
+      "model": "kling-video/o3/image-reference (std, 720p, sound off)",
+      "generationUsd": 0.2049,
+      "approved": true
+    },
+    {
+      "id": "snorkel",
+      "name": "Snorkeling dance",
+      "file": "snorkel.webm",
+      "categories": [
+        "general"
+      ],
+      "genres": [],
+      "energy": "medium",
+      "bpm": [
+        100,
+        125
+      ],
+      "seconds": 2.96,
+      "fps": 24,
+      "size": 512,
+      "model": "kling-video/o3/image-reference (std, 720p, sound off)",
+      "generationUsd": 0.2049,
+      "approved": true
+    },
+    {
+      "id": "arm-wave",
+      "name": "Arm wave",
+      "file": "arm-wave.webm",
+      "categories": [
+        "club",
+        "event_venue"
+      ],
+      "genres": [
+        "techno",
+        "house",
+        "electronic"
+      ],
+      "energy": "medium",
+      "bpm": [
+        110,
+        128
+      ],
+      "seconds": 3,
+      "fps": 24,
+      "size": 512,
+      "model": "kling-video/o3/image-reference (std, 720p, sound off)",
+      "generationUsd": 0.2049,
+      "approved": true
+    },
+    {
+      "id": "disco-point",
+      "name": "Disco finger point",
+      "file": "disco-point.webm",
+      "categories": [
+        "bar",
+        "event_venue"
+      ],
+      "genres": [
+        "funk"
+      ],
+      "energy": "medium",
+      "bpm": [
+        110,
+        125
+      ],
+      "seconds": 3,
+      "fps": 24,
+      "size": 512,
+      "model": "kling-video/o3/image-reference (std, 720p, sound off)",
+      "generationUsd": 0.2049,
+      "approved": true
+    },
+    {
+      "id": "running-man",
+      "name": "Running man",
+      "file": "running-man.webm",
+      "categories": [
+        "club"
+      ],
+      "genres": [
+        "hip-hop",
+        "techno",
+        "house"
+      ],
+      "energy": "high",
+      "bpm": [
+        120,
+        130
+      ],
+      "seconds": 3,
+      "fps": 24,
+      "size": 512,
+      "model": "kling-video/o3/image-reference (std, 720p, sound off)",
+      "generationUsd": 0.2049,
+      "approved": true
+    },
+    {
+      "id": "moonwalk",
+      "name": "Moonwalk",
+      "file": "moonwalk.webm",
+      "categories": [
+        "club"
+      ],
+      "genres": [
+        "funk"
+      ],
+      "energy": "medium",
+      "bpm": [
+        100,
+        120
+      ],
+      "seconds": 3,
+      "fps": 24,
+      "size": 512,
+      "model": "kling-video/o3/image-reference (std, 720p, sound off)",
+      "generationUsd": 0.2049,
+      "approved": true
+    },
+    {
+      "id": "floss",
+      "name": "Floss",
+      "file": "floss.webm",
+      "categories": [
+        "club"
+      ],
+      "genres": [
+        "pop"
+      ],
+      "energy": "high",
+      "bpm": [
+        110,
+        125
+      ],
+      "seconds": 3,
+      "fps": 24,
+      "size": 512,
+      "model": "kling-video/o3/image-reference (std, 720p, sound off)",
+      "generationUsd": 0.2049,
+      "approved": true
+    },
+    {
+      "id": "chicken-dance",
+      "name": "Chicken dance",
+      "file": "chicken-dance.webm",
+      "categories": [
+        "tavern"
+      ],
+      "genres": [
+        "folk",
+        "balkan"
+      ],
+      "energy": "medium",
+      "bpm": [
+        110,
+        130
+      ],
+      "seconds": 2.96,
+      "fps": 24,
+      "size": 512,
+      "model": "kling-video/o3/image-reference (std, 720p, sound off)",
+      "generationUsd": 0.2049,
+      "approved": true
+    },
+    {
+      "id": "twist",
+      "name": "Twist",
+      "file": "twist.webm",
+      "categories": [
+        "bar",
+        "restaurant"
+      ],
+      "genres": [
+        "funk"
+      ],
+      "energy": "medium",
+      "bpm": [
+        120,
+        140
+      ],
+      "seconds": 3,
+      "fps": 24,
+      "size": 512,
+      "model": "kling-video/o3/image-reference (std, 720p, sound off)",
+      "generationUsd": 0.2049,
+      "approved": true
+    },
+    {
+      "id": "hip-sway",
+      "name": "Hip sway",
+      "file": "hip-sway.webm",
+      "categories": [
+        "restaurant"
+      ],
+      "genres": [
+        "jazz",
+        "classical"
+      ],
+      "energy": "low",
+      "bpm": [
+        80,
+        105
+      ],
+      "seconds": 3,
+      "fps": 24,
+      "size": 512,
+      "model": "kling-video/o3/image-reference (std, 720p, sound off)",
+      "generationUsd": 0.2049,
+      "approved": true
+    },
+    {
+      "id": "headbang",
+      "name": "Headbanging",
+      "file": "headbang.webm",
+      "categories": [
+        "event_venue"
+      ],
+      "genres": [
+        "rock"
+      ],
+      "energy": "high",
+      "bpm": [
+        120,
+        160
+      ],
+      "seconds": 3,
+      "fps": 24,
+      "size": 512,
+      "model": "kling-video/o3/image-reference (std, 720p, sound off)",
+      "generationUsd": 0.2049,
+      "approved": true
+    },
+    {
+      "id": "fist-pump",
+      "name": "Fist pump",
+      "file": "fist-pump.webm",
+      "categories": [
+        "bar",
+        "tavern",
+        "event_venue"
+      ],
+      "genres": [
+        "rock",
+        "techno",
+        "house",
+        "electronic",
+        "folk",
+        "balkan"
+      ],
+      "energy": "high",
+      "bpm": [
+        124,
+        132
+      ],
+      "seconds": 3,
+      "fps": 24,
+      "size": 512,
+      "model": "kling-video/o3/image-reference (std, 720p, sound off)",
+      "generationUsd": 0.2049,
+      "approved": true
+    },
+    {
+      "id": "happy-jump",
+      "name": "Happy jump",
+      "file": "happy-jump.webm",
+      "categories": [
+        "tavern",
+        "event_venue",
+        "intro"
+      ],
+      "genres": [
+        "pop",
+        "folk",
+        "balkan"
+      ],
+      "energy": "high",
+      "bpm": [
+        110,
+        130
+      ],
+      "seconds": 3,
+      "fps": 24,
+      "size": 512,
+      "model": "kling-video/o3/image-reference (std, 720p, sound off)",
+      "generationUsd": 0.2049,
+      "approved": true
+    },
+    {
+      "id": "cha-cha",
+      "name": "Cha-cha",
+      "file": "cha-cha.webm",
+      "categories": [
+        "restaurant"
+      ],
+      "genres": [
+        "jazz",
+        "classical"
+      ],
+      "energy": "medium",
+      "bpm": [
+        110,
+        128
+      ],
+      "seconds": 2.96,
+      "fps": 24,
+      "size": 512,
+      "model": "kling-video/o3/image-reference (std, 720p, sound off)",
+      "generationUsd": 0.2049,
+      "approved": true
+    },
+    {
+      "id": "salsa",
+      "name": "Salsa step",
+      "file": "salsa.webm",
+      "categories": [
+        "restaurant"
+      ],
+      "genres": [
+        "jazz"
+      ],
+      "energy": "medium",
+      "bpm": [
+        150,
+        200
+      ],
+      "seconds": 3,
+      "fps": 24,
+      "size": 512,
+      "model": "kling-video/o3/image-reference (std, 720p, sound off)",
+      "generationUsd": 0.2049,
+      "approved": true
+    },
+    {
+      "id": "dab",
+      "name": "Dab",
+      "file": "dab.webm",
+      "categories": [
+        "club"
+      ],
+      "genres": [
+        "hip-hop"
+      ],
+      "energy": "medium",
+      "bpm": [
+        90,
+        130
+      ],
+      "seconds": 3,
+      "fps": 24,
+      "size": 512,
+      "model": "kling-video/o3/image-reference (std, 720p, sound off)",
+      "generationUsd": 0.2049,
+      "approved": true
+    },
+    {
+      "id": "dougie",
+      "name": "Dougie",
+      "file": "dougie.webm",
+      "categories": [
+        "club"
+      ],
+      "genres": [
+        "hip-hop"
+      ],
+      "energy": "medium",
+      "bpm": [
+        90,
+        110
+      ],
+      "seconds": 2.88,
+      "fps": 24,
+      "size": 512,
+      "model": "kling-video/o3/image-reference (std, 720p, sound off)",
+      "generationUsd": 0.2049,
+      "approved": true
+    },
+    {
+      "id": "horse-dance",
+      "name": "Horse-riding dance",
+      "file": "horse-dance.webm",
+      "categories": [
+        "general"
+      ],
+      "genres": [
+        "pop"
+      ],
+      "energy": "high",
+      "bpm": [
+        128,
+        134
+      ],
+      "seconds": 2.96,
+      "fps": 24,
+      "size": 512,
+      "model": "kling-video/o3/image-reference (std, 720p, sound off)",
+      "generationUsd": 0.2049,
+      "approved": true
+    },
+    {
+      "id": "vogue-hands",
+      "name": "Vogue hands",
+      "file": "vogue-hands.webm",
+      "categories": [
+        "general"
+      ],
+      "genres": [
+        "funk"
+      ],
+      "energy": "medium",
+      "bpm": [
+        115,
+        125
+      ],
+      "seconds": 3,
+      "fps": 24,
+      "size": 512,
+      "model": "kling-video/o3/image-reference (std, 720p, sound off)",
+      "generationUsd": 0.2049,
+      "approved": true
+    },
+    {
+      "id": "heart-hands",
+      "name": "Heart hands",
+      "file": "heart-hands.webm",
+      "categories": [
+        "cafe",
+        "dating",
+        "outro"
+      ],
+      "genres": [],
+      "energy": "low",
+      "bpm": [
+        70,
+        100
+      ],
+      "seconds": 3,
+      "fps": 24,
+      "size": 512,
+      "model": "kling-video/o3/image-reference (std, 720p, sound off)",
+      "generationUsd": 0.2049,
+      "approved": true
+    }
+  ]
+}

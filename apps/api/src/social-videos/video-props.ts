@@ -26,8 +26,8 @@ export type VideoTemplate = 'night' | 'pop';
 
 export type MascotFormat = 'webm' | 'gif' | 'still';
 
-/** Which side of the frame a capybara stands on. */
-export type MascotPlacement = 'left' | 'right';
+/** Where along the frame's bottom a capybara stands. */
+export type MascotPlacement = 'left' | 'right' | 'center';
 
 /*
  * Every src is either a path in the bundle's public folder ("media/…",

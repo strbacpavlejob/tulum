@@ -8,7 +8,7 @@ import { resolveSrc } from '../resolve-src';
  * A capybara: a transparent WebM or a GIF that loops, or a still picture
  * that the code makes bounce, breathe and tilt. It springs up from below
  * when its scene starts. Its feet sit `bottom` pixels above the frame's
- * edge, `inset` pixels from its side.
+ * edge, `inset` pixels from its side, or centred.
  */
 export const Mascot = ({
   mascot,
@@ -22,7 +22,7 @@ export const Mascot = ({
   delay?: number;
 }) => {
   const frame = useCurrentFrame();
-  const { fps } = useVideoConfig();
+  const { fps, width } = useVideoConfig();
   const enter = spring({
     frame: frame - delay,
     fps,
@@ -37,12 +37,16 @@ export const Mascot = ({
 
   const src = resolveSrc(mascot.src);
   const size = { height: mascot.height, width: mascot.height };
+  const side =
+    mascot.placement === 'center'
+      ? { left: (width - mascot.height) / 2 }
+      : { [mascot.placement]: inset };
   return (
     <div
       style={{
         position: 'absolute',
         bottom,
-        [mascot.placement]: inset,
+        ...side,
         ...size,
         display: 'flex',
         alignItems: 'flex-end',

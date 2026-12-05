@@ -1,13 +1,17 @@
+import { z } from 'zod';
 import type { VenueType } from '../instagram-posts/instagram-post-rules';
 import type { MascotPlacement, VideoMascot } from './video-props';
 
 /*
- * The animated capybaras, uploaded by hand to R2 under
- * social-media/assets/mascots/<category>/<name>.webm|.gif: one category per
- * venue type, plus general, dating, intro and outro. A scene takes one of
- * its category's animations at random, avoiding the ones the last videos
- * used; without any, the still capybara the Instagram slides use, which
- * the composition makes move. No I/O.
+ * The animated capybaras: the dances shipped with the API in
+ * assets/social-videos/dances (each listed in its manifest.json with the
+ * categories it suits), and any uploaded by hand to R2 under
+ * social-media/assets/mascots/<category>/<name>.webm|.gif. Categories are
+ * the venue types plus general, dating, intro and outro. A scene takes one
+ * of its category's animations at random, preferring dances that suit the
+ * event's music and avoiding the ones the last videos used; without any,
+ * the still capybara the Instagram slides use, which the composition makes
+ * move. No I/O.
  */
 
 export type MascotCategory =
@@ -43,6 +47,49 @@ export interface MascotAsset {
   /** The file name without its extension, e.g. "disco-dance". */
   name: string;
   format: AnimatedFormat;
+  /** Set for a bundled dance: its path in the bundle's public folder, so nothing is downloaded. */
+  publicPath?: string;
+  /** The music genres (music-library.ts tagGenres) a bundled dance suits. */
+  genres?: readonly string[];
+}
+
+/** Where the bundled dances sit in the bundle's public folder. */
+export const BUNDLED_DANCES_PUBLIC_DIR = 'mascots/dances';
+
+const danceSchema = z.object({
+  id: z.string().regex(/^[a-z0-9-]+$/),
+  name: z.string().min(1),
+  file: z.string().regex(/^[a-z0-9-]+\.webm$/),
+  categories: z.array(z.string()).min(1),
+  genres: z.array(z.string()).default([]),
+});
+
+/**
+ * One asset per category of each dance in the bundled manifest, all sharing
+ * the dance's key, so a dance used for one category counts as used for all.
+ * Entries that don't parse, and unknown categories, are left out.
+ */
+export function bundledDanceAssets(manifest: unknown): MascotAsset[] {
+  const dances = z.object({ dances: z.array(z.unknown()) }).safeParse(manifest);
+  if (!dances.success) return [];
+  return dances.data.dances.flatMap((entry): MascotAsset[] => {
+    const dance = danceSchema.safeParse(entry);
+    if (!dance.success) return [];
+    const { id, file, categories, genres } = dance.data;
+    return categories
+      .filter((c): c is MascotCategory =>
+        MASCOT_CATEGORIES.includes(c as MascotCategory),
+      )
+      .map((category) => ({
+        key: `bundled/dances/${file}`,
+        etag: null,
+        category,
+        name: id,
+        format: 'webm',
+        publicPath: `${BUNDLED_DANCES_PUBLIC_DIR}/${file}`,
+        genres,
+      }));
+  });
 }
 
 /** Per-file settings from mascots/manifest.json, by "<category>/<name>". */
@@ -109,7 +156,12 @@ export function mascotVariations(
 
 export type MascotScene =
   | { scene: 'intro' }
-  | { scene: 'event'; venueType: VenueType }
+  | {
+      scene: 'event';
+      venueType: VenueType;
+      /** The event's music genres, from its tags. */
+      genres?: readonly string[];
+    }
   | { scene: 'outro' };
 
 /* The categories a scene looks in, in order. */
@@ -123,7 +175,8 @@ function categoriesFor(slot: MascotScene): MascotCategory[] {
  * An animation for each scene, or null where none fits. Each takes the
  * first of its categories that has any, then one at random from those
  * neither used earlier in this video nor in `recentKeys` (the last videos'),
- * falling back to ones used before when it must.
+ * those that suit the event's music first, falling back to ones used before
+ * when it must.
  */
 export function pickMascots(
   slots: readonly MascotScene[],
@@ -139,9 +192,15 @@ export function pickMascots(
       .map((category) => variations.filter((v) => v.category === category))
       .find((found) => found.length > 0);
     if (!candidates) return null;
+    const genres = slot.scene === 'event' ? (slot.genres ?? []) : [];
+    const fresh = (v: MascotAsset) =>
+      !used.has(v.key) && !recentKeys.has(v.key);
+    const suits = (v: MascotAsset) =>
+      (v.genres ?? []).some((genre) => genres.includes(genre));
     const tier =
       [
-        candidates.filter((v) => !used.has(v.key) && !recentKeys.has(v.key)),
+        candidates.filter((v) => fresh(v) && suits(v)),
+        candidates.filter(fresh),
         candidates.filter((v) => !used.has(v.key)),
         candidates,
       ].find((found) => found.length > 0) ?? candidates;
@@ -158,7 +217,7 @@ export const DEFAULT_MASCOT_LAYOUT: Record<
   { height: number; placement: MascotPlacement }
 > = {
   intro: { height: 560, placement: 'right' },
-  event: { height: 340, placement: 'left' },
+  event: { height: 340, placement: 'center' },
   outro: { height: 520, placement: 'left' },
 };
 
@@ -171,7 +230,8 @@ export function stillMascotPath(slot: MascotScene): string {
 
 /**
  * The scene's capybara for the props: the animation, served from
- * `mediaPath`, or the still one.
+ * `mediaPath`, or the still one. Event scenes put it bottom centre, under
+ * the event's details.
  */
 export function videoMascot(
   slot: MascotScene,

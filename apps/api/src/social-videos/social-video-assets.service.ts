@@ -1,17 +1,19 @@
 import { createHash } from 'node:crypto';
 import { existsSync } from 'node:fs';
-import { mkdir, rename, writeFile } from 'node:fs/promises';
+import { mkdir, readFile, rename, writeFile } from 'node:fs/promises';
 import * as path from 'node:path';
 import { Injectable, Logger } from '@nestjs/common';
 import sharp from 'sharp';
 import { downloadPicture } from '../common/download-picture';
 import { R2Service, StoredObjectInfo } from '../r2/r2.service';
 import {
+  bundledDanceAssets,
   MascotAsset,
   MascotOverrides,
   parseMascotAssets,
 } from './mascot-library';
 import { MusicLibrary, MusicTrack, parseMusicLibrary } from './music-library';
+import { BUNDLED_DANCES_DIR } from './video-public-dir';
 import { VIDEO_CACHE_DIR } from './video-renderer.service';
 
 /*
@@ -90,6 +92,15 @@ export class SocialVideoAssetsService {
       music: { ...music, tracks: present },
       musicFiles,
     };
+  }
+
+  /** The dances shipped with the API, one asset per category each. */
+  async bundledMascots(): Promise<MascotAsset[]> {
+    const manifest = await readFile(
+      path.join(BUNDLED_DANCES_DIR, 'manifest.json'),
+      'utf8',
+    );
+    return bundledDanceAssets(JSON.parse(manifest));
   }
 
   /** A local copy of an animation. */

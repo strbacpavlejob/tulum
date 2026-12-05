@@ -26,8 +26,9 @@ const BORDER = 10;
 
 /*
  * One event: its group and day, the whole poster on a card over a blur of
- * itself, the title, venue and time, and the venue type's capybara. The
- * card drifts closer slowly; the text springs in after it.
+ * itself, the title, venue and time, and under them, bottom centre, the
+ * venue type's capybara dancing. The card drifts closer slowly; the text
+ * springs in after it.
  */
 export const EventScene = ({
   template,
@@ -77,7 +78,7 @@ export const EventScene = ({
         }}
       >
         <Chip
-          icon={event.group as IconName}
+          icon={event.group}
           text={event.groupLabel}
           background={colors.background}
           color={colors.text}

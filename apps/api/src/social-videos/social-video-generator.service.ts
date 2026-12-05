@@ -257,6 +257,7 @@ export class SocialVideoGeneratorService {
         ...chosen.map(({ event }) => ({
           scene: 'event' as const,
           venueType: event.venueType,
+          genres: tagGenres(event.tags ?? []),
         })),
         { scene: 'outro' },
       ];
@@ -496,8 +497,8 @@ export class SocialVideoGeneratorService {
     );
   }
 
-  /* A capybara per scene: an animation from R2 when one fits and downloads,
-   * else the still one. */
+  /* A capybara per scene: a bundled dance or an animation from R2 when one
+   * fits (and, from R2, downloads), else the still one. */
   private async mascots(
     slots: MascotScene[],
     library: AssetLibrary | null,
@@ -505,13 +506,15 @@ export class SocialVideoGeneratorService {
     history: VideoRecord[],
     files: { from: string; to: string }[],
   ) {
-    const variations = library
-      ? mascotVariations(
-          library.mascots,
-          config.mascotFormat,
-          library.mascotOverrides,
-        )
-      : [];
+    const bundled = await this.assets.bundledMascots().catch((error) => {
+      this.log('warn', 'dances-unreadable', { error: message(error) });
+      return [];
+    });
+    const variations = mascotVariations(
+      [...(library?.mascots ?? []), ...bundled],
+      config.mascotFormat,
+      library?.mascotOverrides,
+    );
     const recentKeys = new Set(
       history
         .slice(0, RECENT_MASCOT_VIDEOS)
@@ -526,8 +529,8 @@ export class SocialVideoGeneratorService {
     const records: VideoMascotRecord[] = [];
     for (const [i, slot] of slots.entries()) {
       const asset = picks[i];
-      let mediaPath: string | null = null;
-      if (asset) {
+      let mediaPath: string | null = asset?.publicPath ?? null;
+      if (asset && !mediaPath) {
         try {
           const cached = await this.assets.mascotFile(asset);
           files.push({ from: cached.path, to: cached.publicPath });

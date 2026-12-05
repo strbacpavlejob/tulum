@@ -141,7 +141,8 @@ attached by Instagram, like one picked in the app.
   and the intro capybara.
 - **Event** (4 s each): the group's chip and "2/5", the whole poster on a
   card over a faint blur of itself (never cropped: any shape fits), the
-  title, venue, day and time, and the capybara for the venue type.
+  title, venue, day and time, and under them, bottom centre, a capybara
+  dancing to suit the venue type.
 - **Outro** (3 s): the logo, a call to action from a list ("Pronađi
   događaje. Upoznaj nove ljude."), tulum-app.com on a pill, hearts and a
   capybara.
@@ -187,16 +188,29 @@ social-media/
 
 ### Capybaras
 
+- **Dances shipped with the API**: `apps/api/assets/social-videos/dances`
+  holds 27 looping dances (`<id>.webm`, 512 px, VP9 with alpha, 3–4 s) and
+  `manifest.json`, which lists each one's categories and music genres (and
+  how it was made: model, cost, BPM, energy). `preparePublicDir` copies them
+  into the bundle's `mascots/dances/`, so nothing is downloaded. They were
+  made on Higgsfield's API with Kling O3 from the character sheet, starting
+  and ending on a relaxed idle pose; see "Making a dance" below.
 - Categories: the six venue types (`bar`, `tavern`, `club`, `restaurant`,
   `cafe`, `event_venue`) plus `general`, `dating`, `intro` and `outro`. An
   event scene looks in its venue type, then `general`; the intro in `intro`,
-  then `general`; the outro in `outro`, `dating`, then `general`.
+  then `general`; the outro in `outro`, `dating`, then `general`. A dance
+  can be in several categories.
+- An event scene prefers a dance that suits the event's music: the genres
+  `tagGenres()` finds in its tags (techno, rock, jazz, folk…), matched
+  against the dance's `genres`, so a rock concert gets air guitar or
+  headbanging.
 - Formats: a **WebM with an alpha channel** (VP8 or VP9, the better quality)
   or a **GIF**, up to 15 MB, looping seamlessly, the capybara standing on
   the frame's bottom edge. Where both exist under one name, the WebM is used
   (`SOCIAL_VIDEO_MASCOT_FORMAT=gif` turns that round).
-- A scene picks one of its category's animations at random, avoiding those
-  of the last five videos and repeats within the video.
+- A scene picks one of its category's animations at random (bundled dances
+  and any in R2 together), avoiding those of the last five videos and
+  repeats within the video.
 - Without any animation (or when one won't download), the still capybara of
   the Instagram slides is used (`apps/api/assets/instagram-posts`), and the
   composition makes it bounce, breathe and tilt. So videos work before any
@@ -208,8 +222,32 @@ social-media/
     "bar/old-cocktail": { "disabled": true } }
   ```
 
-  Defaults: intro 560 px on the right, events 340 px on the left, outro
-  520 px on the left (on a 1080-wide frame).
+  Defaults: intro 560 px on the right, events 340 px bottom centre (under
+  the event's details), outro 520 px on the left (on a 1080-wide frame).
+  The placements are `left`, `right` and `center`; a bundled dance's key
+  in the manifest is `<category>/<id>`, e.g. `club/robot`.
+
+#### Making a dance
+
+1. Start and end frame: the idle reference (Kling Image 4.0 edit of the
+   character sheet's views: relaxed stance, soft knees, loose arms), cut
+   out and put on #00FF00, 1024 × 1024, the capybara 60% of the height with
+   its feet at 90%.
+2. Generate with `kling-video/o3/image-reference` on Higgsfield's API:
+   the sheet's front, three-quarter, back and face views as `image_urls`,
+   the idle frame as `first_frame_url` and `last_frame_url`, `mode: std`,
+   `sound: off`, 3–4 s, 1:1, about $0.07 a second. The prompt: the master
+   prompt (identity, idle start, the move with weight shifts and secondary
+   motion, a lead facial expression for the dance that changes with the
+   rhythm, a seamless return to the idle pose, fixed full-body camera, flat
+   green background without floor or shadow, no props), under Kling's
+   2,500-character limit.
+3. Key the green (greenness `(g − max(r, b)) / g` against the backdrop's,
+   unmix the backdrop from edge pixels, cap green at `max(r, b)`), cut the
+   loop at the frame that best matches the first, crop every frame alike
+   with the feet on the bottom edge, encode VP9 with alpha at 512 px,
+   CRF 33.
+4. Add the file and its entry to `manifest.json`.
 
 ### Music
 
