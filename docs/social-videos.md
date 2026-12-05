@@ -199,7 +199,8 @@ social-media/
   `cafe`, `event_venue`) plus `general`, `dating`, `intro` and `outro`. An
   event scene looks in its venue type, then `general`; the intro in `intro`,
   then `general`; the outro in `outro`, `dating`, then `general`. A dance
-  can be in several categories.
+  can be in several categories. Only `heart-hands` is in `outro`, so every
+  video ends on it, next to the call to action.
 - An event scene prefers a dance that suits the event's music: the genres
   `tagGenres()` finds in its tags (techno, rock, jazz, folk…), matched
   against the dance's `genres`, so a rock concert gets air guitar or
@@ -223,7 +224,7 @@ social-media/
   ```
 
   Defaults: intro 560 px on the right, events 510 px bottom centre (under
-  the event's details), outro 520 px on the left (on a 1080-wide frame).
+  the event's details), outro 520 px bottom centre (on a 1080-wide frame).
   The placements are `left`, `right` and `center`; a bundled dance's key
   in the manifest is `<category>/<id>`, e.g. `club/robot`.
 

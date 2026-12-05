@@ -169,7 +169,10 @@ export function previewProps(options: PreviewOptions): SocialVideoProps {
               placement: 'right',
             }
           : { ...STILL('week'), height: 560, placement: 'right' },
-    outroMascot: { ...STILL('app'), height: 520, placement: 'left' },
+    outroMascot:
+      options.animated?.intro === 'dance'
+        ? { ...DANCE('heart-hands'), height: 520, placement: 'center' }
+        : { ...STILL('app'), height: 520, placement: 'center' },
     events,
     soundtrack: options.music
       ? {

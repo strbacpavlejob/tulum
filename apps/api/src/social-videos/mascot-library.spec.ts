@@ -1,3 +1,5 @@
+import { readFileSync } from 'node:fs';
+import * as path from 'node:path';
 import { describe, expect, it } from '@jest/globals';
 import {
   bundledDanceAssets,
@@ -127,6 +129,23 @@ describe('bundledDanceAssets', () => {
   it('reads nothing from a manifest without dances', () => {
     expect(bundledDanceAssets(null)).toEqual([]);
     expect(bundledDanceAssets({ dances: 'none' })).toEqual([]);
+  });
+});
+
+describe('the bundled manifest', () => {
+  it('ends every video on the heart-hands dance', () => {
+    const manifest = JSON.parse(
+      readFileSync(
+        path.join(__dirname, '../../assets/social-videos/dances/manifest.json'),
+        'utf8',
+      ),
+    ) as unknown;
+    const picks = pickMascots(
+      [{ scene: 'outro' }],
+      bundledDanceAssets(manifest),
+    );
+
+    expect(picks[0]?.name).toBe('heart-hands');
   });
 });
 

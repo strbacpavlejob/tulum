@@ -218,7 +218,7 @@ export const DEFAULT_MASCOT_LAYOUT: Record<
 > = {
   intro: { height: 560, placement: 'right' },
   event: { height: 510, placement: 'center' },
-  outro: { height: 520, placement: 'left' },
+  outro: { height: 520, placement: 'center' },
 };
 
 /** The still capybara of a scene, in the bundle's public folder. */
