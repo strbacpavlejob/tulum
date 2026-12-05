@@ -393,7 +393,7 @@ describe('SocialVideoGeneratorService', () => {
     expect(props().events[0].mascot).toEqual({
       src: 'mascots/dances/air-guitar.webm',
       format: 'webm',
-      height: 340,
+      height: 510,
       placement: 'center',
     });
     expect(jobs[0].files.some((f) => f.to.includes('air-guitar'))).toBe(false);

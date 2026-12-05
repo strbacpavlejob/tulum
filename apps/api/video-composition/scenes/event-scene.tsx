@@ -19,8 +19,10 @@ import { GROUP_COLORS, LOOKS, SAFE, WHITE } from '../theme';
 
 /* The poster's box: the whole picture fits in it, never cropped. With the
  * title and two info rows under it, the text ends above y 1300, where the
- * capybara's head starts. */
+ * capybara's head starts: 510 px tall (mascot-library.ts) with its feet
+ * EVENT_MASCOT_BOTTOM px above the frame's edge. */
 const POSTER_BOX = { width: 900, height: 600 };
+const EVENT_MASCOT_BOTTOM = 100;
 const POSTER_TOP = 322;
 const BORDER = 10;
 
@@ -150,7 +152,7 @@ export const EventScene = ({
           />
         </div>
       </div>
-      <Mascot mascot={event.mascot} bottom={280} delay={10} />
+      <Mascot mascot={event.mascot} bottom={EVENT_MASCOT_BOTTOM} delay={10} />
     </AbsoluteFill>
   );
 };

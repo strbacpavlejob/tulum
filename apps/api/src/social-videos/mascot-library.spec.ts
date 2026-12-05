@@ -226,7 +226,7 @@ describe('videoMascot', () => {
     expect(videoMascot(slot, null, null)).toEqual({
       src: 'mascots/mascot-event-venue.webp',
       format: 'still',
-      height: 340,
+      height: 510,
       placement: 'center',
     });
     expect(stillMascotPath({ scene: 'intro' })).toBe(

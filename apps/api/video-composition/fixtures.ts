@@ -18,14 +18,14 @@ import { videoTimeline } from '../src/social-videos/video-timeline';
 const STILL = (type: string): VideoMascot => ({
   src: `mascots/mascot-${type}.webp`,
   format: 'still',
-  height: 340,
+  height: 510,
   placement: 'center',
 });
 
 const DANCE = (id: string): VideoMascot => ({
   src: `mascots/dances/${id}.webm`,
   format: 'webm',
-  height: 340,
+  height: 510,
   placement: 'center',
 });
 
@@ -42,7 +42,7 @@ const ANIMATED: Record<Exclude<MascotFormat, 'still'>, VideoMascot> = {
   webm: {
     src: 'fixtures/mascots/club-dance.webm',
     format: 'webm',
-    height: 340,
+    height: 510,
     placement: 'center',
   },
   gif: {

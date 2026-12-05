@@ -217,7 +217,7 @@ export const DEFAULT_MASCOT_LAYOUT: Record<
   { height: number; placement: MascotPlacement }
 > = {
   intro: { height: 560, placement: 'right' },
-  event: { height: 340, placement: 'center' },
+  event: { height: 510, placement: 'center' },
   outro: { height: 520, placement: 'left' },
 };
 
