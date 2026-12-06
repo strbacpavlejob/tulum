@@ -95,6 +95,16 @@ session that won.
   rows are canonicalized and a duplicate created at the same moment is
   recovered from. Read the `tulum-matching-reliability` skill before changing
   any of this.
+- **In the app** (`components/matches/`) the deck is a stack of cards: up to
+  three photos with a bar for each (a tap on either half changes photo), first
+  name, age, up to four interests and the bio. A swipe right or the heart
+  likes; a swipe left or ✕ passes, sent with `liked: false` and not waited
+  on. A guest liked never comes back. A guest passed stays off the deck for
+  the round; when the cards run out, "See them again" starts the next round
+  with them, and guests who check in later join at the end. The likes left
+  show on the heart button; with none left a swipe right springs back. Above
+  the deck: the venue, how many guests are here (before the filters), and
+  the filters (gender, age) in the corner.
 
 ## Chat
 

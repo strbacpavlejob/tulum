@@ -10,7 +10,10 @@ import {
   BottomSheetScrollView,
 } from "@gorhom/bottom-sheet";
 import React, { forwardRef, useImperativeHandle, useRef } from "react";
-import { View } from "react-native";
+import { useTranslation } from "react-i18next";
+import { Pressable, StyleSheet, Text, View } from "react-native";
+
+import { AGE_FILTER_MAX, AGE_FILTER_MIN } from "./matches-model";
 
 export type MatchesFiltersBottomSheetRef = {
   open: () => void;
@@ -25,23 +28,28 @@ type MatchesFiltersBottomSheetProps = {
   onAgeChange: (next: { min: number; max: number }) => void;
 };
 
-const MIN_AGE = 18;
-const MAX_AGE = 60;
-const FILTER_SNAP_POINTS: (string | number)[] = ["58%"];
-const GENDER_OPTIONS: { label: string; value: GenderFilter }[] = [
-  { label: "Everyone", value: "everyone" },
-  { label: "Men", value: "male" },
-  { label: "Women", value: "female" },
-  { label: "Other", value: "other" },
+const GENDER_OPTIONS: { labelKey: string; value: GenderFilter }[] = [
+  { labelKey: "onboardingInterestedEveryone", value: "everyone" },
+  { labelKey: "onboardingInterestedMen", value: "male" },
+  { labelKey: "onboardingInterestedWomen", value: "female" },
+  { labelKey: "onboardingGenderOther", value: "other" },
 ];
 
+/**
+ * Who the Matches deck shows: gender and age. The deck follows each change
+ * as it is made; the button only closes the sheet.
+ */
 export const MatchesFiltersBottomSheet = forwardRef<
   MatchesFiltersBottomSheetRef,
   MatchesFiltersBottomSheetProps
 >(({ genderFilter, onGenderChange, ageMin, ageMax, onAgeChange }, ref) => {
+  const { t } = useTranslation();
   const modalRef = useRef<BottomSheetModal>(null);
-  const ageValueLabel = `${ageMin} - ${ageMax}`;
   const theme = useAppTheme();
+  const section = [
+    styles.section,
+    { backgroundColor: theme.backgroundCard, borderColor: theme.border },
+  ];
 
   useImperativeHandle(
     ref,
@@ -56,7 +64,6 @@ export const MatchesFiltersBottomSheet = forwardRef<
     <BottomSheetModal
       ref={modalRef}
       enablePanDownToClose
-      snapPoints={FILTER_SNAP_POINTS}
       backdropComponent={(props) => (
         <BottomSheetBackdrop
           {...props}
@@ -70,9 +77,11 @@ export const MatchesFiltersBottomSheet = forwardRef<
       handleIndicatorStyle={{ backgroundColor: theme.gray5 }}
       footerComponent={(props) => (
         <BottomSheetFooter {...props} bottomInset={8}>
-          <View className="px-5 pb-3 pt-2">
-            <Button variant="filled" onPress={() => modalRef.current?.close()}>
-              <UIText className="font-extrabold">Apply filters</UIText>
+          <View style={[styles.footer, { backgroundColor: theme.background }]}>
+            <Button onPress={() => modalRef.current?.close()}>
+              <UIText className="font-extrabold">
+                {t("matchesApplyFilters")}
+              </UIText>
             </Button>
           </View>
         </BottomSheetFooter>
@@ -80,60 +89,68 @@ export const MatchesFiltersBottomSheet = forwardRef<
     >
       <BottomSheetScrollView
         showsVerticalScrollIndicator={false}
-        contentContainerStyle={{
-          paddingHorizontal: 20,
-          paddingTop: 20,
-          paddingBottom: 96,
-        }}
+        contentContainerStyle={styles.content}
       >
-        <View className="gap-4">
-          <View>
-            <UIText className="text-2xl font-black text-white">Filters</UIText>
-          </View>
-          <View className="rounded-2xl border border-white/15  p-4">
-            <UIText className="text-xs font-bold uppercase tracking-[1px] text-white/70">
-              Show me
-            </UIText>
-            <View className="mt-3 flex-row gap-2">
-              {GENDER_OPTIONS.map((option) => {
-                const active = genderFilter === option.value;
-                return (
-                  <Button
-                    key={option.value}
-                    onPress={() => onGenderChange(option.value)}
-                    accessibilityState={{ selected: active }}
-                    variant={active ? "filled" : "ghost"}
+        <Text style={[styles.title, { color: theme.colorStrong }]}>
+          {t("matchesFilters")}
+        </Text>
+
+        <Text style={[styles.question, { color: theme.colorStrong }]}>
+          {t("matchesFilterWho")}
+        </Text>
+        <View style={section}>
+          <View style={styles.options}>
+            {GENDER_OPTIONS.map((option) => {
+              const active = genderFilter === option.value;
+              return (
+                <Pressable
+                  key={option.value}
+                  onPress={() => onGenderChange(option.value)}
+                  accessibilityRole="radio"
+                  accessibilityState={{ checked: active }}
+                  style={[
+                    styles.option,
+                    active
+                      ? {
+                          backgroundColor: theme.colorStrong,
+                          borderColor: theme.colorStrong,
+                        }
+                      : { borderColor: theme.border },
+                  ]}
+                >
+                  <Text
+                    style={[
+                      styles.optionText,
+                      {
+                        color: active ? theme.colorInverse : theme.colorStrong,
+                      },
+                    ]}
                   >
-                    <UIText
-                      className={`text-xs font-bold  ${active ? "text-light-colorInverse dark:text-dark-colorInverse" : "text-light-colorStrong dark:text-dark-colorStrong"}`}
-                    >
-                      {option.label}
-                    </UIText>
-                  </Button>
-                );
-              })}
-            </View>
+                    {t(option.labelKey)}
+                  </Text>
+                </Pressable>
+              );
+            })}
           </View>
-          <View className="rounded-2xl border dark:border-dark-colorMuted/15 border-light-colorMuted/15 px-4 py-4">
-            <View className="flex-row items-center justify-between">
-              <UIText className="text-xs font-bold uppercase tracking-[1px] text-white/70">
-                Age range
-              </UIText>
-              <UIText className="rounded-full bg-white/10 dark:bg-dark-colorMuted/10 px-3 py-1 text-xs font-bold text-white">
-                {ageValueLabel}
-              </UIText>
-            </View>
-            <RangeSlider
-              minimumValue={MIN_AGE}
-              maximumValue={MAX_AGE}
-              values={{ min: ageMin, max: ageMax }}
-              onValueChange={onAgeChange}
-              minimumTrackColor={theme.colorStrong}
-              maximumTrackColor={theme.backgroundMuted}
-              thumbColor={theme.colorStrong}
-              thumbBorderColor={theme.colorStrong}
-            />
-          </View>
+        </View>
+
+        <Text style={[styles.question, { color: theme.colorStrong }]}>
+          {t("matchesFilterAge")}
+        </Text>
+        <View style={section}>
+          <Text style={[styles.value, { color: theme.colorStrong }]}>
+            {t("matchesFilterAgeRange", { min: ageMin, max: ageMax })}
+          </Text>
+          <RangeSlider
+            minimumValue={AGE_FILTER_MIN}
+            maximumValue={AGE_FILTER_MAX}
+            values={{ min: ageMin, max: ageMax }}
+            onValueChange={onAgeChange}
+            minimumTrackColor={theme.colorStrong}
+            maximumTrackColor={theme.gray5}
+            thumbColor={theme.colorStrong}
+            thumbBorderColor={theme.colorStrong}
+          />
         </View>
       </BottomSheetScrollView>
     </BottomSheetModal>
@@ -141,3 +158,52 @@ export const MatchesFiltersBottomSheet = forwardRef<
 });
 
 MatchesFiltersBottomSheet.displayName = "MatchesFiltersBottomSheet";
+
+const styles = StyleSheet.create({
+  content: {
+    paddingHorizontal: 20,
+    paddingTop: 8,
+    // Room for the footer's button.
+    paddingBottom: 96,
+  },
+  title: {
+    fontSize: 22,
+    fontWeight: "800",
+    textAlign: "center",
+  },
+  question: {
+    marginTop: 22,
+    marginBottom: 10,
+    fontSize: 17,
+    fontWeight: "700",
+  },
+  section: {
+    borderRadius: 18,
+    borderWidth: 1,
+    padding: 16,
+  },
+  options: {
+    flexDirection: "row",
+    flexWrap: "wrap",
+    gap: 8,
+  },
+  option: {
+    borderRadius: 999,
+    borderWidth: 1,
+    paddingHorizontal: 16,
+    paddingVertical: 9,
+  },
+  optionText: {
+    fontSize: 14,
+    fontWeight: "600",
+  },
+  value: {
+    fontSize: 15,
+    fontWeight: "700",
+  },
+  footer: {
+    paddingHorizontal: 20,
+    paddingTop: 8,
+    paddingBottom: 12,
+  },
+});

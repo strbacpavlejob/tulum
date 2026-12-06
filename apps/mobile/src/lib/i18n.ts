@@ -569,6 +569,33 @@ const resources = {
       matchesCheckAgain: "Check again",
       matchesNobodyHereTitle: "No one else here yet",
       matchesNobodyHereSubtitle: "Guests show up here as they check in.",
+      // Matches deck
+      matchesHereNow: "{{count}} here now",
+      matchesFilters: "Filters",
+      matchesLike: "Like",
+      matchesPass: "Pass",
+      matchesLikesLeft: "{{count}} left",
+      matchesLikesLeftLabel: "Likes left: {{count}}",
+      matchesCardHint: "Swipe right to like, left to pass",
+      matchesNoLikesLeft:
+        "No likes left for these filters. You can still look around.",
+      matchesLastLike:
+        "That was your last like here. You can still look around.",
+      matchesFindingMore: "Finding more people…",
+      matchesSeenEveryoneTitle: "That's everyone for now",
+      matchesSeenEveryoneSubtitle: "New guests show up here as they check in.",
+      matchesSeeAgain: "See them again",
+      matchesLikedEveryoneTitle: "You liked everyone here",
+      matchesLikedEveryoneSubtitle:
+        "A like back makes a match. New guests show up here as they check in.",
+      matchesNoOneMatchesTitle: "No one here matches your filters",
+      matchesNoOneMatchesSubtitle:
+        "Widen the age range or change who you'd like to meet.",
+      matchesChangeFilters: "Change filters",
+      matchesFilterWho: "Who would you like to meet?",
+      matchesFilterAge: "How old are they?",
+      matchesFilterAgeRange: "Between {{min}} and {{max}}",
+      matchesApplyFilters: "Apply filters",
     },
   },
 
@@ -1145,6 +1172,33 @@ const resources = {
       matchesCheckAgain: "Proveri ponovo",
       matchesNobodyHereTitle: "Ovde još nema nikog drugog",
       matchesNobodyHereSubtitle: "Gosti se pojavljuju ovde čim stignu.",
+      // Matches deck
+      matchesHereNow: "Ovde sada: {{count}}",
+      matchesFilters: "Filteri",
+      matchesLike: "Sviđa mi se",
+      matchesPass: "Preskoči",
+      matchesLikesLeft: "još {{count}}",
+      matchesLikesLeftLabel: "Preostalo lajkova: {{count}}",
+      matchesCardHint: "Prevuci desno za lajk, levo za preskakanje",
+      matchesNoLikesLeft:
+        "Nemaš više lajkova za ove filtere. I dalje možeš da gledaš.",
+      matchesLastLike:
+        "To ti je bio poslednji lajk ovde. I dalje možeš da gledaš.",
+      matchesFindingMore: "Tražimo još ljudi…",
+      matchesSeenEveryoneTitle: "To su svi za sada",
+      matchesSeenEveryoneSubtitle: "Novi gosti se pojavljuju ovde čim stignu.",
+      matchesSeeAgain: "Pogledaj ih ponovo",
+      matchesLikedEveryoneTitle: "Svi ovde su dobili tvoj lajk",
+      matchesLikedEveryoneSubtitle:
+        "Kad ti neko uzvrati lajk, to je meč. Novi gosti se pojavljuju ovde čim stignu.",
+      matchesNoOneMatchesTitle: "Niko ovde ne odgovara tvojim filterima",
+      matchesNoOneMatchesSubtitle:
+        "Proširi raspon godina ili promeni koga želiš da upoznaš.",
+      matchesChangeFilters: "Promeni filtere",
+      matchesFilterWho: "Koga želiš da upoznaš?",
+      matchesFilterAge: "Koliko imaju godina?",
+      matchesFilterAgeRange: "Između {{min}} i {{max}}",
+      matchesApplyFilters: "Primeni filtere",
     },
   },
 
@@ -1720,6 +1774,33 @@ const resources = {
       matchesCheckAgain: "Проверить снова",
       matchesNobodyHereTitle: "Здесь пока больше никого нет",
       matchesNobodyHereSubtitle: "Гости появятся здесь, когда придут.",
+      // Matches deck
+      matchesHereNow: "Сейчас здесь: {{count}}",
+      matchesFilters: "Фильтры",
+      matchesLike: "Нравится",
+      matchesPass: "Пропустить",
+      matchesLikesLeft: "ещё {{count}}",
+      matchesLikesLeftLabel: "Осталось лайков: {{count}}",
+      matchesCardHint: "Смахните вправо — лайк, влево — пропустить",
+      matchesNoLikesLeft:
+        "С этими фильтрами лайков больше нет. Смотреть можно и дальше.",
+      matchesLastLike:
+        "Это был ваш последний лайк здесь. Смотреть можно и дальше.",
+      matchesFindingMore: "Ищем ещё людей…",
+      matchesSeenEveryoneTitle: "Пока это все",
+      matchesSeenEveryoneSubtitle: "Новые гости появятся здесь, когда придут.",
+      matchesSeeAgain: "Посмотреть ещё раз",
+      matchesLikedEveryoneTitle: "Вы лайкнули всех здесь",
+      matchesLikedEveryoneSubtitle:
+        "Ответный лайк — это матч. Новые гости появятся здесь, когда придут.",
+      matchesNoOneMatchesTitle: "Никто здесь не подходит под ваши фильтры",
+      matchesNoOneMatchesSubtitle:
+        "Расширьте возрастной диапазон или измените, с кем хотите познакомиться.",
+      matchesChangeFilters: "Изменить фильтры",
+      matchesFilterWho: "С кем хотите познакомиться?",
+      matchesFilterAge: "Сколько им лет?",
+      matchesFilterAgeRange: "От {{min}} до {{max}}",
+      matchesApplyFilters: "Применить фильтры",
     },
   },
 };

@@ -1,415 +1,584 @@
 import GuestSafetySheet from "@/components/guest-safety-sheet";
+import LoadingIndicator from "@/components/loading-indicator";
 import { MatchesFiltersBottomSheet } from "@/components/matches/matches-filters-bottom-sheet";
 import type { MatchesFiltersBottomSheetRef } from "@/components/matches/matches-filters-bottom-sheet";
+import type { SwipeCandidate } from "@/components/matches/matches-model";
+import SwipeCard, {
+  SWIPE_THRESHOLD,
+  type SwipeCardHandle,
+  type SwipeDirection,
+} from "@/components/matches/swipe-card";
+import { Button } from "@/components/ui/button";
+import { Text as UIText } from "@/components/ui/text";
+import { useAppTheme } from "@/hooks/use-app-theme";
 import { Profile } from "@/types/profile";
 import type { GenderFilter } from "@/types/user";
 import type { BottomSheetModal } from "@gorhom/bottom-sheet";
 import { Image } from "expo-image";
-import { LinearGradient } from "expo-linear-gradient";
-import { Ellipsis, Heart, SlidersHorizontal } from "lucide-react-native";
+import { Heart, SlidersHorizontal, X } from "lucide-react-native";
 import React, { useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import {
-  FlatList,
-  NativeScrollEvent,
-  NativeSyntheticEvent,
   Pressable,
   StyleSheet,
   Text,
   useWindowDimensions,
   View,
+  type LayoutChangeEvent,
 } from "react-native";
+import Animated, {
+  Easing,
+  Extrapolation,
+  interpolate,
+  useAnimatedStyle,
+  useReducedMotion,
+  useSharedValue,
+  withTiming,
+  type SharedValue,
+} from "react-native-reanimated";
 import { SafeAreaView } from "react-native-safe-area-context";
-type SwipeCandidate = {
-  profile: Profile;
-};
+
+const waitingCapybara = require("@/assets/images/tulum-empty-chat.webp");
+
+const EASE_OUT = Easing.bezier(0.23, 1, 0.32, 1);
+/** A card is at most this wide for its height, as a portrait photo is. */
+const CARD_ASPECT = 0.8;
+/** How much the pass or like button grows as the card is dragged its way. */
+const BUTTON_GROWTH = 0.12;
+
+/**
+ * What the deck shows once no card is left: more guests loading, the end of
+ * a round (guests passed can be seen again), everyone liked, or filters that
+ * leave nobody.
+ */
+export type DeckEnd =
+  | "loading"
+  | "seen-everyone"
+  | "liked-everyone"
+  | "no-one-matches";
+
 type MatchesDeckProps = {
-  topInset: number;
-  bottomInset: number;
   venueName: string;
   eventTitle: string;
-  venuePeopleCount: number;
+  /** The other guests here shown to you, before the filters. */
+  peopleCount: number;
   genderFilter: GenderFilter;
   onGenderChange: (value: GenderFilter) => void;
   ageMin: number;
   ageMax: number;
   onAgeChange: (next: { min: number; max: number }) => void;
+  /** The filters narrow the deck: the filter button shows a dot. */
+  filtersActive: boolean;
+  /** The deck, top card first. */
   profiles: SwipeCandidate[];
-  /**
-   * More pages of the deck follow. The last card loaded isn't the end then,
-   * so the deck doesn't wrap around from it.
-   */
-  hasMoreProfiles?: boolean;
-  currentCardIndex: number;
-  onChangeCardIndex: (index: number) => void;
+  deckEnd: DeckEnd;
+  /** Brings back the guests passed this round. */
+  onStartOver: () => void;
   onLike: (profile: Profile) => void;
-  likedProfileIds: ReadonlySet<string>;
-  likesUsed: number;
-  likeLimit: number;
-  likeLimitReached: boolean;
+  onPass: (profile: Profile) => void;
+  /** A like asked for with none left. */
+  onLikeBlocked: () => void;
+  likesLeft: number;
   likeDisabled: boolean;
   /** The live event, for a report made from a profile here. */
   eventId: string | null;
-  /** After you block or report the guest shown. */
+  /** After you block or report a guest. */
   onGuestBlocked: (guestId: string) => void;
 };
+
+/**
+ * The Matches deck: the venue and how many are here on top, the filters in
+ * the corner, the guests as a stack of cards to swipe, and pass and like
+ * under it, with the likes left on the like button.
+ */
 export default function MatchesDeck({
-  topInset,
-  bottomInset,
   venueName,
   eventTitle,
-  venuePeopleCount,
+  peopleCount,
   genderFilter,
   onGenderChange,
   ageMin,
   ageMax,
   onAgeChange,
+  filtersActive,
   profiles,
-  hasMoreProfiles = false,
-  currentCardIndex,
-  onChangeCardIndex,
+  deckEnd,
+  onStartOver,
   onLike,
-  likedProfileIds,
-  likesUsed,
-  likeLimit,
+  onPass,
+  onLikeBlocked,
+  likesLeft,
   likeDisabled,
   eventId,
   onGuestBlocked,
 }: MatchesDeckProps) {
   const { t } = useTranslation();
-  const { height: windowHeight } = useWindowDimensions();
-  const [measuredListHeight, setMeasuredListHeight] = useState(0);
-  const cardHeight =
-    measuredListHeight || Math.max(windowHeight - topInset - bottomInset, 1);
+  const theme = useAppTheme();
+  const reducedMotion = useReducedMotion();
+  const { width: windowWidth } = useWindowDimensions();
+  const [area, setArea] = useState<{ width: number; height: number }>();
   const filterSheetRef = useRef<MatchesFiltersBottomSheetRef>(null);
   const safetySheetRef = useRef<BottomSheetModal>(null);
-  // The guest the report/block sheet is about. Kept apart from the card in
-  // view, which a refresh or a scroll can change while the sheet is open.
+  const topCardRef = useRef<SwipeCardHandle>(null);
+  // The guest the report/block sheet is about. Kept apart from the top card,
+  // which a refresh or a swipe can change while the sheet is open.
   const [safetyGuest, setSafetyGuest] = useState<{
     id: string;
     name: string;
   } | null>(null);
-  const dragStartOffsetYRef = useRef(0);
-  const wrapInProgressRef = useRef(false);
-  const listRef = useRef<FlatList<SwipeCandidate>>(null);
-  const [visibleCardIndex, setVisibleCardIndex] = useState(currentCardIndex);
-  const visibleCardIndexRef = useRef(currentCardIndex);
-  const scrollDrivenIndexRef = useRef<{
-    index: number;
-    cardHeight: number;
-    profilesLength: number;
-  } | null>(null);
-  const currentProfile = profiles[visibleCardIndex]?.profile ?? null;
-  const currentProfileLiked =
-    currentProfile != null && likedProfileIds.has(currentProfile.id);
+
+  // The top card's drag, which the card under it and the buttons follow.
+  const dragX = useSharedValue(0);
+  const passPress = useSharedValue(1);
+  const likePress = useSharedValue(1);
+
+  const cardHeight = area ? Math.max(area.height - 8, 0) : 0;
+  const cardWidth = area
+    ? Math.max(Math.min(area.width - 32, cardHeight * CARD_ASPECT), 0)
+    : 0;
+  const threshold = Math.max(cardWidth * SWIPE_THRESHOLD, 1);
+  // Past the screen's edge whatever the card's tilt.
+  const flyDistance = windowWidth + cardWidth;
+  const cards = profiles.slice(0, 2);
+  const topId = cards[0]?.profile.id ?? null;
+  const hasCards = cards.length > 0 && cardWidth > 0;
+
+  // A new top card, or none: the buttons and the card under it ease back
+  // from where the last card left them.
   useEffect(() => {
-    visibleCardIndexRef.current = currentCardIndex;
-    setVisibleCardIndex(currentCardIndex);
-  }, [currentCardIndex]);
-  useEffect(() => {
-    if (!profiles.length) return;
-    const scrollDrivenIndex = scrollDrivenIndexRef.current;
-    scrollDrivenIndexRef.current = null;
-    if (
-      scrollDrivenIndex?.index === currentCardIndex &&
-      scrollDrivenIndex.cardHeight === cardHeight &&
-      scrollDrivenIndex.profilesLength === profiles.length
-    ) {
-      return;
-    }
-    listRef.current?.scrollToIndex({
-      index: currentCardIndex,
-      animated: true,
-    });
-  }, [cardHeight, currentCardIndex, profiles.length]);
-  const updateVisibleCardIndex = (offsetY: number) => {
-    if (!profiles.length) return;
-    const nextIndex = Math.max(
-      0,
-      Math.min(Math.round(offsetY / cardHeight), profiles.length - 1),
+    dragX.set(withTiming(0, { duration: 150, easing: EASE_OUT }));
+  }, [topId, dragX]);
+
+  const onAreaLayout = (event: LayoutChangeEvent) => {
+    const { width, height } = event.nativeEvent.layout;
+    setArea((old) =>
+      old?.width === width && old.height === height ? old : { width, height },
     );
-    if (nextIndex !== visibleCardIndexRef.current) {
-      visibleCardIndexRef.current = nextIndex;
-      scrollDrivenIndexRef.current = {
-        index: nextIndex,
-        cardHeight,
-        profilesLength: profiles.length,
-      };
-      setVisibleCardIndex(nextIndex);
-      onChangeCardIndex(nextIndex);
-    }
   };
-  const onScrollEnd = (offsetY: number) => {
-    updateVisibleCardIndex(offsetY);
+
+  const handleSwiped = (profile: Profile, direction: SwipeDirection) => {
+    if (direction === "right") onLike(profile);
+    else onPass(profile);
   };
-  const handleEdgeWrap = (
-    offsetY: number,
-    dragDelta: number,
-    velocityY: number,
-  ) => {
-    if (profiles.length < 2 || wrapInProgressRef.current || hasMoreProfiles) {
-      return;
-    }
-    const maxOffset = Math.max((profiles.length - 1) * cardHeight, 0);
-    const triedForward = dragDelta > 18 || velocityY < -0.4;
-    const triedBackward = dragDelta < -18 || velocityY > 0.4;
-    if (
-      visibleCardIndexRef.current === profiles.length - 1 &&
-      triedForward &&
-      offsetY >= maxOffset - 2
-    ) {
-      wrapInProgressRef.current = true;
-      onChangeCardIndex(0);
-      requestAnimationFrame(() => {
-        wrapInProgressRef.current = false;
-      });
-      return;
-    }
-    if (visibleCardIndexRef.current === 0 && triedBackward && offsetY <= 2) {
-      wrapInProgressRef.current = true;
-      onChangeCardIndex(profiles.length - 1);
-      requestAnimationFrame(() => {
-        wrapInProgressRef.current = false;
-      });
-    }
-  };
-  const handleScrollBeginDrag = (
-    event: NativeSyntheticEvent<NativeScrollEvent>,
-  ) => {
-    dragStartOffsetYRef.current = event.nativeEvent.contentOffset.y;
-  };
-  const handleScrollEndDrag = (
-    event: NativeSyntheticEvent<NativeScrollEvent>,
-  ) => {
-    const endOffsetY = event.nativeEvent.contentOffset.y;
-    const dragDelta = endOffsetY - dragStartOffsetYRef.current;
-    const velocityY = event.nativeEvent.velocity?.y ?? 0;
-    onScrollEnd(endOffsetY);
-    handleEdgeWrap(endOffsetY, dragDelta, velocityY);
-  };
-  const openSafetySheet = () => {
-    if (!currentProfile) return;
-    setSafetyGuest({ id: currentProfile.id, name: currentProfile.name });
+
+  const openSafetySheet = (profile: Profile) => {
+    setSafetyGuest({ id: profile.id, name: profile.name });
     safetySheetRef.current?.present();
   };
-  const handleLikePress = () => {
-    if (!currentProfile || likeDisabled || currentProfileLiked) {
-      return;
-    }
-    onLike(currentProfile);
+
+  const animatePress = (press: SharedValue<number>, down: boolean) => {
+    press.set(
+      withTiming(down ? 0.92 : 1, {
+        duration: down ? 100 : 160,
+        easing: EASE_OUT,
+      }),
+    );
   };
-  const headerTop = Math.max(topInset + 6, 18);
-  const detailsBottomOffset = Math.max(bottomInset + 12, 16);
-  const activePeopleCount = Math.max(venuePeopleCount, profiles.length);
-  const likesRemaining = Math.max(0, likeLimit - likesUsed);
-  const likeButtonLabel = currentProfileLiked
-    ? "Liked"
-    : likeDisabled
-      ? "No Likes left"
-      : "Like";
+
+  const passButtonStyle = useAnimatedStyle(() => {
+    const growth = reducedMotion
+      ? 1
+      : interpolate(
+          dragX.get(),
+          [-threshold, 0],
+          [1 + BUTTON_GROWTH, 1],
+          Extrapolation.CLAMP,
+        );
+    return { transform: [{ scale: growth * passPress.get() }] };
+  });
+
+  const likeButtonStyle = useAnimatedStyle(() => {
+    const growth =
+      reducedMotion || likeDisabled
+        ? 1
+        : interpolate(
+            dragX.get(),
+            [0, threshold],
+            [1, 1 + BUTTON_GROWTH],
+            Extrapolation.CLAMP,
+          );
+    return { transform: [{ scale: growth * likePress.get() }] };
+  });
+
+  const venueTitle = venueName || eventTitle || t("matchesEventVenue");
+
   return (
-    <View className="flex-1 bg-[#111015]">
-      <SafeAreaView className="flex-1">
-        <View style={{ flex: 1 }}>
-          <FlatList
-            ref={listRef}
-            data={profiles}
-            onLayout={(event) => {
-              const nextHeight = event.nativeEvent.layout.height;
-              setMeasuredListHeight((previousHeight) =>
-                previousHeight === nextHeight ? previousHeight : nextHeight,
-              );
-            }}
-            keyExtractor={(item) => item.profile.id}
-            pagingEnabled
-            bounces={false}
-            showsVerticalScrollIndicator={false}
-            decelerationRate="fast"
-            scrollEventThrottle={16}
-            onScroll={(event) =>
-              updateVisibleCardIndex(event.nativeEvent.contentOffset.y)
-            }
-            getItemLayout={(_, index) => ({
-              length: cardHeight,
-              offset: cardHeight * index,
-              index,
-            })}
-            onScrollToIndexFailed={() => {
-              setTimeout(() => {
-                listRef.current?.scrollToIndex({
-                  index: currentCardIndex,
-                  animated: false,
-                });
-              }, 120);
-            }}
-            renderItem={({ item }) => (
-              <View style={{ height: cardHeight }}>
-                <Image
-                  source={{ uri: item.profile.images[0] }}
-                  style={{
-                    width: "100%",
-                    height: "100%",
-                    position: "absolute",
-                  }}
-                  contentFit="cover"
-                  cachePolicy="disk"
-                />
-                <LinearGradient
-                  colors={[
-                    "rgba(10,8,16,0.62)",
-                    "rgba(10,8,16,0.12)",
-                    "rgba(11,8,18,0.05)",
-                    "rgba(9,7,14,0.72)",
-                    "rgba(9,7,14,0.9)",
-                  ]}
-                  locations={[0, 0.26, 0.42, 0.78, 1]}
-                  style={StyleSheet.absoluteFill}
-                />
-              </View>
-            )}
-            onMomentumScrollEnd={(event) =>
-              onScrollEnd(event.nativeEvent.contentOffset.y)
-            }
-            onScrollBeginDrag={handleScrollBeginDrag}
-            onScrollEndDrag={handleScrollEndDrag}
-          />
-          <LinearGradient
-            pointerEvents="none"
-            colors={["rgba(53,44,78,0.25)", "rgba(16,14,22,0)"]}
-            style={StyleSheet.absoluteFill}
-          />
-          {profiles.length === 0 ? (
-            <View
-              pointerEvents="none"
-              className="absolute inset-0 items-center justify-center px-8"
+    <View style={[styles.screen, { backgroundColor: theme.background }]}>
+      <SafeAreaView edges={["top"]} style={styles.screen}>
+        <View style={styles.header}>
+          <View style={styles.headerSide} />
+          <View style={styles.headerTitle}>
+            <Text
+              numberOfLines={1}
+              style={[styles.venue, { color: theme.colorStrong }]}
             >
-              <Text className="text-center text-lg font-bold text-white">
-                No profiles match these filters.
+              {venueTitle}
+            </Text>
+            <View style={styles.hereRow}>
+              <View style={styles.liveDot} />
+              <Text style={[styles.hereText, { color: theme.colorMuted }]}>
+                {t("matchesHereNow", { count: peopleCount })}
               </Text>
+            </View>
+          </View>
+          <Pressable
+            onPress={() => filterSheetRef.current?.open()}
+            hitSlop={6}
+            accessibilityRole="button"
+            accessibilityLabel={t("matchesFilters")}
+            style={[
+              styles.headerSide,
+              styles.filterButton,
+              {
+                backgroundColor: theme.backgroundCard,
+                borderColor: theme.border,
+              },
+            ]}
+          >
+            <SlidersHorizontal size={20} color={theme.colorStrong} />
+            {filtersActive ? (
+              <View
+                style={[
+                  styles.filterDot,
+                  {
+                    backgroundColor: theme.brand,
+                    borderColor: theme.backgroundCard,
+                  },
+                ]}
+              />
+            ) : null}
+          </Pressable>
+        </View>
+
+        <View style={styles.deckArea} onLayout={onAreaLayout}>
+          {cardWidth > 0 ? (
+            <View style={{ width: cardWidth, height: cardHeight }}>
+              {hasCards ? (
+                // The top card last, so it is drawn over the one under it.
+                [...cards].reverse().map((candidate) => {
+                  const isTop = candidate.profile.id === topId;
+                  return (
+                    <SwipeCard
+                      key={candidate.profile.id}
+                      ref={isTop ? topCardRef : undefined}
+                      profile={candidate.profile}
+                      isTop={isTop}
+                      width={cardWidth}
+                      height={cardHeight}
+                      flyDistance={flyDistance}
+                      dragX={dragX}
+                      canLike={!likeDisabled}
+                      onSwiped={handleSwiped}
+                      onLikeBlocked={onLikeBlocked}
+                      onOpenSafety={openSafetySheet}
+                    />
+                  );
+                })
+              ) : (
+                <DeckEndCard
+                  deckEnd={deckEnd}
+                  onStartOver={onStartOver}
+                  onChangeFilters={() => filterSheetRef.current?.open()}
+                />
+              )}
             </View>
           ) : null}
-          <View
-            className="absolute left-0 right-0 flex-row items-start justify-between px-5"
-            style={{ top: headerTop, zIndex: 20 }}
-          >
-            <View className="flex-1 pr-4">
-              <Text className="text-[30px] font-black tracking-tight text-white">
-                {venueName || eventTitle || "Event Venue"}
-              </Text>
-              <View className="mt-2 flex-row items-center">
-                <View className="h-2 w-2 rounded-full bg-[#a8ffb2]" />
-                <Text className="ml-2 text-xs font-medium text-[#efe7fb]">
-                  {activePeopleCount} people here | Matching is live
-                </Text>
-              </View>
-            </View>
+        </View>
+
+        <View style={styles.actions}>
+          <Animated.View style={passButtonStyle}>
             <Pressable
-              onPress={() => filterSheetRef.current?.open()}
-              className="h-11 w-11 items-center justify-center overflow-hidden rounded-2xl border border-light-background/25 bg-light-background/15 dark:border-dark-background/25 dark: bg-dark-background/15"
+              onPress={() => topCardRef.current?.swipe("left")}
+              onPressIn={() => animatePress(passPress, true)}
+              onPressOut={() => animatePress(passPress, false)}
+              disabled={!hasCards}
               accessibilityRole="button"
-              accessibilityLabel="Open filters"
+              accessibilityLabel={t("matchesPass")}
+              style={[
+                styles.actionButton,
+                {
+                  backgroundColor: theme.backgroundCard,
+                  borderColor: theme.border,
+                },
+                !hasCards && styles.disabled,
+              ]}
             >
-              <SlidersHorizontal size={18} color="#ffffff" />
+              <X size={30} color={theme.colorStrong} strokeWidth={2.5} />
             </Pressable>
+          </Animated.View>
+          <View style={styles.likeColumn}>
+            <Animated.View style={likeButtonStyle}>
+              {/* Pressable with no likes left too: it says why nothing happens. */}
+              <Pressable
+                onPress={() => topCardRef.current?.swipe("right")}
+                onPressIn={() => animatePress(likePress, true)}
+                onPressOut={() => animatePress(likePress, false)}
+                disabled={!hasCards}
+                accessibilityRole="button"
+                accessibilityLabel={t("matchesLike")}
+                accessibilityHint={t("matchesLikesLeftLabel", {
+                  count: likesLeft,
+                })}
+                style={[
+                  styles.actionButton,
+                  styles.likeButton,
+                  {
+                    backgroundColor: likeDisabled ? theme.gray5 : theme.brand,
+                    borderColor: likeDisabled ? theme.gray5 : theme.brand,
+                  },
+                  !hasCards && styles.disabled,
+                ]}
+              >
+                <Heart size={30} color="#ffffff" fill="#ffffff" />
+              </Pressable>
+            </Animated.View>
+            <View
+              pointerEvents="none"
+              style={[
+                styles.likesLeft,
+                {
+                  backgroundColor: theme.backgroundCard,
+                  borderColor: theme.border,
+                },
+              ]}
+            >
+              <Text
+                style={[
+                  styles.likesLeftText,
+                  { color: likeDisabled ? theme.colorMuted : theme.colorFocus },
+                ]}
+              >
+                {t("matchesLikesLeft", { count: likesLeft })}
+              </Text>
+            </View>
           </View>
-          <View
-            className="absolute left-0 right-0 px-5"
-            style={{ bottom: detailsBottomOffset, zIndex: 20 }}
-          >
-            {currentProfile ? (
-              <>
-                <View className="flex-row items-center justify-between gap-3">
-                  <Text className="flex-1 text-[38px] font-black leading-[42px] tracking-tight text-white">
-                    {currentProfile.name}, {currentProfile.age}
-                  </Text>
-                  <Pressable
-                    onPress={openSafetySheet}
-                    className="h-11 w-11 items-center justify-center rounded-full border border-white/40 bg-white/15"
-                    accessibilityRole="button"
-                    accessibilityLabel={t("reportOrBlock")}
-                  >
-                    <Ellipsis size={20} color="#ffffff" />
-                  </Pressable>
-                </View>
-                <View className="mt-3 flex-row flex-wrap gap-2">
-                  {currentProfile.hobbies.slice(0, 4).map((interest) => (
-                    <View
-                      key={`${currentProfile.id}-${interest}`}
-                      className="rounded-full border border-white/40 bg-white/15 px-3 py-1.5"
-                    >
-                      <Text className="text-xs font-semibold text-white/95">
-                        {interest}
-                      </Text>
-                    </View>
-                  ))}
-                </View>
-                {currentProfile.bio ? (
-                  <Text
-                    numberOfLines={3}
-                    className="mt-3 max-w-[340px] text-[13px] leading-5 text-[#eee9f0]"
-                  >
-                    {currentProfile.bio}
-                  </Text>
-                ) : null}
-                <View className="mt-5 flex-row items-center justify-between">
-                  <View className="flex-row items-center gap-2">
-                    <Heart size={20} color="#d7c6fa" />
-                    <Text className="text-sm font-extrabold text-[#d7cfdc]">
-                      {likesRemaining} {likesRemaining === 1 ? "like" : "likes"}{" "}
-                      left
-                    </Text>
-                  </View>
-                  <Pressable
-                    onPress={handleLikePress}
-                    disabled={likeDisabled || currentProfileLiked}
-                    className={`h-[60px] min-w-[136px] flex-row items-center justify-center rounded-[20px] px-5 ${
-                      likeDisabled
-                        ? "bg-[#504b58]"
-                        : currentProfileLiked
-                          ? "bg-[#f7e6ff]"
-                          : "bg-[#a77aff]"
-                    }`}
-                    style={{
-                      shadowColor: likeDisabled ? "transparent" : "#9e6eff",
-                      shadowOffset: { width: 0, height: 8 },
-                      shadowOpacity: 0.45,
-                      shadowRadius: 18,
-                      elevation: likeDisabled ? 0 : 10,
-                    }}
-                  >
-                    <Heart
-                      size={20}
-                      color={likeDisabled ? "#c8c1d1" : "#1b122a"}
-                      fill={currentProfileLiked ? "#1b122a" : "transparent"}
-                    />
-                    <Text
-                      className="ml-2 text-sm font-extrabold"
-                      style={{ color: likeDisabled ? "#bfb9c7" : "#1b122a" }}
-                    >
-                      {likeButtonLabel}
-                    </Text>
-                  </Pressable>
-                </View>
-              </>
-            ) : null}
-          </View>
-          <GuestSafetySheet
-            sheetRef={safetySheetRef}
-            guest={safetyGuest}
-            source="profile"
-            eventId={eventId}
-            onBlocked={onGuestBlocked}
-          />
-          <MatchesFiltersBottomSheet
-            ref={filterSheetRef}
-            genderFilter={genderFilter}
-            onGenderChange={onGenderChange}
-            ageMin={ageMin}
-            ageMax={ageMax}
-            onAgeChange={onAgeChange}
-          />
         </View>
       </SafeAreaView>
+
+      <GuestSafetySheet
+        sheetRef={safetySheetRef}
+        guest={safetyGuest}
+        source="profile"
+        eventId={eventId}
+        onBlocked={onGuestBlocked}
+      />
+      <MatchesFiltersBottomSheet
+        ref={filterSheetRef}
+        genderFilter={genderFilter}
+        onGenderChange={onGenderChange}
+        ageMin={ageMin}
+        ageMax={ageMax}
+        onAgeChange={onAgeChange}
+      />
     </View>
   );
 }
+
+type DeckEndCardProps = {
+  deckEnd: DeckEnd;
+  onStartOver: () => void;
+  onChangeFilters: () => void;
+};
+
+function DeckEndCard({
+  deckEnd,
+  onStartOver,
+  onChangeFilters,
+}: DeckEndCardProps) {
+  const { t } = useTranslation();
+  const theme = useAppTheme();
+  const frame = [
+    styles.endCard,
+    { backgroundColor: theme.backgroundCard, borderColor: theme.border },
+  ];
+
+  if (deckEnd === "loading") {
+    return (
+      <View style={frame}>
+        <LoadingIndicator />
+        <Text style={[styles.endSubtitle, { color: theme.colorMuted }]}>
+          {t("matchesFindingMore")}
+        </Text>
+      </View>
+    );
+  }
+
+  const copy = {
+    "seen-everyone": {
+      title: t("matchesSeenEveryoneTitle"),
+      subtitle: t("matchesSeenEveryoneSubtitle"),
+      action: { label: t("matchesSeeAgain"), onPress: onStartOver },
+    },
+    "liked-everyone": {
+      title: t("matchesLikedEveryoneTitle"),
+      subtitle: t("matchesLikedEveryoneSubtitle"),
+      action: null,
+    },
+    "no-one-matches": {
+      title: t("matchesNoOneMatchesTitle"),
+      subtitle: t("matchesNoOneMatchesSubtitle"),
+      action: { label: t("matchesChangeFilters"), onPress: onChangeFilters },
+    },
+  }[deckEnd];
+
+  return (
+    <View style={frame}>
+      <Image
+        source={waitingCapybara}
+        style={styles.endPicture}
+        contentFit="contain"
+        accessible={false}
+      />
+      <Text style={[styles.endTitle, { color: theme.colorStrong }]}>
+        {copy.title}
+      </Text>
+      <Text style={[styles.endSubtitle, { color: theme.colorMuted }]}>
+        {copy.subtitle}
+      </Text>
+      {copy.action ? (
+        <Button onPress={copy.action.onPress} style={styles.endButton}>
+          <UIText>{copy.action.label}</UIText>
+        </Button>
+      ) : null}
+    </View>
+  );
+}
+
+const ACTION_SIZE = 64;
+
+const styles = StyleSheet.create({
+  screen: {
+    flex: 1,
+  },
+  header: {
+    flexDirection: "row",
+    alignItems: "center",
+    paddingHorizontal: 16,
+    paddingTop: 8,
+    paddingBottom: 6,
+  },
+  // The same width on both sides keeps the venue centred.
+  headerSide: {
+    width: 44,
+    height: 44,
+  },
+  headerTitle: {
+    flex: 1,
+    alignItems: "center",
+    paddingHorizontal: 8,
+  },
+  venue: {
+    fontSize: 18,
+    fontWeight: "800",
+    letterSpacing: -0.2,
+  },
+  hereRow: {
+    marginTop: 2,
+    flexDirection: "row",
+    alignItems: "center",
+  },
+  liveDot: {
+    width: 7,
+    height: 7,
+    borderRadius: 4,
+    backgroundColor: "#22c55e",
+  },
+  hereText: {
+    marginLeft: 6,
+    fontSize: 12,
+    fontWeight: "600",
+  },
+  filterButton: {
+    borderRadius: 22,
+    borderWidth: 1,
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  filterDot: {
+    position: "absolute",
+    top: 8,
+    right: 8,
+    width: 10,
+    height: 10,
+    borderRadius: 5,
+    borderWidth: 2,
+  },
+  deckArea: {
+    flex: 1,
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  actions: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "center",
+    gap: 36,
+    paddingTop: 14,
+    paddingBottom: 24,
+  },
+  actionButton: {
+    width: ACTION_SIZE,
+    height: ACTION_SIZE,
+    borderRadius: ACTION_SIZE / 2,
+    borderWidth: 1,
+    alignItems: "center",
+    justifyContent: "center",
+    shadowColor: "#000000",
+    shadowOffset: { width: 0, height: 4 },
+    shadowOpacity: 0.12,
+    shadowRadius: 10,
+    elevation: 3,
+  },
+  likeButton: {
+    shadowColor: "#6747f7",
+    shadowOpacity: 0.35,
+  },
+  disabled: {
+    opacity: 0.4,
+  },
+  likeColumn: {
+    alignItems: "center",
+  },
+  // Sits on the like button's lower edge.
+  likesLeft: {
+    position: "absolute",
+    bottom: -11,
+    minWidth: 52,
+    alignItems: "center",
+    borderRadius: 999,
+    borderWidth: 1,
+    paddingHorizontal: 8,
+    paddingVertical: 2,
+  },
+  likesLeftText: {
+    fontSize: 12,
+    fontWeight: "800",
+  },
+  endCard: {
+    flex: 1,
+    alignItems: "center",
+    justifyContent: "center",
+    borderRadius: 24,
+    borderWidth: 1,
+    paddingHorizontal: 28,
+    gap: 10,
+  },
+  endPicture: {
+    width: "70%",
+    maxWidth: 220,
+    aspectRatio: 1,
+  },
+  endTitle: {
+    fontSize: 20,
+    fontWeight: "800",
+    textAlign: "center",
+  },
+  endSubtitle: {
+    fontSize: 14,
+    lineHeight: 20,
+    textAlign: "center",
+  },
+  endButton: {
+    marginTop: 8,
+  },
+});
