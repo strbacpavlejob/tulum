@@ -1,6 +1,8 @@
+import { tagsOptions } from "@/constants/options";
 import { SwipeFilters, SwipeableProfile } from "@/lib/api";
 import { Profile } from "@/types/profile";
 import { GenderFilter } from "@/types/user";
+import type { TFunction } from "i18next";
 
 /**
  * Metres within which the user is considered "at the venue", when the API
@@ -26,6 +28,10 @@ export const DECK_PREFETCH_CARDS = 5;
 /** Wait (ms) after a filter change before the deck loads again */
 export const FILTER_RELOAD_DELAY_MS = 400;
 
+/** The ends of the age filter, and its range until the guest narrows it */
+export const AGE_FILTER_MIN = 18;
+export const AGE_FILTER_MAX = 60;
+
 export const MAX_LIKE_PERCENTAGE = 0.2;
 
 export const MIN_LIKE_LIMIT = 3;
@@ -45,7 +51,6 @@ export function mapToProfile(p: SwipeableProfile, eventTitle: string): Profile {
     age: p.age,
     bio: p.bio ?? "",
     images,
-    distance: 1, // any truthy value so SwipeCard shows event title
     hobbies: p.interests,
     event: {
       id: String(p.event_id),
@@ -150,6 +155,25 @@ export function applyProfileFilters(
 /** Which filters a deck was loaded for. */
 export function filtersKey(filters: SwipeFilters): string {
   return `${filters.genderFilter}|${filters.ageMin}|${filters.ageMax}`;
+}
+
+/** ids with id in it, or without it; the same set when it already is so. */
+export function withId(
+  ids: ReadonlySet<string>,
+  id: string,
+  included: boolean,
+): ReadonlySet<string> {
+  if (ids.has(id) === included) return ids;
+  const next = new Set(ids);
+  if (included) next.add(id);
+  else next.delete(id);
+  return next;
+}
+
+/** An interest in the app's language; one the app doesn't list, as stored. */
+export function interestLabel(interest: string, t: TFunction): string {
+  const option = tagsOptions.find((o) => o.value === interest);
+  return option ? t(option.name) : interest;
 }
 
 /** The deck's cards for the profiles in an answer, without blocked guests. */

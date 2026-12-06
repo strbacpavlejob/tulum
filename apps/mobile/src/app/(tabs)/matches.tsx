@@ -1,5 +1,5 @@
 import MatchModal from "@/components/match-modal";
-import MatchesDeck from "@/components/matches/matches-deck";
+import MatchesDeck, { type DeckEnd } from "@/components/matches/matches-deck";
 import {
   EmptyMatchesView,
   LoadingStateView,
@@ -30,6 +30,8 @@ import {
   DECK_PAGE_SIZE,
   DECK_PREFETCH_CARDS,
   FILTER_RELOAD_DELAY_MS,
+  AGE_FILTER_MAX,
+  AGE_FILTER_MIN,
   calculateEffectiveLikeLimit,
   EligibilityState,
   SwipeCandidate,
@@ -37,6 +39,7 @@ import {
   applyProfileFilters,
   filtersKey,
   toSwipeCandidates,
+  withId,
 } from "@/components/matches/matches-model";
 import { useMatchesEligibility } from "@/components/matches/use-matches-eligibility";
 
@@ -69,14 +72,25 @@ export default function MatchesScreen() {
   const [profiles, setProfiles] = useState<SwipeCandidate[]>([]);
   const [eventId, setEventId] = useState<string | null>(null);
   const [loadingProfiles, setLoadingProfiles] = useState(false);
-  const [currentCardIndex, setCurrentCardIndex] = useState(0);
+  // Guests swiped this round, liked or passed: off the deck until "See them
+  // again" starts the next round with the guests passed.
+  const [swipedIds, setSwipedIds] = useState<ReadonlySet<string>>(
+    () => new Set(),
+  );
+  // Likes sent and not answered yet: they count against the likes left.
+  const [pendingLikeIds, setPendingLikeIds] = useState<ReadonlySet<string>>(
+    () => new Set(),
+  );
   const [matchedProfile, setMatchedProfile] = useState<Profile | null>(null);
   const [matchId, setMatchId] = useState<number | null>(null);
   const [showMatch, setShowMatch] = useState(false);
   const [genderFilter, setGenderFilter] = useState<GenderFilter>(
     lookingForGenderFromProfile,
   );
-  const [ageRange, setAgeRange] = useState({ min: 18, max: 60 });
+  const [ageRange, setAgeRange] = useState({
+    min: AGE_FILTER_MIN,
+    max: AGE_FILTER_MAX,
+  });
   const [likeStats, setLikeStats] = useState<LikeStats>({
     likesUsed: 0,
     likeLimit: 0,
@@ -124,24 +138,23 @@ export default function MatchesScreen() {
     );
   }, [profiles, genderFilter, ageRange.min, ageRange.max]);
 
-  const likedProfileIds = useMemo(() => {
-    return new Set(
-      profiles
-        .filter((candidate) => candidate.likedByMe)
-        .map((candidate) => candidate.profile.id),
-    );
-  }, [profiles]);
-
-  useEffect(() => {
-    setCurrentCardIndex(0);
-  }, [genderFilter]);
+  // The cards left, in the API's order: guests not liked yet and not swiped
+  // this round. A like is final, so a guest liked never comes back.
+  const deckProfiles = useMemo(
+    () =>
+      filteredProfiles.filter(
+        (candidate) =>
+          !candidate.likedByMe && !swipedIds.has(candidate.profile.id),
+      ),
+    [filteredProfiles, swipedIds],
+  );
 
   const eventIdRef = useRef<string | null>(null);
   eventIdRef.current = eventId;
-  const currentCardIndexRef = useRef(0);
-  currentCardIndexRef.current = currentCardIndex;
   const filteredProfilesRef = useRef<SwipeCandidate[]>([]);
   filteredProfilesRef.current = filteredProfiles;
+  const deckLengthRef = useRef(0);
+  deckLengthRef.current = deckProfiles.length;
   const checkedInEventIdRef = useRef<string | null>(null);
   const loadingProfilesRef = useRef(false);
   const getTokenRef = useRef(getToken);
@@ -160,7 +173,11 @@ export default function MatchesScreen() {
     [genderFilter, ageRange.min, ageRange.max],
   );
 
-  const isLikeDisabled = likeStats.likesUsed >= likeStats.likeLimit;
+  const likesLeft = Math.max(
+    0,
+    likeStats.likeLimit - likeStats.likesUsed - pendingLikeIds.size,
+  );
+  const isLikeDisabled = likesLeft === 0;
 
   const liveEventId = liveTicket?.event_id;
 
@@ -267,9 +284,8 @@ export default function MatchesScreen() {
 
       setSelfHidden(data.visibility === "hidden");
 
-      const activeProfileId =
-        filteredProfilesRef.current[currentCardIndexRef.current]?.profile.id ??
-        null;
+      // The new deck keeps this round's swipes: swipedIds still leaves
+      // those guests out of it.
       const nextProfiles = toSwipeCandidates(
         data.profiles,
         data.event_title,
@@ -291,21 +307,6 @@ export default function MatchesScreen() {
         ageRangeRef.current.min,
         ageRangeRef.current.max,
       );
-
-      if (!nextFiltered.length) {
-        setCurrentCardIndex(0);
-      } else if (activeProfileId) {
-        const nextIndex = nextFiltered.findIndex(
-          (candidate) => candidate.profile.id === activeProfileId,
-        );
-        setCurrentCardIndex(
-          nextIndex >= 0
-            ? nextIndex
-            : Math.min(currentCardIndexRef.current, nextFiltered.length - 1),
-        );
-      } else {
-        setCurrentCardIndex((prev) => Math.min(prev, nextFiltered.length - 1));
-      }
 
       syncDeckCounts(data, requestedFilters, {
         likesUsed: nextProfiles.filter((candidate) => candidate.likedByMe)
@@ -369,7 +370,7 @@ export default function MatchesScreen() {
         : (data.eligible_guest_count ?? null);
       syncDeckCounts(data, requestedFilters);
     } catch {
-      // Tried again when the deck moves near its end again.
+      // Tried again at the next swipe, or the next refresh.
     } finally {
       loadingMoreRef.current = false;
     }
@@ -412,6 +413,12 @@ export default function MatchesScreen() {
       ) {
         endEligibleCountRef.current = eligibleGuestCount;
         setMoreProfiles(true);
+      } else if (
+        hasMoreProfilesRef.current &&
+        deckLengthRef.current <= DECK_PREFETCH_CARDS
+      ) {
+        // A page that failed to load while the deck ran short.
+        void loadMoreProfiles();
       }
     } catch {
       // Tried again at the next refresh.
@@ -423,6 +430,7 @@ export default function MatchesScreen() {
     syncDeckCounts,
     setMoreProfiles,
     loadProfiles,
+    loadMoreProfiles,
   ]);
 
   useEffect(() => {
@@ -446,17 +454,17 @@ export default function MatchesScreen() {
     return () => clearTimeout(id);
   }, [eligibility, loadingProfiles, swipeFilters, loadProfiles]);
 
-  // Near the end of the loaded deck, the next page loads.
+  // Near the end of the deck, the next page loads. (filteredProfiles.length:
+  // a page of guests already liked adds no card, so the next one is asked
+  // for then too.)
   useEffect(() => {
     if (eligibility !== "eligible" || !hasMoreProfiles) return;
-    if (currentCardIndex < filteredProfiles.length - DECK_PREFETCH_CARDS) {
-      return;
-    }
+    if (deckProfiles.length > DECK_PREFETCH_CARDS) return;
     void loadMoreProfiles();
   }, [
     eligibility,
     hasMoreProfiles,
-    currentCardIndex,
+    deckProfiles.length,
     filteredProfiles.length,
     loadMoreProfiles,
   ]);
@@ -486,36 +494,56 @@ export default function MatchesScreen() {
     [removeProfile],
   );
 
-  const handleSwipeRight = async (profile: Profile) => {
-    if (likedProfileIds.has(profile.id)) {
-      toast("You already liked this profile.");
-      return;
-    }
+  const handleLikeBlocked = () => {
+    toast(t("matchesNoLikesLeft"));
+  };
 
-    if (isLikeDisabled) {
-      toast("You have used all Likes for your current filters.");
-      return;
-    }
+  // A pass is recorded, but nothing waits on it: a guest passed stays off
+  // the deck for this round whether or not it reached the API.
+  const handlePass = (profile: Profile) => {
+    setSwipedIds((ids) => withId(ids, profile.id, true));
+    const swipeEventId = eventIdRef.current;
+    void (async () => {
+      try {
+        const token = await getTokenRef.current();
+        if (!token || !swipeEventId) return;
+        await createMatchSwipe(
+          token,
+          profile.id,
+          swipeEventId,
+          false,
+          swipeFilters,
+        );
+      } catch (err) {
+        if (err instanceof GuestUnavailableError) removeProfile(profile.id);
+      }
+    })();
+  };
 
-    if (eventIdRef.current == null) {
-      toast.error(t("matchesRetrySoon"));
-      return;
-    }
-
-    const token = await getToken();
-    if (!token) {
-      toast.error(t("matchesRetrySoon"));
-      return;
-    }
+  // The card is already gone; when the like doesn't go through, the guest
+  // comes back on top.
+  const handleLike = async (profile: Profile) => {
+    setSwipedIds((ids) => withId(ids, profile.id, true));
+    setPendingLikeIds((ids) => withId(ids, profile.id, true));
+    const undoSwipe = () =>
+      setSwipedIds((ids) => withId(ids, profile.id, false));
 
     let isMutualMatch = false;
     let mutualMatchId: number | null = null;
     let reachedLimitAfterLike = false;
     try {
+      const token = await getToken();
+      const swipeEventId = eventIdRef.current;
+      if (!token || swipeEventId == null) {
+        undoSwipe();
+        toast.error(t("matchesRetrySoon"));
+        return;
+      }
+
       const result = await createMatchSwipe(
         token,
         profile.id,
-        eventIdRef.current,
+        swipeEventId,
         true,
         swipeFilters,
       );
@@ -562,13 +590,18 @@ export default function MatchesScreen() {
         toast(t("guestUnavailable"));
         return;
       }
+      undoSwipe();
       const msg = err instanceof Error ? err.message : String(err);
       if (msg.includes("Like limit reached")) {
-        toast("You have used all Likes for your current filters.");
+        toast(t("matchesNoLikesLeft"));
+        // The API counted likes this screen hadn't: read its counts again.
+        void refreshDeck();
         return;
       }
-      toast.error(msg || "Failed to submit swipe.");
+      toast.error(t("matchesRetrySoon"));
       return;
+    } finally {
+      setPendingLikeIds((ids) => withId(ids, profile.id, false));
     }
 
     if (isMutualMatch) {
@@ -578,25 +611,32 @@ export default function MatchesScreen() {
     }
 
     if (reachedLimitAfterLike) {
-      toast("Like limit reached. You can still browse all profiles.");
+      toast(t("matchesLastLike"));
     }
   };
 
-  const handleVerticalIndexChange = (nextIndex: number) => {
-    setCurrentCardIndex(nextIndex);
+  // The next round: the guests passed come back. Likes still on their way
+  // stay off the deck.
+  const startOver = () => {
+    setSwipedIds(new Set(pendingLikeIds));
   };
 
-  const handleAgeChange = (next: { min: number; max: number }) => {
-    setAgeRange(next);
-    setCurrentCardIndex(0);
-  };
+  // What the deck shows once it has no cards.
+  const deckEnd: DeckEnd = hasMoreProfiles
+    ? "loading"
+    : filteredProfiles.length === 0
+      ? "no-one-matches"
+      : filteredProfiles.some(
+            (candidate) =>
+              !candidate.likedByMe && !pendingLikeIds.has(candidate.profile.id),
+          )
+        ? "seen-everyone"
+        : "liked-everyone";
 
-  useEffect(() => {
-    if (currentCardIndex < filteredProfiles.length) {
-      return;
-    }
-    setCurrentCardIndex(Math.max(filteredProfiles.length - 1, 0));
-  }, [currentCardIndex, filteredProfiles.length]);
+  const filtersActive =
+    genderFilter !== lookingForGenderFromProfile ||
+    ageRange.min !== AGE_FILTER_MIN ||
+    ageRange.max !== AGE_FILTER_MAX;
 
   // ── Render ─────────────────────────────────────────────────────────────────
 
@@ -687,28 +727,25 @@ export default function MatchesScreen() {
 
     return (
       <MatchesDeck
-        topInset={insets.top}
-        bottomInset={insets.bottom}
         venueName={liveTicket?.venue_name ?? ""}
         eventTitle={liveTicket?.event_title ?? ""}
-        venuePeopleCount={Math.max(
-          filteredProfiles.length,
-          likeStats.eligibleGuestCount,
-        )}
+        peopleCount={
+          presentGuestCount ??
+          Math.max(filteredProfiles.length, likeStats.eligibleGuestCount)
+        }
         genderFilter={genderFilter}
         onGenderChange={setGenderFilter}
         ageMin={ageRange.min}
         ageMax={ageRange.max}
-        onAgeChange={handleAgeChange}
-        profiles={filteredProfiles}
-        hasMoreProfiles={hasMoreProfiles}
-        currentCardIndex={currentCardIndex}
-        onChangeCardIndex={handleVerticalIndexChange}
-        onLike={handleSwipeRight}
-        likedProfileIds={likedProfileIds}
-        likesUsed={likeStats.likesUsed}
-        likeLimit={likeStats.likeLimit}
-        likeLimitReached={isLikeDisabled}
+        onAgeChange={setAgeRange}
+        filtersActive={filtersActive}
+        profiles={deckProfiles}
+        deckEnd={deckEnd}
+        onStartOver={startOver}
+        onLike={handleLike}
+        onPass={handlePass}
+        onLikeBlocked={handleLikeBlocked}
+        likesLeft={likesLeft}
         likeDisabled={isLikeDisabled}
         eventId={eventId}
         onGuestBlocked={handleGuestBlocked}
