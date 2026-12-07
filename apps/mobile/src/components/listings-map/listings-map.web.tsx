@@ -26,6 +26,8 @@ import { Skeleton } from "../ui/skeleton";
 import LoadingIndicator from "../loading-indicator";
 import {
   renderToDiv,
+  unmountDiv,
+  setMarkerIcon,
   loadLeaflet,
   TILE_URLS,
   INITIAL_REGION,
@@ -90,7 +92,6 @@ const ListingsMap = memo(() => {
   const mapContainerRef = useRef<HTMLDivElement>(null);
   const mapInstanceRef = useRef<any>(null);
   const markersRef = useRef<any[]>([]);
-  const clusterGroupRef = useRef<any>(null);
   const tileLayerRef = useRef<any>(null);
 
   // Store callbacks in refs so Leaflet click handlers see latest values
@@ -242,12 +243,10 @@ const ListingsMap = memo(() => {
     const map = mapInstanceRef.current;
     if (!L || !map) return;
 
-    // Remove previous cluster group
-    if (clusterGroupRef.current) {
-      map.removeLayer(clusterGroupRef.current);
-      clusterGroupRef.current = null;
-    }
-    markersRef.current = [];
+    const markers: any[] = [];
+    markersRef.current = markers;
+    // Every icon is a React root; the cleanup unmounts them with the group.
+    const clusterIcons = new Map<any, HTMLDivElement>();
 
     const clusterGroup = L.markerClusterGroup({
       maxClusterRadius: 60,
@@ -256,7 +255,10 @@ const ListingsMap = memo(() => {
       showCoverageOnHover: false,
       iconCreateFunction: (cluster: any) => {
         const count = cluster.getChildCount();
+        // Markercluster asks again when a cluster's count changes.
+        unmountDiv(clusterIcons.get(cluster));
         const el = renderToDiv(<MapClusterIcon count={count} />, 80);
+        clusterIcons.set(cluster, el);
         return L.divIcon({
           html: el,
           className: "",
@@ -279,7 +281,7 @@ const ListingsMap = memo(() => {
           lat,
           lng,
         );
-        markersRef.current.push(null);
+        markers.push(null);
         return;
       }
 
@@ -325,11 +327,10 @@ const ListingsMap = memo(() => {
       });
 
       clusterGroup.addLayer(marker);
-      markersRef.current.push(marker);
+      markers.push(marker);
     });
 
     map.addLayer(clusterGroup);
-    clusterGroupRef.current = clusterGroup;
 
     // After rebuilding, re-apply the current selection
     const cur = selectedIndexRef.current;
@@ -340,7 +341,12 @@ const ListingsMap = memo(() => {
         ? -1
         : (mapPins ?? []).findIndex((pin) => pin.venueId === selectedVenueId);
 
-    if (selectedPinIndex >= 0 && mapPins?.[selectedPinIndex]) {
+    // Only set icon if the corresponding marker exists
+    if (
+      selectedPinIndex >= 0 &&
+      mapPins?.[selectedPinIndex] &&
+      markers[selectedPinIndex]
+    ) {
       const markerSize = getMarkerIconSize(true);
       const el = renderToDiv(
         <MapMarkerIcon
@@ -351,18 +357,22 @@ const ListingsMap = memo(() => {
         />,
         markerSize,
       );
-      // Only set icon if the corresponding marker exists
-      if (markersRef.current[selectedPinIndex]) {
-        markersRef.current[selectedPinIndex].setIcon(
-          L.divIcon({
-            html: el,
-            className: "",
-            iconSize: [markerSize, markerSize],
-            iconAnchor: [markerSize / 2, markerSize / 2],
-          }),
-        );
-      }
+      setMarkerIcon(
+        markers[selectedPinIndex],
+        L.divIcon({
+          html: el,
+          className: "",
+          iconSize: [markerSize, markerSize],
+          iconAnchor: [markerSize / 2, markerSize / 2],
+        }),
+      );
     }
+
+    return () => {
+      map.removeLayer(clusterGroup);
+      markers.forEach((marker) => unmountDiv(marker?.getIcon().options.html));
+      clusterIcons.forEach((el) => unmountDiv(el));
+    };
   }, [
     mapPins,
     listings,
@@ -413,7 +423,8 @@ const ListingsMap = memo(() => {
         />,
         markerSize,
       );
-      markersRef.current[index].setIcon(
+      setMarkerIcon(
+        markersRef.current[index],
         L.divIcon({
           html: el,
           className: "",

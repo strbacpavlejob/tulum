@@ -1,6 +1,10 @@
-import { createRoot } from "react-dom/client";
+import { createRoot, type Root } from "react-dom/client";
 import { LATITUDE_DELTA, LONGITUDE_DELTA } from "@/constants/map";
 
+const roots = new WeakMap<HTMLElement, Root>();
+
+// Each call mounts a React root, which keeps running (MapMarkerIcon's pulse
+// loops included) until unmountDiv is called for its container.
 export function renderToDiv(
   element: React.ReactElement,
   size: number,
@@ -8,8 +12,26 @@ export function renderToDiv(
   const container = document.createElement("div");
   container.style.width = `${size}px`;
   container.style.height = `${size}px`;
-  createRoot(container).render(element);
+  const root = createRoot(container);
+  root.render(element);
+  roots.set(container, root);
   return container;
+}
+
+// React warns when a root is unmounted from inside an effect, so this waits
+// for the current task to finish.
+export function unmountDiv(container: HTMLElement | null | undefined) {
+  const root = container && roots.get(container);
+  if (!container || !root) return;
+  roots.delete(container);
+  setTimeout(() => root.unmount());
+}
+
+// Gives a marker a new icon and unmounts the root of the one it replaces.
+export function setMarkerIcon(marker: any, icon: any) {
+  const replaced = marker.getIcon().options.html;
+  marker.setIcon(icon);
+  unmountDiv(replaced);
 }
 
 export let leafletReady: Promise<void> | null = null;
