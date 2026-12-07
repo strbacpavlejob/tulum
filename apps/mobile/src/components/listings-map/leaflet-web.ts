@@ -18,6 +18,48 @@ export function renderToDiv(
   return container;
 }
 
+// Markercluster adds and removes markers over its 300 ms zoom animation;
+// meanwhile the icons it draws render first and load their pictures.
+const DRAWN_RENDER_DELAY_MS = 500;
+
+// A divIcon of render(drawn). Its React root is mounted at once, like
+// renderToDiv's, so the icon is ready whenever markercluster shows its marker
+// (a root made then would show nothing for a while). drawn says whether a
+// marker draws the icon: Leaflet calls createIcon when the marker goes on the
+// map, or gets this icon while there; call icon.undraw() when it leaves. The
+// root renders a change once it has held for DRAWN_RENDER_DELAY_MS.
+export function reactDivIcon(
+  render: (drawn: boolean) => React.ReactElement,
+  size: number,
+) {
+  const L = (window as any).L;
+  const html = renderToDiv(render(false), size);
+  const icon = L.divIcon({
+    html,
+    className: "",
+    iconSize: [size, size],
+    iconAnchor: [size / 2, size / 2],
+  });
+  let drawn = false;
+  let rendered = false;
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const setDrawn = (value: boolean) => {
+    drawn = value;
+    clearTimeout(timer);
+    timer = setTimeout(() => {
+      if (drawn === rendered) return;
+      rendered = drawn;
+      roots.get(html)?.render(render(drawn));
+    }, DRAWN_RENDER_DELAY_MS);
+  };
+  icon.createIcon = (oldIcon?: HTMLElement) => {
+    setDrawn(true);
+    return L.DivIcon.prototype.createIcon.call(icon, oldIcon);
+  };
+  icon.undraw = () => setDrawn(false);
+  return icon;
+}
+
 // React warns when a root is unmounted from inside an effect, so this waits
 // for the current task to finish.
 export function unmountDiv(container: HTMLElement | null | undefined) {

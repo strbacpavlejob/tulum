@@ -26,6 +26,7 @@ import { Skeleton } from "../ui/skeleton";
 import LoadingIndicator from "../loading-indicator";
 import {
   renderToDiv,
+  reactDivIcon,
   unmountDiv,
   setMarkerIcon,
   loadLeaflet,
@@ -34,6 +35,23 @@ import {
   ACTIVE_PIN_ZOOM,
   getMarkerIconSize,
 } from "@/components/listings-map/leaflet-web";
+
+// A pin's icon. Its four pulse loops run only while the marker is drawn, not
+// while markercluster keeps it off the map (in a cluster, or off screen).
+function pinIcon(pin: EventPin, isSelected: boolean) {
+  return reactDivIcon(
+    (drawn) => (
+      <MapMarkerIcon
+        image={pin.image}
+        size="md"
+        isSelected={isSelected}
+        instances={pin.instances}
+        animate={drawn}
+      />
+    ),
+    getMarkerIconSize(isSelected),
+  );
+}
 
 /* ── Render a React component into a DOM element for Leaflet ── */
 /* ── Leaflet + MarkerCluster CDN loader ─────────────── */
@@ -286,29 +304,11 @@ const ListingsMap = memo(() => {
       }
 
       // All markers start unselected; the selection effect updates the active one
-      const markerSize = getMarkerIconSize(false);
-
-      const el = renderToDiv(
-        <MapMarkerIcon
-          image={pin.image}
-          size="md"
-          isSelected={false}
-          instances={pin.instances}
-        />,
-        markerSize,
-      );
-
-      const icon = L.divIcon({
-        html: el,
-        className: "",
-        iconSize: [markerSize, markerSize],
-        iconAnchor: [markerSize / 2, markerSize / 2],
-      });
-
       const marker = L.marker([lat, lng], {
-        icon,
+        icon: pinIcon(pin, false),
       });
 
+      marker.on("remove", () => marker.getIcon().undraw());
       marker.on("click", () => {
         const eventIndex = firstEventIndexByVenueId.get(pin.venueId);
         const currentListings = listingsRef.current;
@@ -347,24 +347,9 @@ const ListingsMap = memo(() => {
       mapPins?.[selectedPinIndex] &&
       markers[selectedPinIndex]
     ) {
-      const markerSize = getMarkerIconSize(true);
-      const el = renderToDiv(
-        <MapMarkerIcon
-          image={mapPins[selectedPinIndex].image}
-          size="md"
-          isSelected={true}
-          instances={mapPins[selectedPinIndex].instances}
-        />,
-        markerSize,
-      );
       setMarkerIcon(
         markers[selectedPinIndex],
-        L.divIcon({
-          html: el,
-          className: "",
-          iconSize: [markerSize, markerSize],
-          iconAnchor: [markerSize / 2, markerSize / 2],
-        }),
+        pinIcon(mapPins[selectedPinIndex], true),
       );
     }
 
@@ -413,24 +398,9 @@ const ListingsMap = memo(() => {
         !mapPins?.[index]
       )
         return;
-      const markerSize = getMarkerIconSize(isSelected);
-      const el = renderToDiv(
-        <MapMarkerIcon
-          image={mapPins[index].image}
-          size="md"
-          isSelected={isSelected}
-          instances={mapPins[index].instances}
-        />,
-        markerSize,
-      );
       setMarkerIcon(
         markersRef.current[index],
-        L.divIcon({
-          html: el,
-          className: "",
-          iconSize: [markerSize, markerSize],
-          iconAnchor: [markerSize / 2, markerSize / 2],
-        }),
+        pinIcon(mapPins[index], isSelected),
       );
     };
 
