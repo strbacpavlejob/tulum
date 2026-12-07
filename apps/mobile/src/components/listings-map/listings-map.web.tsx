@@ -582,7 +582,11 @@ const ListingsMap = memo(() => {
                 {t("noEventsMatchSearch")}
               </Text>
             </View>
-          ) : (
+          ) : listings?.length ? (
+            // Mounted only once there are cards. A list that mounts empty and
+            // gets its cards later draws the first 5, then waits for the page
+            // to go idle before drawing more, which the busy map may never
+            // do: scrolling showed blank space and pins couldn't reach theirs.
             <FlatList
               key="listings-data"
               ref={flatListRef}
@@ -606,7 +610,7 @@ const ListingsMap = memo(() => {
               windowSize={5}
               pointerEvents="auto"
             />
-          )}
+          ) : null}
         </LinearGradient>
       </View>
 
