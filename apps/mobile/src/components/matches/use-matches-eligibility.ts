@@ -4,6 +4,7 @@ import { useAuth } from "@clerk/expo";
 import * as Location from "expo-location";
 import { useFocusEffect } from "expo-router";
 import { fetchMyTickets, type CheckInPosition } from "@/lib/api";
+import { getCurrentPosition } from "@/lib/current-position";
 import { haversineMeters } from "@/lib/geo";
 import {
   isAtVenue,
@@ -51,7 +52,7 @@ export function useMatchesEligibility() {
         return;
       }
       setLocationDenied(false);
-      const pos = await Location.getCurrentPositionAsync({
+      const pos = await getCurrentPosition({
         accuracy: Location.Accuracy.Balanced,
       });
       const { latitude, longitude, accuracy } = pos.coords;

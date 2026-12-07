@@ -4,6 +4,7 @@ import { useAuth } from "@clerk/expo";
 import * as Location from "expo-location";
 import { useFocusEffect, useRouter } from "expo-router";
 import { fetchEventDetails, fetchMyTickets } from "@/lib/api";
+import { getCurrentPosition } from "@/lib/current-position";
 import { webStorage } from "@/lib/web-storage";
 import useStore from "@/store/use-store";
 import type { EventSummary } from "@/types/event";
@@ -119,7 +120,7 @@ export function useNearbyEventPrompt() {
         return events.length > 0 ? { kind: "joined" } : { kind: "none-here" };
       }
 
-      const { coords } = await Location.getCurrentPositionAsync({
+      const { coords } = await getCurrentPosition({
         accuracy: Location.Accuracy.Balanced,
       });
       const event = eventAt(candidates, coords);
