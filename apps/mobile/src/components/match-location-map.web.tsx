@@ -1,7 +1,7 @@
 import React, { useEffect, useRef, useState } from "react";
-import { createRoot } from "react-dom/client";
 import { useColorScheme, View } from "react-native";
 import useStore from "@/store/use-store";
+import { renderToDiv, unmountDiv } from "@/components/listings-map/leaflet-web";
 import MapMarkerIcon from "./map-marker-icon";
 
 interface MatchLocationMapProps {
@@ -39,17 +39,6 @@ function loadLeaflet(): Promise<void> {
   return leafletReady;
 }
 
-function renderToDiv(
-  element: React.ReactElement,
-  size: number,
-): HTMLDivElement {
-  const container = document.createElement("div");
-  container.style.width = `${size}px`;
-  container.style.height = `${size}px`;
-  createRoot(container).render(element);
-  return container;
-}
-
 export const MatchLocationMap = ({
   venueLat,
   venueLng,
@@ -70,6 +59,8 @@ export const MatchLocationMap = ({
   // Rebuild map when coordinates change
   useEffect(() => {
     let map: any;
+    // The markers' React roots, unmounted with the map.
+    const icons: HTMLDivElement[] = [];
     loadLeaflet().then(() => {
       const L = (window as any).L;
       if (!mapContainerRef.current || mapInstanceRef.current) return;
@@ -91,6 +82,7 @@ export const MatchLocationMap = ({
         <MapMarkerIcon size="md" isSelected={true} />,
         venueSize,
       );
+      icons.push(venueEl);
       const venueIcon = L.divIcon({
         html: venueEl,
         className: "",
@@ -116,6 +108,7 @@ export const MatchLocationMap = ({
           <MapMarkerIcon size="md" isSelected={true} isUser />,
           venueSize,
         );
+        icons.push(userEl);
         const userIcon = L.divIcon({
           html: userEl,
           className: "",
@@ -140,6 +133,7 @@ export const MatchLocationMap = ({
         tileLayerRef.current = null;
         setMapReady(false);
       }
+      icons.forEach((el) => unmountDiv(el));
     };
   }, [venueLat, venueLng, userLat, userLng]);
 

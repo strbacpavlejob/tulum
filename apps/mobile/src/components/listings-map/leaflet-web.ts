@@ -1,6 +1,10 @@
-import { createRoot } from "react-dom/client";
+import { createRoot, type Root } from "react-dom/client";
 import { LATITUDE_DELTA, LONGITUDE_DELTA } from "@/constants/map";
 
+const roots = new WeakMap<HTMLElement, Root>();
+
+// Each call mounts a React root, which keeps running (MapMarkerIcon's pulse
+// loops included) until unmountDiv is called for its container.
 export function renderToDiv(
   element: React.ReactElement,
   size: number,
@@ -8,8 +12,68 @@ export function renderToDiv(
   const container = document.createElement("div");
   container.style.width = `${size}px`;
   container.style.height = `${size}px`;
-  createRoot(container).render(element);
+  const root = createRoot(container);
+  root.render(element);
+  roots.set(container, root);
   return container;
+}
+
+// Markercluster adds and removes markers over its 300 ms zoom animation;
+// meanwhile the icons it draws render first and load their pictures.
+const DRAWN_RENDER_DELAY_MS = 500;
+
+// A divIcon of render(drawn). Its React root is mounted at once, like
+// renderToDiv's, so the icon is ready whenever markercluster shows its marker
+// (a root made then would show nothing for a while). drawn says whether a
+// marker draws the icon: Leaflet calls createIcon when the marker goes on the
+// map, or gets this icon while there; call icon.undraw() when it leaves. The
+// root renders a change once it has held for DRAWN_RENDER_DELAY_MS.
+export function reactDivIcon(
+  render: (drawn: boolean) => React.ReactElement,
+  size: number,
+) {
+  const L = (window as any).L;
+  const html = renderToDiv(render(false), size);
+  const icon = L.divIcon({
+    html,
+    className: "",
+    iconSize: [size, size],
+    iconAnchor: [size / 2, size / 2],
+  });
+  let drawn = false;
+  let rendered = false;
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const setDrawn = (value: boolean) => {
+    drawn = value;
+    clearTimeout(timer);
+    timer = setTimeout(() => {
+      if (drawn === rendered) return;
+      rendered = drawn;
+      roots.get(html)?.render(render(drawn));
+    }, DRAWN_RENDER_DELAY_MS);
+  };
+  icon.createIcon = (oldIcon?: HTMLElement) => {
+    setDrawn(true);
+    return L.DivIcon.prototype.createIcon.call(icon, oldIcon);
+  };
+  icon.undraw = () => setDrawn(false);
+  return icon;
+}
+
+// React warns when a root is unmounted from inside an effect, so this waits
+// for the current task to finish.
+export function unmountDiv(container: HTMLElement | null | undefined) {
+  const root = container && roots.get(container);
+  if (!container || !root) return;
+  roots.delete(container);
+  setTimeout(() => root.unmount());
+}
+
+// Gives a marker a new icon and unmounts the root of the one it replaces.
+export function setMarkerIcon(marker: any, icon: any) {
+  const replaced = marker.getIcon().options.html;
+  marker.setIcon(icon);
+  unmountDiv(replaced);
 }
 
 export let leafletReady: Promise<void> | null = null;

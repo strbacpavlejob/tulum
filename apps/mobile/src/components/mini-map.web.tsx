@@ -1,6 +1,6 @@
 import React, { useEffect, useRef, useState } from "react";
-import { createRoot } from "react-dom/client";
 import { Text } from "@/components/ui/text";
+import { renderToDiv, unmountDiv } from "@/components/listings-map/leaflet-web";
 import { useAppTheme } from "@/hooks/use-app-theme";
 import { Linking, useColorScheme, View } from "react-native";
 import { ArrowUpRight } from "lucide-react-native";
@@ -63,6 +63,8 @@ export const MiniMap = ({
 
   useEffect(() => {
     let map: any;
+    // The marker's React root, unmounted with the map.
+    let markerEl: HTMLDivElement | undefined;
     loadLeaflet().then(() => {
       const L = (window as any).L;
       if (!mapContainerRef.current || mapInstanceRef.current) return;
@@ -80,15 +82,13 @@ export const MiniMap = ({
 
       // Add marker
       const markerSize = 64;
-      const container = document.createElement("div");
-      container.style.width = `${markerSize}px`;
-      container.style.height = `${markerSize}px`;
-      createRoot(container).render(
+      markerEl = renderToDiv(
         <MapMarkerIcon size="md" isSelected={true} />,
+        markerSize,
       );
 
       const icon = L.divIcon({
-        html: container,
+        html: markerEl,
         className: "",
         iconSize: [markerSize, markerSize],
         iconAnchor: [markerSize / 2, markerSize / 2],
@@ -112,6 +112,7 @@ export const MiniMap = ({
         tileLayerRef.current = null;
         setMapReady(false);
       }
+      unmountDiv(markerEl);
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [latitude, longitude]);

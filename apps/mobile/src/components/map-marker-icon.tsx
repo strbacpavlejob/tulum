@@ -19,6 +19,8 @@ interface MapMarkerProps {
   isSelected?: boolean;
   instances?: number;
   isUser?: boolean;
+  // Whether the pulse rings run; off for pins a map isn't drawing.
+  animate?: boolean;
 }
 
 const sizeConfig = {
@@ -33,6 +35,7 @@ const MapMarkerIcon = ({
   isSelected = false,
   instances = 1,
   isUser = false,
+  animate = true,
 }: MapMarkerProps) => {
   const theme = useAppTheme();
   const config = sizeConfig[isSelected ? "xl" : size];
@@ -46,6 +49,7 @@ const MapMarkerIcon = ({
   const pulse2Opacity = useSharedValue(0.3);
 
   useEffect(() => {
+    if (!animate) return;
     const duration = 2000;
     const easing = Easing.inOut(Easing.ease);
 
@@ -68,7 +72,15 @@ const MapMarkerIcon = ({
       500,
       withRepeat(withTiming(0, { duration, easing }), -1, true),
     );
-  }, []);
+
+    // Setting a value stops its loop; the rings wait where the loops start.
+    return () => {
+      pulse1Scale.value = 1;
+      pulse1Opacity.value = 0.5;
+      pulse2Scale.value = 1;
+      pulse2Opacity.value = 0.3;
+    };
+  }, [animate]);
 
   const pulseStyle1 = useAnimatedStyle(() => ({
     transform: [{ scale: pulse1Scale.value }],

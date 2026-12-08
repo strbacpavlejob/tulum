@@ -26,12 +26,32 @@ import { Skeleton } from "../ui/skeleton";
 import LoadingIndicator from "../loading-indicator";
 import {
   renderToDiv,
+  reactDivIcon,
+  unmountDiv,
+  setMarkerIcon,
   loadLeaflet,
   TILE_URLS,
   INITIAL_REGION,
   ACTIVE_PIN_ZOOM,
   getMarkerIconSize,
 } from "@/components/listings-map/leaflet-web";
+
+// A pin's icon. Its four pulse loops run only while the marker is drawn, not
+// while markercluster keeps it off the map (in a cluster, or off screen).
+function pinIcon(pin: EventPin, isSelected: boolean) {
+  return reactDivIcon(
+    (drawn) => (
+      <MapMarkerIcon
+        image={pin.image}
+        size="md"
+        isSelected={isSelected}
+        instances={pin.instances}
+        animate={drawn}
+      />
+    ),
+    getMarkerIconSize(isSelected),
+  );
+}
 
 /* ── Render a React component into a DOM element for Leaflet ── */
 /* ── Leaflet + MarkerCluster CDN loader ─────────────── */
@@ -90,7 +110,6 @@ const ListingsMap = memo(() => {
   const mapContainerRef = useRef<HTMLDivElement>(null);
   const mapInstanceRef = useRef<any>(null);
   const markersRef = useRef<any[]>([]);
-  const clusterGroupRef = useRef<any>(null);
   const tileLayerRef = useRef<any>(null);
 
   // Store callbacks in refs so Leaflet click handlers see latest values
@@ -242,12 +261,10 @@ const ListingsMap = memo(() => {
     const map = mapInstanceRef.current;
     if (!L || !map) return;
 
-    // Remove previous cluster group
-    if (clusterGroupRef.current) {
-      map.removeLayer(clusterGroupRef.current);
-      clusterGroupRef.current = null;
-    }
-    markersRef.current = [];
+    const markers: any[] = [];
+    markersRef.current = markers;
+    // Every icon is a React root; the cleanup unmounts them with the group.
+    const clusterIcons = new Map<any, HTMLDivElement>();
 
     const clusterGroup = L.markerClusterGroup({
       maxClusterRadius: 60,
@@ -256,7 +273,10 @@ const ListingsMap = memo(() => {
       showCoverageOnHover: false,
       iconCreateFunction: (cluster: any) => {
         const count = cluster.getChildCount();
+        // Markercluster asks again when a cluster's count changes.
+        unmountDiv(clusterIcons.get(cluster));
         const el = renderToDiv(<MapClusterIcon count={count} />, 80);
+        clusterIcons.set(cluster, el);
         return L.divIcon({
           html: el,
           className: "",
@@ -279,34 +299,16 @@ const ListingsMap = memo(() => {
           lat,
           lng,
         );
-        markersRef.current.push(null);
+        markers.push(null);
         return;
       }
 
       // All markers start unselected; the selection effect updates the active one
-      const markerSize = getMarkerIconSize(false);
-
-      const el = renderToDiv(
-        <MapMarkerIcon
-          image={pin.image}
-          size="md"
-          isSelected={false}
-          instances={pin.instances}
-        />,
-        markerSize,
-      );
-
-      const icon = L.divIcon({
-        html: el,
-        className: "",
-        iconSize: [markerSize, markerSize],
-        iconAnchor: [markerSize / 2, markerSize / 2],
-      });
-
       const marker = L.marker([lat, lng], {
-        icon,
+        icon: pinIcon(pin, false),
       });
 
+      marker.on("remove", () => marker.getIcon().undraw());
       marker.on("click", () => {
         const eventIndex = firstEventIndexByVenueId.get(pin.venueId);
         const currentListings = listingsRef.current;
@@ -325,11 +327,10 @@ const ListingsMap = memo(() => {
       });
 
       clusterGroup.addLayer(marker);
-      markersRef.current.push(marker);
+      markers.push(marker);
     });
 
     map.addLayer(clusterGroup);
-    clusterGroupRef.current = clusterGroup;
 
     // After rebuilding, re-apply the current selection
     const cur = selectedIndexRef.current;
@@ -340,29 +341,23 @@ const ListingsMap = memo(() => {
         ? -1
         : (mapPins ?? []).findIndex((pin) => pin.venueId === selectedVenueId);
 
-    if (selectedPinIndex >= 0 && mapPins?.[selectedPinIndex]) {
-      const markerSize = getMarkerIconSize(true);
-      const el = renderToDiv(
-        <MapMarkerIcon
-          image={mapPins[selectedPinIndex].image}
-          size="md"
-          isSelected={true}
-          instances={mapPins[selectedPinIndex].instances}
-        />,
-        markerSize,
+    // Only set icon if the corresponding marker exists
+    if (
+      selectedPinIndex >= 0 &&
+      mapPins?.[selectedPinIndex] &&
+      markers[selectedPinIndex]
+    ) {
+      setMarkerIcon(
+        markers[selectedPinIndex],
+        pinIcon(mapPins[selectedPinIndex], true),
       );
-      // Only set icon if the corresponding marker exists
-      if (markersRef.current[selectedPinIndex]) {
-        markersRef.current[selectedPinIndex].setIcon(
-          L.divIcon({
-            html: el,
-            className: "",
-            iconSize: [markerSize, markerSize],
-            iconAnchor: [markerSize / 2, markerSize / 2],
-          }),
-        );
-      }
     }
+
+    return () => {
+      map.removeLayer(clusterGroup);
+      markers.forEach((marker) => unmountDiv(marker?.getIcon().options.html));
+      clusterIcons.forEach((el) => unmountDiv(el));
+    };
   }, [
     mapPins,
     listings,
@@ -403,23 +398,9 @@ const ListingsMap = memo(() => {
         !mapPins?.[index]
       )
         return;
-      const markerSize = getMarkerIconSize(isSelected);
-      const el = renderToDiv(
-        <MapMarkerIcon
-          image={mapPins[index].image}
-          size="md"
-          isSelected={isSelected}
-          instances={mapPins[index].instances}
-        />,
-        markerSize,
-      );
-      markersRef.current[index].setIcon(
-        L.divIcon({
-          html: el,
-          className: "",
-          iconSize: [markerSize, markerSize],
-          iconAnchor: [markerSize / 2, markerSize / 2],
-        }),
+      setMarkerIcon(
+        markersRef.current[index],
+        pinIcon(mapPins[index], isSelected),
       );
     };
 
