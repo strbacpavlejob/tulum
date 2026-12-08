@@ -4,6 +4,7 @@ import { useTranslation } from "react-i18next";
 import { Linking, Text, View } from "react-native";
 import { CarTaxiFront, LocateFixed } from "lucide-react-native";
 import { Button } from "@/components/ui/button";
+import { getCurrentPosition } from "@/lib/current-position";
 
 type MatchesTaxiButtonProps = {
   eventId: string;
@@ -51,7 +52,7 @@ export default function MatchesTaxiButton({
               const { status } =
                 await Location.requestForegroundPermissionsAsync();
               if (status === "granted") {
-                const pos = await Location.getCurrentPositionAsync({
+                const pos = await getCurrentPosition({
                   accuracy: Location.Accuracy.Balanced,
                 });
                 startLatNum = pos.coords.latitude;

@@ -21,6 +21,7 @@ import LoadingIndicator from "@/components/loading-indicator";
 import EmptyIndicator from "@/components/empty-indicator";
 import { useFocusEffect, useRouter } from "expo-router";
 import useStore from "@/store/use-store";
+import { getCurrentPosition } from "@/lib/current-position";
 import { haversineMeters } from "@/lib/geo";
 import { isChatExpired, mapToMatch } from "@/components/inbox/inbox-model";
 import { EmptyChatIllustration } from "@/components/inbox/empty-chat-illustration";
@@ -229,7 +230,7 @@ export default function InboxScreen() {
           return;
         }
 
-        const pos = await Location.getCurrentPositionAsync({
+        const pos = await getCurrentPosition({
           accuracy: Location.Accuracy.Balanced,
         });
         const { latitude, longitude } = pos.coords;
@@ -269,7 +270,7 @@ export default function InboxScreen() {
       try {
         const { status } = await Location.requestForegroundPermissionsAsync();
         if (status !== "granted") return;
-        const pos = await Location.getCurrentPositionAsync({
+        const pos = await getCurrentPosition({
           accuracy: Location.Accuracy.Balanced,
         });
         const { latitude, longitude } = pos.coords;

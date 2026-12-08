@@ -98,7 +98,9 @@ root ([conventions.md](conventions.md#folder-structure)).
 - `src/components/map/`: native maps are Leaflet pages in WebViews;
   `*.web.tsx` / `*.native.tsx` files are picked by platform.
 - `src/lib/api.ts`: the API client (all fetches). `src/lib/geo.ts`: distance
-  helper. `src/lib/i18n.ts`: EN, SR and RU strings.
+  helper. `src/lib/current-position.ts`: every position read goes through it
+  (on the web, expo-location alone returns the first position again).
+  `src/lib/i18n.ts`: EN, SR and RU strings.
 - Never put a non-route file under `src/app/`: Expo Router would make it a
   route.
 
