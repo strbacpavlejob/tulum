@@ -370,7 +370,9 @@ const ListingsMap = memo(() => {
                 {t("noEventsMatchSearch")}
               </Text>
             </View>
-          ) : (
+          ) : listings?.length ? (
+            // Mounted only once there are cards, as on web, where a list that
+            // mounts empty and gets its cards later stops drawing new ones.
             <FlatList
               key="listings-data"
               ref={flatListRef}
@@ -394,7 +396,7 @@ const ListingsMap = memo(() => {
               windowSize={5}
               pointerEvents="auto"
             />
-          )}
+          ) : null}
         </LinearGradient>
       </View>
 
