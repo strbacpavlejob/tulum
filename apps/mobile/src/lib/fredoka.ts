@@ -1,6 +1,10 @@
 import type { TextStyle } from "react-native";
 
-/** Fredoka's weights, as the sign-in screen loads them with useFonts. */
+/**
+ * Fredoka's weights, as the sign-in screen loads them with useFonts from
+ * assets/fonts: Google's files with đ and Đ added, which Fredoka lacks
+ * (scripts/fredoka-add-dcroat.mjs).
+ */
 export const FREDOKA = {
   medium: "Fredoka_500Medium",
   semiBold: "Fredoka_600SemiBold",

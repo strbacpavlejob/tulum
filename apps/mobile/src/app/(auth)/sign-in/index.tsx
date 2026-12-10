@@ -31,12 +31,7 @@ import { ActivityIndicator, Platform, ScrollView, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { toast } from "sonner-native";
 import { useTranslation } from "react-i18next";
-import {
-  useFonts,
-  Fredoka_500Medium,
-  Fredoka_600SemiBold,
-  Fredoka_700Bold,
-} from "@expo-google-fonts/fredoka";
+import { useFonts } from "expo-font";
 
 WebBrowser.maybeCompleteAuthSession();
 
@@ -98,10 +93,11 @@ export default function SignInScreen() {
       ? 0
       : Math.max(1, Math.ceil((cooldownEndsAt - now) / 1000));
 
+  // Google's Fredoka with đ and Đ added (scripts/fredoka-add-dcroat.mjs).
   const [fontsLoaded] = useFonts({
-    Fredoka_500Medium,
-    Fredoka_600SemiBold,
-    Fredoka_700Bold,
+    Fredoka_500Medium: require("@/assets/fonts/Fredoka_500Medium.ttf"),
+    Fredoka_600SemiBold: require("@/assets/fonts/Fredoka_600SemiBold.ttf"),
+    Fredoka_700Bold: require("@/assets/fonts/Fredoka_700Bold.ttf"),
   });
 
   // An event this guest asked to join (from /e/[id]) is saved, and also
