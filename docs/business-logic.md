@@ -58,6 +58,15 @@ one.
   join only when onboarding recorded none, so the sticker that brought someone
   stays credited. Count sign-ups per code with `select first_source, count(*)
   from guests where first_source like 's-%' group by 1 order by 2 desc;`.
+- **Venue outreach** starts on the dashboard's Outreach page (`/outreach`,
+  Tulum admins). Pick a venue and it writes a first Instagram message, a
+  follow-up and an email in Serbian, English or Russian: what Tulum is, that
+  it's free for venues, and that guests see who's going and match. It fills in
+  the venue's name and, from the public events feed, how many events it has on
+  Tulum in the next 30 days and the next one; a venue without any gets an
+  invitation to add theirs instead. It links to the venue's Instagram profile
+  and messages (`ig.me/m/{username}`, from the venue's contact). Instagram
+  takes no message text in a link, so the message is copied and pasted.
 - **At the event without the link** (QR-8): on the feed, the app compares the
   guest's position with the events that are on (from 5 minutes before the
   start) and offers "You're at {event}. Join?", which opens the QR join page

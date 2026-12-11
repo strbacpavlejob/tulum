@@ -604,7 +604,8 @@
       "inbox": "Inbox",
       "guestReports": "Guest reports",
       "videos": "Videos",
-      "stickers": "Stickers"
+      "stickers": "Stickers",
+      "outreach": "Outreach"
     },
     "userMenu": {
       "account": "Account",
@@ -1027,11 +1028,8 @@
       "venue": {
         "title": "Venue",
         "description": "The sticker says \"tulum × venue\", with the capybara for the venue's type. With no venue, it's a sticker for a faculty, a stop or someone on the street team.",
-        "search": "Search venues",
         "none": "No venue",
-        "noneDetail": "A spot or a person: type its code below",
-        "empty": "No venue matches.",
-        "more": "{{count}} more: search to narrow the list"
+        "noneDetail": "A spot or a person: type its code below"
       },
       "sticker": {
         "title": "Sticker",
@@ -1075,6 +1073,59 @@
         "description": "60 × 68 mm, as printed.",
         "empty": "Pick a venue or type a code to see the sticker."
       }
+    },
+    "venuePicker": {
+      "search": "Search venues",
+      "empty": "No venue matches.",
+      "more": "{{count}} more: search to narrow the list"
+    },
+    "outreachPage": {
+      "description": "Messages for reaching venues on Instagram or by email: what Tulum is, that it's free for them, and that guests see who's going and match. Pick a venue and the messages fill in its name and its next events on Tulum. Only Tulum admins see this page.",
+      "adminOnlyTitle": "Admins only",
+      "adminOnlyDescription": "Outreach lists every venue on Tulum, so only Tulum admins use it.",
+      "errorTitle": "The venues didn't load",
+      "errorDescription": "Check your connection and try again.",
+      "venue": {
+        "title": "Venue",
+        "description": "Venues with events on Tulum get the warmest message: theirs are already listed.",
+        "withEvents": "Only venues with events in the next month",
+        "events_one": "{{count}} event",
+        "events_other": "{{count}} events"
+      },
+      "message": {
+        "title": "Message",
+        "description": "Pick the language and your name; the venue's details come from Tulum.",
+        "language": "Language",
+        "languages": {
+          "sr": "Serbian",
+          "en": "English",
+          "ru": "Russian"
+        },
+        "sender": "Your name",
+        "facts": "Events on Tulum in the next month: {{count}}. Next: {{event}} ({{date}}).",
+        "noEvents": "No events on Tulum in the next month, so the messages ask to add theirs.",
+        "pickVenue": "Pick a venue to get its messages.",
+        "openDm": "Open DM",
+        "noInstagram": "No Instagram account is saved for this venue.",
+        "loadingInstagram": "Looking up its Instagram…"
+      },
+      "dm": {
+        "title": "Instagram DM",
+        "description": "The first message: copy it, open the venue's DMs and paste it."
+      },
+      "followUp": {
+        "title": "Follow-up",
+        "description": "After 3 or 4 days without a reply."
+      },
+      "email": {
+        "title": "Email",
+        "description": "For venues with an email address on their profile or website.",
+        "subject": "Subject",
+        "openMail": "Open in email app"
+      },
+      "copy": "Copy",
+      "copied": "Copied",
+      "notCopied": "Couldn't copy. Select the text and copy it."
     }
   },
   "venueDialog": {

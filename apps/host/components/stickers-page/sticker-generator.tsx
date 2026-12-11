@@ -4,6 +4,7 @@ import { useState } from "react";
 import { IconCopy, IconDownload, IconPrinter } from "@tabler/icons-react";
 import { useTranslation } from "react-i18next";
 import { toast } from "sonner";
+import { VenuePicker } from "@/components/common/venue-picker";
 import { Button } from "@/components/ui/button";
 import {
   Card,
@@ -37,7 +38,6 @@ import {
   type StickerLanguage,
 } from "./sticker-copy";
 import { StickerPrint, type StickerLayout } from "./sticker-print";
-import { VenuePicker } from "./venue-picker";
 
 const VENUE_TYPES = Object.keys(STICKER_MASCOTS) as VenueType[];
 
@@ -117,6 +117,10 @@ export function StickerGenerator({ venues }: { venues: Venue[] }) {
               venues={venues}
               selectedId={venue?.id ?? null}
               onSelect={pickVenue}
+              none={{
+                name: t(copy("venue.none")),
+                detail: t(copy("venue.noneDetail")),
+              }}
             />
           </CardContent>
         </Card>

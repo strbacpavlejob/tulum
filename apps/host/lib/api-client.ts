@@ -278,6 +278,31 @@ export async function deleteEvent(eventId: string): Promise<void> {
   if (!response.ok) throw new Error("Failed to delete event");
 }
 
+/** An event in the public feed, every venue's (GET /events/active). */
+export interface FeedEvent {
+  id: string;
+  title: string;
+  venue_id: string;
+  /** UTC, without an offset (a timestamp without time zone). */
+  start_date_time: string;
+}
+
+/** Every venue's active events from now until `days` from now. */
+export async function getUpcomingEvents(days: number): Promise<FeedEvent[]> {
+  // The range bounds are UTC without an offset, as the API takes them.
+  const bound = (ms: number) => new Date(ms).toISOString().slice(0, 19);
+  const now = Date.now();
+  const params = new URLSearchParams({
+    date_start: bound(now),
+    date_end: bound(now + days * 24 * 60 * 60 * 1000),
+  });
+  const response = await fetch(`/api/events/active?${params}`);
+  if (!response.ok) throw new Error("Failed to fetch events");
+  // No events at all come back as an empty list.
+  const feed = (await response.json()) as { events?: FeedEvent[] } | [];
+  return Array.isArray(feed) ? [] : (feed.events ?? []);
+}
+
 // ============================================
 // GUEST REPORTS (Tulum admins only)
 // ============================================
