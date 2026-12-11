@@ -1,0 +1,140 @@
+import type { VenueType } from "@/lib/types/database";
+
+/**
+ * Where every sticker's QR code goes: the web app in production, whichever
+ * server the dashboard runs on, since a printed sticker can't be changed.
+ */
+const WEB_APP_URL = "https://mobile.tulum-app.com";
+
+/**
+ * A sticker's code. The app sends s-<code> as the guest's first source,
+ * which the API keeps up to 32 characters.
+ */
+export const STICKER_CODE = /^[a-z0-9][a-z0-9-]{0,29}$/;
+
+export const STICKER_LANGUAGES = ["sr", "en", "ru"] as const;
+export type StickerLanguage = (typeof STICKER_LANGUAGES)[number];
+
+export interface StickerHook {
+  /** The line that makes someone scan. */
+  headline: string;
+  /** What scanning gets them. */
+  subline: string;
+}
+
+/**
+ * The capybara's lines, three per language: one for anywhere, one for cards
+ * handed out before a night out, one for a venue's bathroom mirror.
+ */
+export const STICKER_HOOKS: Record<StickerLanguage, StickerHook[]> = {
+  sr: [
+    { headline: "Znam ko ide večeras.", subline: "Skeniraj i saznaj." },
+    {
+      headline: "Ne izlazi naslepo.",
+      subline: "Skeniraj i vidi ko ide večeras.",
+    },
+    { headline: "Izgledaš spremno.", subline: "Vidi ko još ide večeras." },
+  ],
+  en: [
+    { headline: "I know who's going tonight.", subline: "Scan to find out." },
+    {
+      headline: "Don't go out blind.",
+      subline: "Scan to see who's going tonight.",
+    },
+    { headline: "You look ready.", subline: "See who else is going tonight." },
+  ],
+  ru: [
+    { headline: "Я знаю, кто сегодня идёт.", subline: "Сканируй и узнай." },
+    {
+      headline: "Не иди на тусовку вслепую.",
+      subline: "Сканируй и посмотри, кто сегодня идёт.",
+    },
+    {
+      headline: "Выглядишь отлично.",
+      subline: "Посмотри, кто ещё сегодня идёт.",
+    },
+  ],
+};
+
+/** Where each hook fits, in STICKER_HOOKS order (the page's hookUses copy). */
+export const STICKER_HOOK_USES = ["anywhere", "handout", "mirror"] as const;
+
+/** The capybaras from the Instagram posts, one per venue type. */
+export const STICKER_MASCOTS: Record<VenueType, string> = {
+  bar: "/images/stickers/mascot-bar.webp",
+  tavern: "/images/stickers/mascot-tavern.webp",
+  club: "/images/stickers/mascot-club.webp",
+  restaurant: "/images/stickers/mascot-restaurant.webp",
+  cafe: "/images/stickers/mascot-cafe.webp",
+  event_venue: "/images/stickers/mascot-event-venue.webp",
+};
+
+/** The link in a sticker's QR code: the web app, tagged src=s-<code>. */
+export function stickerUrl(code: string): URL {
+  const url = new URL("/", WEB_APP_URL);
+  url.searchParams.set("src", `s-${code}`);
+  return url;
+}
+
+/* Cyrillic letters in the Serbian Latin alphabet (and a few Russian ones),
+ * for venue names written in Cyrillic. */
+const CYRILLIC: Record<string, string> = {
+  а: "a",
+  б: "b",
+  в: "v",
+  г: "g",
+  д: "d",
+  ђ: "dj",
+  е: "e",
+  ё: "e",
+  ж: "z",
+  з: "z",
+  и: "i",
+  й: "j",
+  ј: "j",
+  к: "k",
+  л: "l",
+  љ: "lj",
+  м: "m",
+  н: "n",
+  њ: "nj",
+  о: "o",
+  п: "p",
+  р: "r",
+  с: "s",
+  т: "t",
+  ћ: "c",
+  у: "u",
+  ф: "f",
+  х: "h",
+  ц: "c",
+  ч: "c",
+  џ: "dz",
+  ш: "s",
+  щ: "sc",
+  ы: "y",
+  э: "e",
+  ю: "ju",
+  я: "ja",
+};
+
+/**
+ * A venue's code from its name: v-kafana-sesir-moj for Kafana Šešir moj.
+ * The city and a second name after " / " are left out, to keep it short:
+ * v-komitet for Komitet Beograd, v-bar44 for Bar44 / 20_44.nightclub.
+ */
+export function venueCode(name: string): string {
+  const slug = name
+    .split(" / ")[0]
+    .toLowerCase()
+    .replace(/[Ѐ-ӿ]/g, (letter) => CYRILLIC[letter] ?? "")
+    .replace(/đ/g, "dj")
+    .normalize("NFD")
+    .replace(/[̀-ͯ]/g, "")
+    .replace(/[^a-z0-9]+/g, "-")
+    .replace(/^-+|-+$/g, "")
+    .replace(/-(belgrade|beograd)$/, "")
+    .slice(0, 28)
+    .replace(/-+$/, "");
+  return slug ? `v-${slug}` : "v-venue";
+}

@@ -7,6 +7,7 @@ import { fetchGuestMe, submitOnboarding, updateSettings } from "@/lib/api";
 import type { GenderValue } from "@/lib/api";
 import { appPlatform } from "@/lib/app-platform";
 import { signedInHomeHref } from "@/lib/pending-join";
+import { clearSignupSource, getSignupSource } from "@/lib/signup-source";
 import useStore from "@/store/use-store";
 import { LookingForGender } from "@/types/user";
 import { useAuth, useUser } from "@clerk/expo";
@@ -247,7 +248,9 @@ export default function OnboardingScreen() {
         consent_wording: t("launchEmailConsent"),
         language: i18n.language,
         signup_platform: appPlatform(),
+        first_source: getSignupSource() ?? undefined,
       });
+      clearSignupSource();
 
       // The settings API answers English for an account that never saved a
       // language, and the tabs switch the app to it, so save the language

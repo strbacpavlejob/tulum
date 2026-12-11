@@ -605,7 +605,8 @@
       "quickCreate": "Brzo kreiranje događaja",
       "inbox": "Pristigle poruke",
       "guestReports": "Prijave gostiju",
-      "videos": "Video snimci"
+      "videos": "Video snimci",
+      "stickers": "Nalepnice"
     },
     "userMenu": {
       "account": "Nalog",
@@ -1018,6 +1019,64 @@
       "notDeployedDescription": "Objavi API sa modulom social-videos, pa osveži stranicu.",
       "errorTitle": "Video snimci nisu učitani",
       "errorDescription": "Proveri vezu i pokušaj ponovo."
+    },
+    "stickersPage": {
+      "description": "QR nalepnice za lokale, sa „tulum × lokal”, i za mesta kao što su fakulteti i stanice. Svaki kod broji goste koje dovede: ko se prijavi posle skeniranja, dobija prvi izvor s- i kod. Ovu stranicu vide samo administratori Tuluma.",
+      "adminOnlyTitle": "Samo za administratore",
+      "adminOnlyDescription": "Nalepnice prikazuju sve lokale na Tulumu, pa ih prave samo administratori Tuluma.",
+      "errorTitle": "Lokali nisu učitani",
+      "errorDescription": "Proveri vezu i pokušaj ponovo.",
+      "venue": {
+        "title": "Lokal",
+        "description": "Na nalepnici piše „tulum × lokal”, a kapibara je ona za vrstu lokala. Bez lokala praviš nalepnicu za fakultet, stanicu ili nekog iz ekipe na ulici.",
+        "search": "Pretraži lokale",
+        "none": "Bez lokala",
+        "noneDetail": "Mesto ili osoba: upiši kod ispod",
+        "empty": "Nijedan lokal ne odgovara.",
+        "more": "Još {{count}}: suzi listu pretragom"
+      },
+      "sticker": {
+        "title": "Nalepnica",
+        "description": "Kod, rečenica kapibare i kapibara.",
+        "code": "Kod",
+        "codeHint": "Jedan kod po lokalu ili mestu, npr. etf kod ETF-a ili a-marko za kartice nekog iz ekipe. Ko se prijavi posle skeniranja, dobija prvi izvor s- i kod.",
+        "codeInvalid": "Koristi mala slova, cifre i crtice, do 30 znakova, s tim da je prvi znak slovo ili cifra.",
+        "copyLink": "Kopiraj link",
+        "copied": "Link je kopiran",
+        "notCopied": "Kopiranje nije uspelo. Označi link i kopiraj ga.",
+        "language": "Jezik",
+        "languages": {
+          "sr": "Srpski",
+          "en": "Engleski",
+          "ru": "Ruski"
+        },
+        "hook": "Poruka",
+        "hookUses": {
+          "anywhere": "Bilo gde: kapibara nešto zna",
+          "handout": "Kartice na stanicama i kod fakulteta, pre izlaska",
+          "mirror": "Ogledalo u toaletu lokala"
+        },
+        "headline": "Naslov",
+        "subline": "Drugi red",
+        "mascot": "Kapibara"
+      },
+      "print": {
+        "title": "Štampa",
+        "description": "Odštampaj odmah ili u dijalogu za štampu sačuvaj PDF.",
+        "layout": "Raspored",
+        "layouts": {
+          "sheet": "A4 strana: 12 nalepnica za sečenje",
+          "shop": "Štamparija: jedna nalepnica po strani, 3 mm napusta"
+        },
+        "print": "Štampaj ili sačuvaj PDF",
+        "downloadQr": "Preuzmi QR kod (SVG)",
+        "hint": "Ostavi razmeru na 100%. PDF za štampariju ima strane od 66 × 74 mm; nalepnica se seče na 60 × 68 mm."
+      },
+      "preview": {
+        "title": "Pregled",
+        "description": "60 × 68 mm, kao odštampana.",
+        "empty": "Izaberi lokal ili upiši kod da vidiš nalepnicu."
+      }
     }
   },
   "venueDialog": {

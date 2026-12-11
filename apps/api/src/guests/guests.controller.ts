@@ -105,9 +105,9 @@ export class GuestsController {
   }
 
   /**
-   * The guest's answer to the launch email checkbox and the platform they
-   * signed up on. Kept beside the profile: a failure here is logged and
-   * doesn't undo onboarding.
+   * The guest's answer to the launch email checkbox, the platform they signed
+   * up on and the sticker or link they came from. Kept beside the profile: a
+   * failure here is logged and doesn't undo onboarding.
    */
   private async recordSignup(userId: string, dto: OnboardingDto) {
     if (dto.launch_email_opt_in !== undefined && dto.consent_wording) {
@@ -126,6 +126,7 @@ export class GuestsController {
       }
     }
     await this.attribution.recordSignupPlatform(userId, dto.signup_platform);
+    await this.attribution.recordFirstSource(userId, dto.first_source);
   }
 
   /**

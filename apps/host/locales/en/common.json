@@ -603,7 +603,8 @@
       "quickCreate": "Quick Event Creation",
       "inbox": "Inbox",
       "guestReports": "Guest reports",
-      "videos": "Videos"
+      "videos": "Videos",
+      "stickers": "Stickers"
     },
     "userMenu": {
       "account": "Account",
@@ -1016,6 +1017,64 @@
       "notDeployedDescription": "Deploy the API with the social-videos module, then refresh.",
       "errorTitle": "Couldn't load the videos",
       "errorDescription": "Check your connection and try again."
+    },
+    "stickersPage": {
+      "description": "QR stickers for venues, with \"tulum × venue\", and for spots such as faculties and stops. Each code counts the guests it brings: whoever signs up after scanning gets the first source s- plus the code. Only Tulum admins see this page.",
+      "adminOnlyTitle": "Admins only",
+      "adminOnlyDescription": "Stickers list every venue on Tulum, so only Tulum admins make them.",
+      "errorTitle": "The venues didn't load",
+      "errorDescription": "Check your connection and try again.",
+      "venue": {
+        "title": "Venue",
+        "description": "The sticker says \"tulum × venue\", with the capybara for the venue's type. With no venue, it's a sticker for a faculty, a stop or someone on the street team.",
+        "search": "Search venues",
+        "none": "No venue",
+        "noneDetail": "A spot or a person: type its code below",
+        "empty": "No venue matches.",
+        "more": "{{count}} more: search to narrow the list"
+      },
+      "sticker": {
+        "title": "Sticker",
+        "description": "The code, the capybara's line and the capybara.",
+        "code": "Code",
+        "codeHint": "One code per venue or spot, e.g. etf at ETF or a-marko for a street team member's cards. Guests who sign up after scanning it get the first source s- plus the code.",
+        "codeInvalid": "Use lowercase letters, digits and dashes, up to 30, starting with a letter or digit.",
+        "copyLink": "Copy link",
+        "copied": "Link copied",
+        "notCopied": "Couldn't copy. Select the link and copy it.",
+        "language": "Language",
+        "languages": {
+          "sr": "Serbian",
+          "en": "English",
+          "ru": "Russian"
+        },
+        "hook": "Hook",
+        "hookUses": {
+          "anywhere": "Anywhere: the capybara knows something",
+          "handout": "Cards at stops and faculties, before the night out",
+          "mirror": "A venue's bathroom mirror"
+        },
+        "headline": "Headline",
+        "subline": "Second line",
+        "mascot": "Capybara"
+      },
+      "print": {
+        "title": "Print",
+        "description": "Print straight away, or save a PDF from the print dialog.",
+        "layout": "Layout",
+        "layouts": {
+          "sheet": "A4 page: 12 stickers to cut out",
+          "shop": "Print shop: one sticker per page, 3 mm bleed"
+        },
+        "print": "Print or save as PDF",
+        "downloadQr": "Download the QR code (SVG)",
+        "hint": "Keep the scale at 100%. The print shop's PDF has 66 × 74 mm pages; the sticker is cut at 60 × 68 mm."
+      },
+      "preview": {
+        "title": "Preview",
+        "description": "60 × 68 mm, as printed.",
+        "empty": "Pick a venue or type a code to see the sticker."
+      }
     }
   },
   "venueDialog": {

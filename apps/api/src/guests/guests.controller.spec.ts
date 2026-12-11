@@ -170,6 +170,9 @@ const attribution = {
   recordSignupPlatform: jest.fn((_userId: string, _platform: unknown) =>
     Promise.resolve(),
   ),
+  recordFirstSource: jest.fn((_userId: string, _source: unknown) =>
+    Promise.resolve(),
+  ),
 };
 
 // What the app sends after the last step, apart from the name.
@@ -309,6 +312,23 @@ describe('POST /guests/onboarding saves the first name (BUG-011)', () => {
     );
     // Neither is stored on the profile itself.
     expect(tables.guests[0]).not.toHaveProperty('launch_email_opt_in');
+  });
+
+  it('hands the sticker the guest came from to attribution, which ignores a malformed one', async () => {
+    await http()
+      .post('/guests/onboarding')
+      .set(AS_CALLER)
+      .send({ ...answers, first_name: 'Ana', first_source: 's-etf' })
+      .expect(201);
+    expect(attribution.recordFirstSource).toHaveBeenCalledWith(CALLER, 's-etf');
+    expect(tables.guests[0]).not.toHaveProperty('first_source');
+
+    // A bad tag never fails onboarding; attribution drops it.
+    await http()
+      .post('/guests/onboarding')
+      .set(AS_CALLER)
+      .send({ ...answers, first_name: 'Ana', first_source: '<script>' })
+      .expect(201);
   });
 
   it('still completes onboarding when the answer cannot be stored', async () => {

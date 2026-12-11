@@ -180,4 +180,12 @@ export class OnboardingDto {
   @IsOptional()
   @Matches(/^[a-z0-9-]{1,64}$/)
   signup_platform?: string;
+
+  @ApiPropertyOptional({
+    description:
+      'The sticker or link the guest came from before signing up, e.g. s-etf from a sticker linking to mobile.tulum-app.com/?src=s-etf. A malformed one is ignored rather than refused.',
+  })
+  @IsOptional()
+  @IsString()
+  first_source?: string;
 }
