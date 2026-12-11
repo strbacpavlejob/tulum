@@ -46,6 +46,27 @@ one.
 - **QR posters** link to `https://mobile.tulum-app.com/e/{eventId}?src=pNN`.
   The page joins the event after sign-in, and the poster code is kept as the
   guest's first source (attribution, recorded once).
+- **Stickers** are made on the dashboard's Stickers page (`/stickers`, Tulum
+  admins): one code per venue (`v-{name}`, with "tulum × {venue}" and the
+  capybara for its type) or per spot (`etf`), a hook in Serbian, English or
+  Russian, printed as an A4 sheet of 12 or a print shop PDF with 3 mm bleed.
+  The QR code opens `https://mobile.tulum-app.com/?src=s-{code}`, always the
+  production web app. The app keeps the tag from the moment it loads, through
+  sign-in, for 30 days (`lib/signup-source.ts`; the first tag kept wins), and
+  onboarding sends it as `first_source`. The API keeps it as the guest's first
+  source. A QR poster's code becomes the first source on the guest's first
+  join only when onboarding recorded none, so the sticker that brought someone
+  stays credited. Count sign-ups per code with `select first_source, count(*)
+  from guests where first_source like 's-%' group by 1 order by 2 desc;`.
+- **Venue outreach** starts on the dashboard's Outreach page (`/outreach`,
+  Tulum admins). Pick a venue and it writes a first Instagram message, a
+  follow-up and an email in Serbian, English or Russian: what Tulum is, that
+  it's free for venues, and that guests see who's going and match. It fills in
+  the venue's name and, from the public events feed, how many events it has on
+  Tulum in the next 30 days and the next one; a venue without any gets an
+  invitation to add theirs instead. It links to the venue's Instagram profile
+  and messages (`ig.me/m/{username}`, from the venue's contact). Instagram
+  takes no message text in a link, so the message is copied and pasted.
 - **At the event without the link** (QR-8): on the feed, the app compares the
   guest's position with the events that are on (from 5 minutes before the
   start) and offers "You're at {event}. Join?", which opens the QR join page

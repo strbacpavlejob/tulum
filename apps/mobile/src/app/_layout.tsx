@@ -4,6 +4,7 @@ import { useAppTheme } from "@/hooks/use-app-theme";
 import { useLanguageSync } from "@/hooks/use-language-sync";
 import useStoreSetup from "@/hooks/use-store-setup";
 import { captureError, initSentry } from "@/lib/sentry";
+import { captureSignupSource } from "@/lib/signup-source";
 import { ThemeProvider } from "@/providers/theme-provider";
 import { Toaster } from "@/components/ui/sonner";
 import { ClerkProvider } from "@clerk/expo";
@@ -34,6 +35,8 @@ if (!publishableKey) {
 }
 
 initSentry();
+// Before a redirect drops it: the sticker or link the web app opened with.
+captureSignupSource();
 
 // A screen that throws while rendering gets Expo Router's error screen, with
 // its retry button, and the error is reported.

@@ -541,6 +541,8 @@ export interface OnboardingPayload {
   language?: string;
   /** Where the app runs (appPlatform). */
   signup_platform?: string;
+  /** The sticker or link the guest came from (lib/signup-source). */
+  first_source?: string;
 }
 
 function authHeaders(token: string): Record<string, string> {

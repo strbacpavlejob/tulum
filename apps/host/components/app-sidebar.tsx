@@ -13,6 +13,8 @@ import {
   IconMapPin,
   IconMap,
   IconFlag,
+  IconQrcode,
+  IconSend,
   IconVideo,
 } from "@tabler/icons-react";
 import { useTranslation } from "react-i18next";
@@ -39,7 +41,8 @@ export function AppSidebar({ ...props }: React.ComponentProps<typeof Sidebar>) {
   const { t } = useTranslation();
   const { user } = useUser();
   // Reports waiting for review, for Tulum admins; null hides the admin
-  // links, reports and videos (the API refuses everyone else).
+  // links: reports, videos, stickers and outreach (the API refuses everyone
+  // else).
   const [pendingReports, setPendingReports] = React.useState<number | null>(
     null,
   );
@@ -95,6 +98,16 @@ export function AppSidebar({ ...props }: React.ComponentProps<typeof Sidebar>) {
               title: t("dashboard.navigation.videos"),
               url: "/videos",
               icon: IconVideo,
+            },
+            {
+              title: t("dashboard.navigation.stickers"),
+              url: "/stickers",
+              icon: IconQrcode,
+            },
+            {
+              title: t("dashboard.navigation.outreach"),
+              url: "/outreach",
+              icon: IconSend,
             },
           ]
         : []),

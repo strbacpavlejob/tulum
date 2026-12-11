@@ -1,0 +1,141 @@
+import { Nunito } from "next/font/google";
+import Logo from "@/components/common/logo";
+import { cn } from "@/lib/utils";
+import { qrCode } from "./qr-code";
+import { stickerUrl } from "./sticker-copy";
+
+// The Instagram posts' typeface, with the letters Serbian and Russian need.
+const nunito = Nunito({
+  subsets: ["latin", "latin-ext", "cyrillic"],
+  weight: ["700", "800", "900"],
+});
+
+export interface StickerContent {
+  headline: string;
+  subline: string;
+  /** The venue in "tulum × <venue>"; null for a spot's sticker. */
+  venueName: string | null;
+  /** A capybara from STICKER_MASCOTS. */
+  mascot: string;
+  /** The code the QR code's link carries, as s-<code>. */
+  code: string;
+}
+
+interface StickerProps extends StickerContent {
+  /** Background around the sticker, in mm, for a print shop to cut into. */
+  bleed?: number;
+  className?: string;
+}
+
+/* Long headlines and venue names get smaller, so they keep to their space. */
+function headlinePoints(headline: string): number {
+  const length = headline.length;
+  if (length <= 16) return 14;
+  if (length <= 21) return 12.5;
+  if (length <= 25) return 11;
+  return 10;
+}
+
+function brandPoints(venueName: string | null): number {
+  const length = `tulum × ${venueName ?? ""}`.length;
+  if (length <= 22) return 10;
+  if (length <= 28) return 8.5;
+  if (length <= 36) return 7;
+  return 6;
+}
+
+/**
+ * A sticker, 60 × 68 mm, in the Instagram posts' look: their night-purple
+ * gradient, the logo with "tulum × <venue>", the hook beside a capybara,
+ * and the QR code with the web app's address under it. The code is printed
+ * small along the left edge, to tell the stickers apart after cutting.
+ */
+export function Sticker({
+  headline,
+  subline,
+  venueName,
+  mascot,
+  code,
+  bleed = 0,
+  className,
+}: StickerProps) {
+  const url = stickerUrl(code);
+  const qr = qrCode(url.href);
+
+  return (
+    <div
+      className={cn(
+        nunito.className,
+        "relative overflow-hidden bg-[linear-gradient(160deg,#140a30_0%,#2a1170_52%,#6747f7_100%)] text-white [print-color-adjust:exact]",
+        className,
+      )}
+      style={{
+        width: `${60 + 2 * bleed}mm`,
+        height: `${68 + 2 * bleed}mm`,
+        padding: `${bleed}mm`,
+      }}
+    >
+      <div className="relative flex h-[68mm] w-[60mm] flex-col p-[3.5mm]">
+        <div className="absolute top-[3mm] -right-[9mm] size-[38mm] bg-[radial-gradient(circle,rgba(139,92,246,0.85)_0%,rgba(0,0,0,0)_70%)]" />
+        {/* A plain img loads while the printed copy is hidden on screen. */}
+        {/* eslint-disable-next-line @next/next/no-img-element */}
+        <img
+          src={mascot}
+          alt=""
+          className="absolute top-[9.5mm] right-0 h-[22.5mm] w-[27mm] object-contain"
+        />
+        <div
+          className="relative flex items-center gap-[1.2mm] leading-none font-black whitespace-nowrap"
+          style={{ fontSize: `${brandPoints(venueName)}pt` }}
+        >
+          {/* The logo as the Instagram posts draw it: purple, its cut-outs
+              the website's dark background. */}
+          <span
+            className="h-[4.6mm] w-[5.5mm] flex-none"
+            style={
+              {
+                "--primary": "#6747f7",
+                "--background": "#18181b",
+              } as React.CSSProperties
+            }
+          >
+            <Logo className="size-full" />
+          </span>
+          <span>tulum</span>
+          {venueName ? (
+            <>
+              <span className="font-extrabold text-[#c4b5fd]">×</span>
+              <span className="truncate font-extrabold">{venueName}</span>
+            </>
+          ) : null}
+        </div>
+        <p
+          className="relative mt-[3mm] w-[31mm] leading-[1.02] font-black text-balance"
+          style={{ fontSize: `${headlinePoints(headline)}pt` }}
+        >
+          {headline}
+        </p>
+        <p className="relative mt-[1.5mm] w-[30mm] text-[7pt] leading-[1.15] font-bold text-[#c4b5fd]">
+          {subline}
+        </p>
+        <div className="relative mt-auto size-[30mm] self-center overflow-hidden rounded-[3mm] shadow-[0_0_0_0.6mm_rgba(255,255,255,0.25)]">
+          <svg
+            viewBox={`0 0 ${qr.size} ${qr.size}`}
+            className="block size-full"
+            role="img"
+            aria-label={url.href}
+          >
+            <rect width={qr.size} height={qr.size} fill="#fff" />
+            <path d={qr.path} fill="#140a30" />
+          </svg>
+        </div>
+        <p className="relative mt-[1.2mm] self-center text-[7pt] leading-none font-extrabold">
+          {url.host}
+        </p>
+        <span className="absolute bottom-[3.5mm] left-[1.2mm] rotate-180 text-[4.5pt] leading-none font-bold text-white/45 [writing-mode:vertical-rl]">
+          s-{code}
+        </span>
+      </div>
+    </div>
+  );
+}

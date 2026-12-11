@@ -60,7 +60,7 @@ NestJS 11, one module per feature under `src/`:
 | `chats`           | Chats, messages, the socket gateway, inbox push, Redis adapter         |
 | `guest-safety`    | Blocks, reports, visibility rules                                      |
 | `reports`         | Admin view of guest reports                                            |
-| `retention`       | Consent log (launch email), attribution (first event, QR poster)       |
+| `retention`       | Consent log (launch email), attribution (first event, QR poster, sticker) |
 | `users`           | `/users/me`, provisioning, account deletion                            |
 | `venues`, `favorites`, `settings`, `statistics` | What their names say                     |
 | `cleanup`         | Archiving expired matches, deleting past events and their pictures (admin and after scrapes) |
@@ -113,12 +113,14 @@ i18next (`locales/{en,sr,ru}`), MapLibre maps.
   `/delete-account`, `/child-safety`. Copy lives in `lib/public-pages-copy.ts`
   and the locale files.
 - Dashboard (`app/(protected)/`): dashboard, events, venues, map, and for
-  Tulum admins reports and videos ([social-videos.md](social-videos.md#dashboard-page)).
+  Tulum admins reports, videos ([social-videos.md](social-videos.md#dashboard-page)),
+  QR stickers and venue outreach ([business-logic.md](business-logic.md)).
   `proxy.ts` puts these behind Clerk sign-in.
 - `components/<feature>/` holds a dashboard feature's pieces:
   `venue-dialog/`, `event-dialog/`, `events-table/`, `event-stats/`,
-  `events-map/`, `venues-page/`, `reports-page/`, `social-videos-page/`.
+  `events-map/`, `venues-page/`, `reports-page/`, `social-videos-page/`,
+  `stickers-page/`, `outreach-page/`.
   `components/common/` holds shared form pieces (`image-upload`,
-  `location-picker`, `use-image-file`). `components/ui/` is the shadcn kit;
+  `location-picker`, `use-image-file`, `venue-picker`). `components/ui/` is the shadcn kit;
   keep it.
 - `lib/api-client.ts`: browser calls to the site's own `/api/*` routes.
