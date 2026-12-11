@@ -118,10 +118,9 @@ export function Sticker({
         <p className="relative mt-[1.5mm] w-[30mm] text-[7pt] leading-[1.15] font-bold text-[#c4b5fd]">
           {subline}
         </p>
-        <div className="relative mt-auto size-[30mm] self-center overflow-hidden rounded-[1.5mm] shadow-[0_0_0_0.6mm_rgba(255,255,255,0.25)]">
+        <div className="relative mt-auto size-[30mm] self-center overflow-hidden rounded-[3mm] shadow-[0_0_0_0.6mm_rgba(255,255,255,0.25)]">
           <svg
             viewBox={`0 0 ${qr.size} ${qr.size}`}
-            shapeRendering="crispEdges"
             className="block size-full"
             role="img"
             aria-label={url.href}
