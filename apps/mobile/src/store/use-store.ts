@@ -80,7 +80,7 @@ const useStore = create<MyStore>((set) => ({
   // Initial state
   user: null,
   settings: {
-    language: "EN",
+    language: "RS",
     theme: "dark",
     notificationsEnabled: true,
   },

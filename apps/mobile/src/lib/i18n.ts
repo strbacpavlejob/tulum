@@ -1807,7 +1807,9 @@ const resources = {
 
 i18n.use(initReactI18next).init({
   resources,
-  lng: "EN",
+  // Serbian until the visitor picks another language (the store's
+  // settings.language); a string missing from a translation shows in English.
+  lng: "RS",
   fallbackLng: "EN",
   interpolation: {
     escapeValue: false,

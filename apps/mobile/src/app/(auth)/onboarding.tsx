@@ -3,7 +3,7 @@ import { Input } from "@/components/ui/input";
 import { Text } from "@/components/ui/text";
 import LanguageSelector from "@/components/language-selector";
 import { useAppTheme } from "@/hooks/use-app-theme";
-import { fetchGuestMe, submitOnboarding } from "@/lib/api";
+import { fetchGuestMe, submitOnboarding, updateSettings } from "@/lib/api";
 import type { GenderValue } from "@/lib/api";
 import { appPlatform } from "@/lib/app-platform";
 import { signedInHomeHref } from "@/lib/pending-join";
@@ -248,6 +248,20 @@ export default function OnboardingScreen() {
         language: i18n.language,
         signup_platform: appPlatform(),
       });
+
+      // The settings API answers English for an account that never saved a
+      // language, and the tabs switch the app to it, so save the language
+      // the guest signed up in. Onboarding still finishes if this fails.
+      try {
+        await updateSettings(token, userId, {
+          language: useStore.getState().settings.language,
+        });
+      } catch (err) {
+        console.warn(
+          "[onboarding] language not saved:",
+          err instanceof Error ? err.message : String(err),
+        );
+      }
 
       setUser({
         firstName: name,
