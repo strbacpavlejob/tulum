@@ -36,7 +36,7 @@ export const STICKER_HOOKS: Record<StickerLanguage, StickerHook[]> = {
     },
     { headline: "Izgledaš spremno.", subline: "Vidi ko još ide večeras." },
     {
-      headline: "Šta ako se večeras mimoiđete?",
+      headline: "Šta ako je baš večeras?",
       subline: "Skeniraj i upoznaj ljude oko sebe.",
     },
   ],
@@ -48,7 +48,7 @@ export const STICKER_HOOKS: Record<StickerLanguage, StickerHook[]> = {
     },
     { headline: "You look ready.", subline: "See who else is going tonight." },
     {
-      headline: "What if you miss each other tonight?",
+      headline: "What if tonight's the night?",
       subline: "Scan and meet the people around you.",
     },
   ],
@@ -63,7 +63,7 @@ export const STICKER_HOOKS: Record<StickerLanguage, StickerHook[]> = {
       subline: "Посмотри, кто ещё сегодня идёт.",
     },
     {
-      headline: "А вдруг сегодня вы разминётесь?",
+      headline: "А что, если именно сегодня?",
       subline: "Сканируй и знакомься с теми, кто рядом.",
     },
   ],
