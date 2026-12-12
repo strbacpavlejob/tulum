@@ -19,6 +19,8 @@ export interface StickerContent {
   mascot: string;
   /** The code the QR code's link carries, as s-<code>. */
   code: string;
+  /** The venue whose page the QR code opens; null for a spot's sticker. */
+  venueId: string | null;
 }
 
 interface StickerProps extends StickerContent {
@@ -56,10 +58,11 @@ export function Sticker({
   venueName,
   mascot,
   code,
+  venueId,
   bleed = 0,
   className,
 }: StickerProps) {
-  const url = stickerUrl(code);
+  const url = stickerUrl(code, venueId);
   const qr = qrCode(url.href);
 
   return (

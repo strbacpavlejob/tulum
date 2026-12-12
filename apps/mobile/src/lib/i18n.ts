@@ -341,6 +341,9 @@ const resources = {
       // Map / Search
       searchEvents: "Search events...",
       noEventsMatchSearch: "No events match your search.",
+      venueFocusThisVenue: "This venue",
+      venueFocusClear: "Show all events",
+      noVenueEvents: "No upcoming events here on Tulum yet.",
       openInMaps: "Open in Maps",
 
       // Profile info sections
@@ -942,6 +945,9 @@ const resources = {
       // Map / Search
       searchEvents: "Traži događaje...",
       noEventsMatchSearch: "Nijedan događaj ne odgovara tvojoj pretrazi.",
+      venueFocusThisVenue: "Ovaj lokal",
+      venueFocusClear: "Prikaži sve događaje",
+      noVenueEvents: "Ovde još nema predstojećih događaja na Tulumu.",
       openInMaps: "Otvori u mapama",
 
       // Profile info sections
@@ -1542,6 +1548,9 @@ const resources = {
       // Map / Search
       searchEvents: "Поиск мероприятий...",
       noEventsMatchSearch: "Ни одно событие не соответствует вашему запросу.",
+      venueFocusThisVenue: "Это заведение",
+      venueFocusClear: "Показать все события",
+      noVenueEvents: "Здесь пока нет предстоящих событий в Tulum.",
       openInMaps: "Открыть в картах",
 
       // Profile info sections

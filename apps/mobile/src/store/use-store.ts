@@ -100,6 +100,7 @@ const useStore = create<MyStore>((set) => ({
     dateRange: createDefaultDateRange(),
     guestsLimit: null,
     isOnlyFavorite: false,
+    venue: null,
     priceRange: {
       min: null,
       max: null,
@@ -159,6 +160,7 @@ const useStore = create<MyStore>((set) => ({
       dateRange = { start: null, end: null },
       guestsLimit,
       isOnlyFavorite,
+      venue,
     } = filter;
 
     // Detect if any filter is actually active; if not, pass all events through.
@@ -168,7 +170,8 @@ const useStore = create<MyStore>((set) => ({
       !!dateRange.start ||
       !!dateRange.end ||
       typeof guestsLimit === "number" ||
-      !!isOnlyFavorite;
+      !!isOnlyFavorite ||
+      !!venue;
 
     if (!isActive) {
       set({ filteredEvents: events, filteredPins: pins });
@@ -183,6 +186,9 @@ const useStore = create<MyStore>((set) => ({
     const now = new Date();
 
     const filtered = events.filter((event) => {
+      // A venue sticker's venue (app/v/[id])
+      if (venue && event.venueId !== venue.id) return false;
+
       // Search match (case-insensitive, substring) across event title + venue fields
       const titleText = (event.title ?? "").toLowerCase();
       const venueText = (event.venueName ?? "").toLowerCase();
@@ -244,6 +250,7 @@ const useStore = create<MyStore>((set) => ({
         dateRange: createDefaultDateRange(),
         guestsLimit: null,
         isOnlyFavorite: false,
+        venue: null,
         priceRange: {
           min: null,
           max: null,

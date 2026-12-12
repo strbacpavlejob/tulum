@@ -16,6 +16,12 @@ export interface Filter {
   };
   guestsLimit: number | null;
   isOnlyFavorite: boolean;
+  /**
+   * Only this venue's events: the venue a sticker's QR code opened
+   * (app/v/[id]). The map shows its name on a chip, "This venue" while
+   * it's unknown.
+   */
+  venue: { id: string; name: string | null } | null;
   priceRange: {
     min: number | null;
     max: number | null;

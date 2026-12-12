@@ -1052,11 +1052,14 @@
         "hookUses": {
           "anywhere": "Bilo gde: kapibara nešto zna",
           "handout": "Kartice na stanicama i kod fakulteta, pre izlaska",
-          "mirror": "Ogledalo u toaletu lokala"
+          "mirror": "Ogledalo u toaletu lokala",
+          "door": "Ulazna vrata lokala"
         },
         "headline": "Naslov",
         "subline": "Drugi red",
-        "mascot": "Kapibara"
+        "mascot": "Kapibara",
+        "venueLink": "Otvara događaj koji je u toku u lokalu i prijavljuje gosta na njega, a kad nijedan nije u toku, događaje lokala na mapi.",
+        "spotLink": "Otvara početak veb aplikacije, gde se gost registruje."
       },
       "print": {
         "title": "Štampa",

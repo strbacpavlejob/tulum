@@ -50,6 +50,7 @@ const defaultFilters: Filter = {
   dateRange: createDefaultDateRange(),
   guestsLimit: null,
   isOnlyFavorite: false,
+  venue: null,
   priceRange: { min: null, max: null },
   capacityRange: { min: null, max: null },
 };

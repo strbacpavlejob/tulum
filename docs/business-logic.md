@@ -49,9 +49,16 @@ one.
 - **Stickers** are made on the dashboard's Stickers page (`/stickers`, Tulum
   admins): one code per venue (`v-{name}`, with "tulum × {venue}" and the
   capybara for its type) or per spot (`etf`), a hook in Serbian, English or
-  Russian, printed as an A4 sheet of 12 or a print shop PDF with 3 mm bleed.
-  The QR code opens `https://mobile.tulum-app.com/?src=s-{code}`, always the
-  production web app. The app keeps the tag from the moment it loads, through
+  Russian (for anywhere, hand-outs, a venue's bathroom mirror or its entrance
+  door), printed as an A4 sheet of 12 or a print shop PDF with 3 mm bleed. QR
+  codes always open the production web app. A venue's opens
+  `https://mobile.tulum-app.com/v/{venueId}?src=s-{code}` (`app/v/[id]`): when
+  one of the venue's events is on (from 5 minutes before its start, as
+  Matches opens), the guest goes on to that event's page and joins it, at once
+  when signed in and after sign-in otherwise; when none is on, the map shows
+  only the venue's events for the next 30 days, after sign-in if need be
+  (`lib/pending-venue.ts`), with a chip that clears it. A spot's opens
+  `https://mobile.tulum-app.com/?src=s-{code}`, where the guest signs up. The app keeps the tag from the moment it loads, through
   sign-in, for 30 days (`lib/signup-source.ts`; the first tag kept wins), and
   onboarding sends it as `first_source`. The API keeps it as the guest's first
   source. A QR poster's code becomes the first source on the guest's first
