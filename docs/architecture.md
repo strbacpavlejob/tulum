@@ -89,7 +89,8 @@ root ([conventions.md](conventions.md#folder-structure)).
 
 - `src/app/`: routes only. `(auth)/` sign-in, email and password, sign-up, onboarding;
   `(tabs)/` the feed (`index`), tickets, matches, inbox, profile;
-  `event-details/[id]`; `e/[id]` (the QR join link).
+  `event-details/[id]`; `e/[id]` (the QR join link); `v/[id]` (a venue
+  sticker's link: the venue's event that is on, or its events on the map).
 - `src/components/<screen>/`: pieces of one screen (`profile/`, `matches/`,
   `inbox/`, `event-details/`, `onboarding/`, `birthday-picker/`,
   `listings-map/`, `profile-info/`, `welcome/`). `src/components/ui/` is the

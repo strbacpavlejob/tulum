@@ -60,13 +60,14 @@ export function StickerGenerator({ venues }: { venues: Venue[] }) {
   const copy = (key: string) => `dashboard.stickersPage.${key}`;
 
   const validCode = STICKER_CODE.test(code);
-  const link = stickerUrl(code).href;
+  const link = stickerUrl(code, venue?.id).href;
   const content = {
     headline,
     subline,
     venueName: venue?.name ?? null,
     mascot: STICKER_MASCOTS[mascot],
     code,
+    venueId: venue?.id ?? null,
   };
 
   const pickVenue = (next: Venue | null) => {
@@ -152,6 +153,11 @@ export function StickerGenerator({ venues }: { venues: Venue[] }) {
                   {t(copy("sticker.codeHint"))}
                 </p>
               )}
+              {validCode ? (
+                <p className="text-muted-foreground">
+                  {t(copy(venue ? "sticker.venueLink" : "sticker.spotLink"))}
+                </p>
+              ) : null}
               {validCode ? (
                 <div className="flex flex-wrap items-center gap-2">
                   <code className="bg-muted rounded px-2 py-1 text-xs break-all">

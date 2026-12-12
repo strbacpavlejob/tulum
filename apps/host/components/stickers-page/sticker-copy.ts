@@ -23,8 +23,9 @@ export interface StickerHook {
 }
 
 /**
- * The capybara's lines, three per language: one for anywhere, one for cards
- * handed out before a night out, one for a venue's bathroom mirror.
+ * The capybara's lines, four per language: one for anywhere, one for cards
+ * handed out before a night out, one for a venue's bathroom mirror and one
+ * for its entrance door.
  */
 export const STICKER_HOOKS: Record<StickerLanguage, StickerHook[]> = {
   sr: [
@@ -34,6 +35,10 @@ export const STICKER_HOOKS: Record<StickerLanguage, StickerHook[]> = {
       subline: "Skeniraj i vidi ko ide večeras.",
     },
     { headline: "Izgledaš spremno.", subline: "Vidi ko još ide večeras." },
+    {
+      headline: "Šta ako se večeras mimoiđete?",
+      subline: "Skeniraj i upoznaj ljude oko sebe.",
+    },
   ],
   en: [
     { headline: "I know who's going tonight.", subline: "Scan to find out." },
@@ -42,6 +47,10 @@ export const STICKER_HOOKS: Record<StickerLanguage, StickerHook[]> = {
       subline: "Scan to see who's going tonight.",
     },
     { headline: "You look ready.", subline: "See who else is going tonight." },
+    {
+      headline: "What if you miss each other tonight?",
+      subline: "Scan and meet the people around you.",
+    },
   ],
   ru: [
     { headline: "Я знаю, кто сегодня идёт.", subline: "Сканируй и узнай." },
@@ -53,11 +62,20 @@ export const STICKER_HOOKS: Record<StickerLanguage, StickerHook[]> = {
       headline: "Выглядишь отлично.",
       subline: "Посмотри, кто ещё сегодня идёт.",
     },
+    {
+      headline: "А вдруг сегодня вы разминётесь?",
+      subline: "Сканируй и знакомься с теми, кто рядом.",
+    },
   ],
 };
 
 /** Where each hook fits, in STICKER_HOOKS order (the page's hookUses copy). */
-export const STICKER_HOOK_USES = ["anywhere", "handout", "mirror"] as const;
+export const STICKER_HOOK_USES = [
+  "anywhere",
+  "handout",
+  "mirror",
+  "door",
+] as const;
 
 /** The capybaras from the Instagram posts, one per venue type. */
 export const STICKER_MASCOTS: Record<VenueType, string> = {
@@ -69,9 +87,14 @@ export const STICKER_MASCOTS: Record<VenueType, string> = {
   event_venue: "/images/stickers/mascot-event-venue.webp",
 };
 
-/** The link in a sticker's QR code: the web app, tagged src=s-<code>. */
-export function stickerUrl(code: string): URL {
-  const url = new URL("/", WEB_APP_URL);
+/**
+ * The link in a sticker's QR code, tagged src=s-<code>. A venue's sticker
+ * opens /v/<venue id>: the web app joins the guest to the venue's event that
+ * is on, or else shows the venue's events on the map (apps/mobile
+ * app/v/[id]). A spot's sticker opens the web app's start, to sign up.
+ */
+export function stickerUrl(code: string, venueId?: string | null): URL {
+  const url = new URL(venueId ? `/v/${venueId}` : "/", WEB_APP_URL);
   url.searchParams.set("src", `s-${code}`);
   return url;
 }

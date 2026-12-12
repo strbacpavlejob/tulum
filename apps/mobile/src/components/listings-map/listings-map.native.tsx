@@ -31,6 +31,7 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { DiscoverCard } from "../discover-card";
 import LoadingIndicator from "../loading-indicator";
 import SearchBox from "../search-box";
+import { VenueFocusChip } from "./venue-focus-chip";
 import { Skeleton } from "../ui/skeleton";
 
 const CARD_WIDTH = 300;
@@ -229,6 +230,8 @@ const ListingsMap = memo(() => {
   const showLoadingCards = mapGeneration === 0 || events === undefined;
   const showNoSearchResults =
     filter.title.trim().length > 0 && (listings?.length ?? 0) === 0;
+  const showNoVenueEvents =
+    Boolean(filter.venue) && (listings?.length ?? 0) === 0;
 
   const handleTagPress = useCallback(
     (tag: string) => {
@@ -300,6 +303,7 @@ const ListingsMap = memo(() => {
               }}
               pointerEvents="auto"
             >
+              <VenueFocusChip />
               {filterTags.map((tag) => (
                 <Pressable
                   key={tag}
@@ -361,13 +365,15 @@ const ListingsMap = memo(() => {
               renderItem={renderSkeletonItem}
               pointerEvents="none"
             />
-          ) : showNoSearchResults ? (
+          ) : showNoSearchResults || showNoVenueEvents ? (
             <View
               className="mx-4 items-center justify-center rounded-2xl border border-light-gray4 bg-light-background075 px-4 py-6 dark:border-dark-gray4 dark:bg-dark-background075"
               pointerEvents="none"
             >
               <Text className="text-center text-sm font-medium text-light-gray12 dark:text-dark-gray12">
-                {t("noEventsMatchSearch")}
+                {showNoSearchResults
+                  ? t("noEventsMatchSearch")
+                  : t("noVenueEvents")}
               </Text>
             </View>
           ) : listings?.length ? (

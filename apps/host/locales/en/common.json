@@ -1050,11 +1050,14 @@
         "hookUses": {
           "anywhere": "Anywhere: the capybara knows something",
           "handout": "Cards at stops and faculties, before the night out",
-          "mirror": "A venue's bathroom mirror"
+          "mirror": "A venue's bathroom mirror",
+          "door": "A venue's entrance door"
         },
         "headline": "Headline",
         "subline": "Second line",
-        "mascot": "Capybara"
+        "mascot": "Capybara",
+        "venueLink": "Opens the event that's on at the venue and joins the guest to it, or, when none is on, the venue's events on the map.",
+        "spotLink": "Opens the web app's start, where the guest signs up."
       },
       "print": {
         "title": "Print",

@@ -1,5 +1,6 @@
 import { Platform } from "react-native";
 import { getDateRangeBounds } from "@/lib/date-range";
+import { addDays } from "date-fns";
 import { Event, EventPin, EventSummary, VenueContact } from "@/types/event";
 import { Filter } from "@/types/filter";
 import type { VenueType } from "@/types/filter";
@@ -223,6 +224,23 @@ export async function fetchActiveEvents(
     events: (data.events ?? []).map(mapActiveEventSummaryToEventSummary),
     pins: (data.pins ?? []).map(mapActiveEventPinToEventPin),
   };
+}
+
+/**
+ * A venue's events from now until `days` ahead, soonest first. The feed
+ * keeps an event until it ends, so one that is on is there too.
+ */
+export async function fetchVenueEvents(
+  venueId: string,
+  days: number,
+): Promise<EventSummary[]> {
+  const today = new Date();
+  const { events } = await fetchActiveEvents({
+    filter: { dateRange: { start: today, end: addDays(today, days) } },
+  });
+  return events
+    .filter((event) => event.venueId === venueId)
+    .sort((a, b) => Date.parse(a.date) - Date.parse(b.date));
 }
 
 /** GET /events/active/:id answered 404 (or 400 for an id that isn't one). */
