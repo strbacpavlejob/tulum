@@ -1022,11 +1022,16 @@
       "errorDescription": "Proveri vezu i pokušaj ponovo."
     },
     "stickersPage": {
-      "description": "QR nalepnice za lokale, sa „tulum × lokal”, i za mesta kao što su fakulteti i stanice. Svaki kod broji goste koje dovede: ko se prijavi posle skeniranja, dobija prvi izvor s- i kod. Ovu stranicu vide samo administratori Tuluma.",
+      "description": "QR nalepnice za lokale, sa „tulum × lokal”, i nalepnice i plakati za mesta kao što su fakulteti i stanice. Svaki kod broji goste koje dovede: ko se prijavi posle skeniranja, dobija prvi izvor s- i kod. Ovu stranicu vide samo administratori Tuluma.",
       "adminOnlyTitle": "Samo za administratore",
       "adminOnlyDescription": "Nalepnice prikazuju sve lokale na Tulumu, pa ih prave samo administratori Tuluma.",
       "errorTitle": "Lokali nisu učitani",
       "errorDescription": "Proveri vezu i pokušaj ponovo.",
+      "kinds": {
+        "label": "Šta praviš",
+        "sticker": "Nalepnica",
+        "poster": "Plakat"
+      },
       "venue": {
         "title": "Lokal",
         "description": "Na nalepnici piše „tulum × lokal”, a kapibara je ona za vrstu lokala. Bez lokala praviš nalepnicu za fakultet, stanicu ili nekog iz ekipe na ulici.",
@@ -1061,22 +1066,38 @@
         "venueLink": "Otvara događaj koji je u toku u lokalu i prijavljuje gosta na njega, a kad nijedan nije u toku, događaje lokala na mapi.",
         "spotLink": "Otvara početak veb aplikacije, gde se gost registruje."
       },
+      "poster": {
+        "title": "Plakat",
+        "description": "Za oglasnu tablu na fakultetu: kod i rečenice. Kapibare, tri koraka iz aplikacije i poziv na skeniranje su na jeziku rečenica.",
+        "codeHint": "Jedan kod po tabli, npr. etf-tabla za oglasnu tablu ETF-a, da se njene prijave broje odvojeno od nalepnica. Ko se prijavi posle skeniranja, dobija prvi izvor s- i kod.",
+        "hookUses": {
+          "campus": "Oglasna tabla na fakultetu",
+          "tonight": "Isto kao na nalepnici za vrata, da idu zajedno",
+          "exams": "Drsko, za ispitni rok"
+        }
+      },
       "print": {
         "title": "Štampa",
         "description": "Odštampaj odmah ili u dijalogu za štampu sačuvaj PDF.",
         "layout": "Raspored",
         "layouts": {
           "sheet": "A4 strana: 12 nalepnica za sečenje",
-          "shop": "Štamparija: jedna nalepnica po strani, 3 mm napusta"
+          "shop": "Štamparija: jedna nalepnica po strani, 3 mm napusta",
+          "a4": "A4 plakat",
+          "a3": "A3 plakat, za kopirnicu"
         },
         "print": "Štampaj ili sačuvaj PDF",
         "downloadQr": "Preuzmi QR kod (SVG)",
-        "hint": "Ostavi razmeru na 100%. PDF za štampariju ima strane od 66 × 74 mm; nalepnica se seče na 60 × 68 mm."
+        "hint": "Ostavi razmeru na 100%. PDF za štampariju ima strane od 66 × 74 mm; nalepnica se seče na 60 × 68 mm.",
+        "tabs": "Listići za otcepljivanje sa QR kodom",
+        "posterHint": "Ostavi razmeru na 100%. Plakat je 7 mm udaljen od ivica papira, pa ga svaki štampač odštampa celog. Sa listićima, iseci između njih do isprekidane linije."
       },
       "preview": {
         "title": "Pregled",
         "description": "60 × 68 mm, kao odštampana.",
-        "empty": "Izaberi lokal ili upiši kod da vidiš nalepnicu."
+        "empty": "Izaberi lokal ili upiši kod da vidiš nalepnicu.",
+        "posterDescription": "A4, umanjeno. A3 je isti plakat, samo veći.",
+        "posterEmpty": "Upiši kod da vidiš plakat, npr. etf-tabla."
       }
     },
     "venuePicker": {

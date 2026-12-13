@@ -50,8 +50,15 @@ one.
   admins): one code per venue (`v-{name}`, with "tulum × {venue}" and the
   capybara for its type) or per spot (`etf`), a hook in Serbian, English or
   Russian (for anywhere, hand-outs, a venue's bathroom mirror or its entrance
-  door), printed as an A4 sheet of 12 or a print shop PDF with 3 mm bleed. QR
-  codes always open the production web app. A venue's opens
+  door), printed as an A4 sheet of 12 or a print shop PDF with 3 mm bleed. The
+  same page makes a notice-board poster for faculties: its own code (such as
+  `etf-tabla`, so its sign-ups count apart from the stickers'), a line of its
+  own (for a faculty's board, the door sticker's, or a cheeky one for exam
+  season), the app's three steps with its welcome screens' capybaras and the QR
+  code, on A4 or A3 for a copy shop. It keeps 7 mm from the paper's edges, so
+  any printer prints it whole, and can have tear-off tabs that carry the QR
+  code.
+  QR codes always open the production web app. A venue's opens
   `https://mobile.tulum-app.com/v/{venueId}?src=s-{code}` (`app/v/[id]`): when
   one of the venue's events is on (from 5 minutes before its start, as
   Matches opens), the guest goes on to that event's page and joins it, at once

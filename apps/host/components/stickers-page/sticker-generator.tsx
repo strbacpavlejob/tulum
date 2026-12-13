@@ -1,7 +1,13 @@
 "use client";
 
 import { useState } from "react";
-import { IconCopy, IconDownload, IconPrinter } from "@tabler/icons-react";
+import {
+  IconChalkboard,
+  IconCopy,
+  IconDownload,
+  IconPrinter,
+  IconSticker,
+} from "@tabler/icons-react";
 import { useTranslation } from "react-i18next";
 import { toast } from "sonner";
 import { VenuePicker } from "@/components/common/venue-picker";
@@ -23,11 +29,16 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
+import { Switch } from "@/components/ui/switch";
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
 import type { Venue, VenueType } from "@/lib/types/database";
+import { cn } from "@/lib/utils";
+import { Poster } from "./poster";
 import { qrSvgFile } from "./qr-code";
 import { Sticker } from "./sticker";
 import {
+  POSTER_HOOK_USES,
+  POSTER_HOOKS,
   STICKER_CODE,
   STICKER_HOOK_USES,
   STICKER_HOOKS,
@@ -37,18 +48,34 @@ import {
   venueCode,
   type StickerLanguage,
 } from "./sticker-copy";
-import { StickerPrint, type StickerLayout } from "./sticker-print";
+import {
+  PosterPrint,
+  StickerPrint,
+  type PosterLayout,
+  type StickerLayout,
+} from "./sticker-print";
 
 const VENUE_TYPES = Object.keys(STICKER_MASCOTS) as VenueType[];
 
+/** A sticker, or a poster for a notice board. */
+type Kind = "sticker" | "poster";
+const KINDS = [
+  { kind: "sticker", Icon: IconSticker },
+  { kind: "poster", Icon: IconChalkboard },
+] as const;
+const HOOKS = { sticker: STICKER_HOOKS, poster: POSTER_HOOKS };
+const HOOK_USES = { sticker: STICKER_HOOK_USES, poster: POSTER_HOOK_USES };
+
 /**
- * Makes a venue's stickers, or a spot's: pick the venue (its code and
- * capybara follow), the language and hook, then print an A4 sheet or a
- * print shop's PDF. The QR code opens the web app tagged s-<code>, which
- * becomes the first source of the guests who sign up from it.
+ * Makes a venue's stickers or a spot's, or a poster for a notice board: pick
+ * the venue (its code and capybara follow), the language and hook, then
+ * print an A4 sheet of stickers or a print shop's PDF, or the poster on A4
+ * or A3. The QR code opens the web app tagged s-<code>, which becomes the
+ * first source of the guests who sign up from it.
  */
 export function StickerGenerator({ venues }: { venues: Venue[] }) {
   const { t } = useTranslation();
+  const [kind, setKind] = useState<Kind>("sticker");
   const [venue, setVenue] = useState<Venue | null>(null);
   const [code, setCode] = useState("");
   const [language, setLanguage] = useState<StickerLanguage>("sr");
@@ -57,18 +84,22 @@ export function StickerGenerator({ venues }: { venues: Venue[] }) {
   const [subline, setSubline] = useState(STICKER_HOOKS.sr[0].subline);
   const [mascot, setMascot] = useState<VenueType>("bar");
   const [layout, setLayout] = useState<StickerLayout>("sheet");
+  const [posterLayout, setPosterLayout] = useState<PosterLayout>("a4");
+  const [tabs, setTabs] = useState(true);
   const copy = (key: string) => `dashboard.stickersPage.${key}`;
+  const poster = kind === "poster";
 
   const validCode = STICKER_CODE.test(code);
   const link = stickerUrl(code, venue?.id).href;
-  const content = {
+  const shared = {
     headline,
     subline,
     venueName: venue?.name ?? null,
-    mascot: STICKER_MASCOTS[mascot],
     code,
     venueId: venue?.id ?? null,
   };
+  const stickerContent = { ...shared, mascot: STICKER_MASCOTS[mascot] };
+  const posterContent = { ...shared, language, tabs };
 
   const pickVenue = (next: Venue | null) => {
     setVenue(next);
@@ -79,11 +110,21 @@ export function StickerGenerator({ venues }: { venues: Venue[] }) {
   };
 
   // A language or hook brings its lines back, over any edits.
-  const pickHook = (nextLanguage: StickerLanguage, index: number) => {
+  const pickHook = (
+    nextLanguage: StickerLanguage,
+    index: number,
+    nextKind = kind,
+  ) => {
     setLanguage(nextLanguage);
     setHook(index);
-    setHeadline(STICKER_HOOKS[nextLanguage][index].headline);
-    setSubline(STICKER_HOOKS[nextLanguage][index].subline);
+    setHeadline(HOOKS[nextKind][nextLanguage][index].headline);
+    setSubline(HOOKS[nextKind][nextLanguage][index].subline);
+  };
+
+  // A poster has lines of its own, for a notice board.
+  const pickKind = (next: Kind) => {
+    setKind(next);
+    pickHook(language, 0, next);
   };
 
   const copyLink = async () => {
@@ -106,8 +147,32 @@ export function StickerGenerator({ venues }: { venues: Venue[] }) {
   };
 
   return (
-    <div className="grid gap-4 lg:grid-cols-[minmax(0,1fr)_auto] lg:items-start">
+    // One column on phones that the previews can't widen, two from lg.
+    <div className="grid grid-cols-[minmax(0,1fr)] gap-4 lg:grid-cols-[minmax(0,1fr)_auto] lg:items-start">
       <div className="flex min-w-0 flex-col gap-4">
+        <ToggleGroup
+          type="single"
+          variant="outline"
+          size="lg"
+          value={kind}
+          onValueChange={(value) => {
+            if (value) pickKind(value as Kind);
+          }}
+          aria-label={t(copy("kinds.label"))}
+          className="self-start"
+        >
+          {KINDS.map(({ kind: item, Icon }) => (
+            <ToggleGroupItem
+              key={item}
+              value={item}
+              className="data-[state=on]:border-primary data-[state=on]:bg-primary/10 data-[state=on]:text-primary px-5"
+            >
+              <Icon />
+              {t(copy(`kinds.${item}`))}
+            </ToggleGroupItem>
+          ))}
+        </ToggleGroup>
+
         <Card>
           <CardHeader>
             <CardTitle>{t(copy("venue.title"))}</CardTitle>
@@ -128,8 +193,8 @@ export function StickerGenerator({ venues }: { venues: Venue[] }) {
 
         <Card>
           <CardHeader>
-            <CardTitle>{t(copy("sticker.title"))}</CardTitle>
-            <CardDescription>{t(copy("sticker.description"))}</CardDescription>
+            <CardTitle>{t(copy(`${kind}.title`))}</CardTitle>
+            <CardDescription>{t(copy(`${kind}.description`))}</CardDescription>
           </CardHeader>
           <CardContent className="flex flex-col gap-5 text-sm">
             <div className="flex flex-col gap-2">
@@ -140,7 +205,7 @@ export function StickerGenerator({ venues }: { venues: Venue[] }) {
                 onChange={(event) =>
                   setCode(event.target.value.trim().toLowerCase())
                 }
-                placeholder="etf"
+                placeholder={poster ? "etf-tabla" : "etf"}
                 aria-invalid={code !== "" && !validCode}
                 className="max-w-xs font-mono"
               />
@@ -150,7 +215,7 @@ export function StickerGenerator({ venues }: { venues: Venue[] }) {
                 </p>
               ) : (
                 <p className="text-muted-foreground">
-                  {t(copy("sticker.codeHint"))}
+                  {t(copy(`${kind}.codeHint`))}
                 </p>
               )}
               {validCode ? (
@@ -204,7 +269,7 @@ export function StickerGenerator({ venues }: { venues: Venue[] }) {
                 value={String(hook)}
                 onValueChange={(value) => pickHook(language, Number(value))}
               >
-                {STICKER_HOOKS[language].map((item, index) => (
+                {HOOKS[kind][language].map((item, index) => (
                   <div key={item.headline} className="flex items-start gap-2">
                     <RadioGroupItem
                       value={String(index)}
@@ -217,9 +282,7 @@ export function StickerGenerator({ venues }: { venues: Venue[] }) {
                     >
                       <span className="font-medium">{item.headline}</span>
                       <span className="text-muted-foreground text-xs">
-                        {t(
-                          copy(`sticker.hookUses.${STICKER_HOOK_USES[index]}`),
-                        )}
+                        {t(copy(`${kind}.hookUses.${HOOK_USES[kind][index]}`))}
                       </span>
                     </Label>
                   </div>
@@ -246,33 +309,35 @@ export function StickerGenerator({ venues }: { venues: Venue[] }) {
                 <Input
                   id="sticker-subline"
                   value={subline}
-                  maxLength={50}
+                  maxLength={poster ? 60 : 50}
                   onChange={(event) => setSubline(event.target.value)}
                 />
               </div>
             </div>
 
-            <div className="flex flex-col gap-2">
-              <Label>{t(copy("sticker.mascot"))}</Label>
-              <Select
-                value={mascot}
-                onValueChange={(value) => setMascot(value as VenueType)}
-              >
-                <SelectTrigger
-                  className="w-60"
-                  aria-label={t(copy("sticker.mascot"))}
+            {poster ? null : (
+              <div className="flex flex-col gap-2">
+                <Label>{t(copy("sticker.mascot"))}</Label>
+                <Select
+                  value={mascot}
+                  onValueChange={(value) => setMascot(value as VenueType)}
                 >
-                  <SelectValue />
-                </SelectTrigger>
-                <SelectContent>
-                  {VENUE_TYPES.map((item) => (
-                    <SelectItem key={item} value={item}>
-                      {t(`venueDialog.types.${item}`)}
-                    </SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
-            </div>
+                  <SelectTrigger
+                    className="w-60"
+                    aria-label={t(copy("sticker.mascot"))}
+                  >
+                    <SelectValue />
+                  </SelectTrigger>
+                  <SelectContent>
+                    {VENUE_TYPES.map((item) => (
+                      <SelectItem key={item} value={item}>
+                        {t(`venueDialog.types.${item}`)}
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+              </div>
+            )}
           </CardContent>
         </Card>
 
@@ -282,25 +347,59 @@ export function StickerGenerator({ venues }: { venues: Venue[] }) {
             <CardDescription>{t(copy("print.description"))}</CardDescription>
           </CardHeader>
           <CardContent className="flex flex-col gap-3 text-sm">
-            <Select
-              value={layout}
-              onValueChange={(value) => setLayout(value as StickerLayout)}
-            >
-              <SelectTrigger
-                className="w-full max-w-md"
-                aria-label={t(copy("print.layout"))}
+            {poster ? (
+              <>
+                <Select
+                  value={posterLayout}
+                  onValueChange={(value) =>
+                    setPosterLayout(value as PosterLayout)
+                  }
+                >
+                  <SelectTrigger
+                    className="w-full max-w-md"
+                    aria-label={t(copy("print.layout"))}
+                  >
+                    <SelectValue />
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="a4">
+                      {t(copy("print.layouts.a4"))}
+                    </SelectItem>
+                    <SelectItem value="a3">
+                      {t(copy("print.layouts.a3"))}
+                    </SelectItem>
+                  </SelectContent>
+                </Select>
+                <div className="flex items-center gap-2">
+                  <Switch
+                    id="poster-tabs"
+                    checked={tabs}
+                    onCheckedChange={setTabs}
+                  />
+                  <Label htmlFor="poster-tabs">{t(copy("print.tabs"))}</Label>
+                </div>
+              </>
+            ) : (
+              <Select
+                value={layout}
+                onValueChange={(value) => setLayout(value as StickerLayout)}
               >
-                <SelectValue />
-              </SelectTrigger>
-              <SelectContent>
-                <SelectItem value="sheet">
-                  {t(copy("print.layouts.sheet"))}
-                </SelectItem>
-                <SelectItem value="shop">
-                  {t(copy("print.layouts.shop"))}
-                </SelectItem>
-              </SelectContent>
-            </Select>
+                <SelectTrigger
+                  className="w-full max-w-md"
+                  aria-label={t(copy("print.layout"))}
+                >
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="sheet">
+                    {t(copy("print.layouts.sheet"))}
+                  </SelectItem>
+                  <SelectItem value="shop">
+                    {t(copy("print.layouts.shop"))}
+                  </SelectItem>
+                </SelectContent>
+              </Select>
+            )}
             <div className="flex flex-wrap gap-2">
               <Button disabled={!validCode} onClick={() => window.print()}>
                 <IconPrinter />
@@ -315,7 +414,9 @@ export function StickerGenerator({ venues }: { venues: Venue[] }) {
                 {t(copy("print.downloadQr"))}
               </Button>
             </div>
-            <p className="text-muted-foreground">{t(copy("print.hint"))}</p>
+            <p className="text-muted-foreground">
+              {t(copy(poster ? "print.posterHint" : "print.hint"))}
+            </p>
           </CardContent>
         </Card>
       </div>
@@ -323,22 +424,46 @@ export function StickerGenerator({ venues }: { venues: Venue[] }) {
       <Card className="lg:sticky lg:top-4">
         <CardHeader>
           <CardTitle>{t(copy("preview.title"))}</CardTitle>
-          <CardDescription>{t(copy("preview.description"))}</CardDescription>
+          <CardDescription>
+            {t(
+              copy(
+                poster ? "preview.posterDescription" : "preview.description",
+              ),
+            )}
+          </CardDescription>
         </CardHeader>
         <CardContent className="flex justify-center">
-          {validCode ? (
-            <div className="[zoom:1.2] sm:[zoom:1.5]">
-              <Sticker {...content} className="rounded-[3mm] shadow-lg" />
+          {validCode && poster ? (
+            // Scaled to its card: on a phone, beside the sidebar, and in
+            // the second column from lg.
+            <div className="[zoom:0.29] min-[360px]:[zoom:0.34] sm:[zoom:0.5] md:[zoom:0.45] lg:[zoom:0.4] xl:[zoom:0.5]">
+              <Poster {...posterContent} className="rounded-[2mm] shadow-lg" />
+            </div>
+          ) : validCode ? (
+            <div className="[zoom:1] min-[360px]:[zoom:1.2] sm:[zoom:1.5]">
+              <Sticker
+                {...stickerContent}
+                className="rounded-[3mm] shadow-lg"
+              />
             </div>
           ) : (
-            <div className="text-muted-foreground flex h-[102mm] w-[90mm] max-w-full items-center justify-center rounded-lg border border-dashed p-6 text-center text-sm">
-              {t(copy("preview.empty"))}
+            <div
+              className={cn(
+                "text-muted-foreground flex max-w-full items-center justify-center rounded-lg border border-dashed p-6 text-center text-sm",
+                poster ? "aspect-[210/297] w-[105mm]" : "h-[102mm] w-[90mm]",
+              )}
+            >
+              {t(copy(poster ? "preview.posterEmpty" : "preview.empty"))}
             </div>
           )}
         </CardContent>
       </Card>
 
-      {validCode ? <StickerPrint content={content} layout={layout} /> : null}
+      {validCode && poster ? (
+        <PosterPrint content={posterContent} layout={posterLayout} />
+      ) : validCode ? (
+        <StickerPrint content={stickerContent} layout={layout} />
+      ) : null}
     </div>
   );
 }

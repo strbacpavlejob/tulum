@@ -5,7 +5,7 @@ import { qrCode } from "./qr-code";
 import { stickerUrl } from "./sticker-copy";
 
 // The Instagram posts' typeface, with the letters Serbian and Russian need.
-const nunito = Nunito({
+export const nunito = Nunito({
   subsets: ["latin", "latin-ext", "cyrillic"],
   weight: ["700", "800", "900"],
 });
