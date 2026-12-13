@@ -77,6 +77,135 @@ export const STICKER_HOOK_USES = [
   "door",
 ] as const;
 
+/**
+ * The poster's lines, three per language: one for a faculty's notice board,
+ * the door sticker's, and a cheeky one for exam season.
+ */
+export const POSTER_HOOKS: Record<StickerLanguage, StickerHook[]> = {
+  sr: [
+    {
+      headline: "Možda vas deli samo jedan izlazak",
+      subline: "Otkrij najbolje žurke, izađi i upoznaj nekog novog.",
+    },
+    {
+      headline: "Šta ako je baš večeras?",
+      subline: "Skeniraj i upoznaj ljude oko sebe.",
+    },
+    {
+      headline: "Ispiti mogu da čekaju. Žurka ne može.",
+      subline: "Vidi šta ima večeras i ko sve ide.",
+    },
+  ],
+  en: [
+    {
+      headline: "Same classes. Same party?",
+      subline: "Find out who else is going before you head out.",
+    },
+    {
+      headline: "What if tonight's the night?",
+      subline: "Scan and meet the people around you.",
+    },
+    {
+      headline: "Exams can wait. Tonight can't.",
+      subline: "See what's on tonight and who's going.",
+    },
+  ],
+  ru: [
+    {
+      headline: "Те же пары. Та же тусовка?",
+      subline: "Узнай, кто ещё идёт, прежде чем выйти.",
+    },
+    {
+      headline: "А что, если именно сегодня?",
+      subline: "Сканируй и знакомься с теми, кто рядом.",
+    },
+    {
+      headline: "Сессия подождёт. Тусовка\u00a0— нет.",
+      subline: "Смотри, что сегодня в городе и кто идёт.",
+    },
+  ],
+};
+
+/** Where each poster line fits, in POSTER_HOOKS order. */
+export const POSTER_HOOK_USES = ["campus", "tonight", "exams"] as const;
+
+export interface PosterStep {
+  title: string;
+  body: string;
+}
+
+/** What a poster says besides its lines, in the poster's language. */
+export interface PosterCopy {
+  /** Find, swipe, match: the app's welcome screens, said to one person. */
+  steps: [PosterStep, PosterStep, PosterStep];
+  /** Beside the QR code. */
+  scan: string;
+  /** The badge over the call to scan. */
+  free: string;
+  /** Under the web app's address. */
+  noInstall: string;
+}
+
+export const POSTER_COPY: Record<StickerLanguage, PosterCopy> = {
+  sr: {
+    steps: [
+      {
+        title: "Pronađi žurku",
+        body: "Klubovi, barovi i svirke u blizini, sve na jednoj mapi.",
+      },
+      {
+        title: "Svajpuj one koji su tu",
+        body: "Na događaju si? Svajpuj ljude koji su takođe tu.",
+      },
+      {
+        title: "Meč",
+        body: "Imaš meč? Razmenite par poruka i nastavite priču uživo.",
+      },
+    ],
+    scan: "Skeniraj i pridruži se",
+    free: "Besplatno",
+    noInstall: "Radi u browseru, bez instaliranja.",
+  },
+  en: {
+    steps: [
+      {
+        title: "Find the party",
+        body: "Clubs, bars, gigs and parties near you, all on one map.",
+      },
+      {
+        title: "Swipe on who's there",
+        body: "At the event? Swipe on the people who are there too.",
+      },
+      {
+        title: "Match & meet IRL",
+        body: "Matched? Say hi and find each other.",
+      },
+    ],
+    scan: "Scan to join",
+    free: "Free",
+    noInstall: "Works in your browser, nothing to install.",
+  },
+  ru: {
+    steps: [
+      {
+        title: "Найди тусовку",
+        body: "Клубы, бары и концерты рядом — всё на одной карте.",
+      },
+      {
+        title: "Свайпай тех, кто здесь",
+        body: "Ты на событии? Свайпай тех, кто тоже здесь.",
+      },
+      {
+        title: "Матч — и вживую",
+        body: "Есть матч? Напиши, и найдите друг друга.",
+      },
+    ],
+    scan: "Сканируй и присоединяйся",
+    free: "Бесплатно",
+    noInstall: "Работает в браузере, ничего не нужно устанавливать.",
+  },
+};
+
 /** The capybaras from the Instagram posts, one per venue type. */
 export const STICKER_MASCOTS: Record<VenueType, string> = {
   bar: "/images/stickers/mascot-bar.webp",

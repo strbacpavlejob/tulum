@@ -1020,11 +1020,16 @@
       "errorDescription": "Check your connection and try again."
     },
     "stickersPage": {
-      "description": "QR stickers for venues, with \"tulum × venue\", and for spots such as faculties and stops. Each code counts the guests it brings: whoever signs up after scanning gets the first source s- plus the code. Only Tulum admins see this page.",
+      "description": "QR stickers for venues, with \"tulum × venue\", and stickers and posters for spots such as faculties and stops. Each code counts the guests it brings: whoever signs up after scanning gets the first source s- plus the code. Only Tulum admins see this page.",
       "adminOnlyTitle": "Admins only",
       "adminOnlyDescription": "Stickers list every venue on Tulum, so only Tulum admins make them.",
       "errorTitle": "The venues didn't load",
       "errorDescription": "Check your connection and try again.",
+      "kinds": {
+        "label": "What to make",
+        "sticker": "Sticker",
+        "poster": "Poster"
+      },
       "venue": {
         "title": "Venue",
         "description": "The sticker says \"tulum × venue\", with the capybara for the venue's type. With no venue, it's a sticker for a faculty, a stop or someone on the street team.",
@@ -1059,22 +1064,38 @@
         "venueLink": "Opens the event that's on at the venue and joins the guest to it, or, when none is on, the venue's events on the map.",
         "spotLink": "Opens the web app's start, where the guest signs up."
       },
+      "poster": {
+        "title": "Poster",
+        "description": "For a faculty's notice board: the code and the lines. The capybaras, the app's three steps and the call to scan come in the lines' language.",
+        "codeHint": "One code per board, e.g. etf-tabla for ETF's notice board, so its sign-ups count apart from the stickers'. Guests who sign up after scanning it get the first source s- plus the code.",
+        "hookUses": {
+          "campus": "A faculty's notice board",
+          "tonight": "The door sticker's line, so the two go together",
+          "exams": "Cheeky, for exam season"
+        }
+      },
       "print": {
         "title": "Print",
         "description": "Print straight away, or save a PDF from the print dialog.",
         "layout": "Layout",
         "layouts": {
           "sheet": "A4 page: 12 stickers to cut out",
-          "shop": "Print shop: one sticker per page, 3 mm bleed"
+          "shop": "Print shop: one sticker per page, 3 mm bleed",
+          "a4": "A4 poster",
+          "a3": "A3 poster, for a copy shop"
         },
         "print": "Print or save as PDF",
         "downloadQr": "Download the QR code (SVG)",
-        "hint": "Keep the scale at 100%. The print shop's PDF has 66 × 74 mm pages; the sticker is cut at 60 × 68 mm."
+        "hint": "Keep the scale at 100%. The print shop's PDF has 66 × 74 mm pages; the sticker is cut at 60 × 68 mm.",
+        "tabs": "Tear-off tabs with the QR code",
+        "posterHint": "Keep the scale at 100%. The poster stays 7 mm clear of the paper's edges, so any printer prints it whole. With tabs, cut between them up to the dashed line."
       },
       "preview": {
         "title": "Preview",
         "description": "60 × 68 mm, as printed.",
-        "empty": "Pick a venue or type a code to see the sticker."
+        "empty": "Pick a venue or type a code to see the sticker.",
+        "posterDescription": "A4, scaled down. A3 prints the same poster, larger.",
+        "posterEmpty": "Type a code to see the poster, e.g. etf-tabla."
       }
     },
     "venuePicker": {
