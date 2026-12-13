@@ -79,7 +79,8 @@ export const STICKER_HOOK_USES = [
 
 /**
  * The poster's lines, three per language: one for a faculty's notice board,
- * the door sticker's, and a cheeky one for exam season.
+ * the door sticker's, and a cheeky one for exam season. A no-break space
+ * ( ) keeps words that belong together on one line.
  */
 export const POSTER_HOOKS: Record<StickerLanguage, StickerHook[]> = {
   sr: [
@@ -98,8 +99,8 @@ export const POSTER_HOOKS: Record<StickerLanguage, StickerHook[]> = {
   ],
   en: [
     {
-      headline: "Same classes. Same party?",
-      subline: "Find out who else is going before you head out.",
+      headline: "Maybe you're just one night out away",
+      subline: "Find the best parties, go out and meet someone new.",
     },
     {
       headline: "What if tonight's the night?",
@@ -112,8 +113,8 @@ export const POSTER_HOOKS: Record<StickerLanguage, StickerHook[]> = {
   ],
   ru: [
     {
-      headline: "Те же пары. Та же тусовка?",
-      subline: "Узнай, кто ещё идёт, прежде чем выйти.",
+      headline: "Возможно, вас разделяет всего один вечер",
+      subline: "Найди лучшие тусовки, выходи и знакомься с новыми людьми.",
     },
     {
       headline: "А что, если именно сегодня?",
@@ -177,8 +178,8 @@ export const POSTER_COPY: Record<StickerLanguage, PosterCopy> = {
         body: "At the event? Swipe on the people who are there too.",
       },
       {
-        title: "Match & meet IRL",
-        body: "Matched? Say hi and find each other.",
+        title: "Match",
+        body: "Matched? Swap a few messages and pick it up in person.",
       },
     ],
     scan: "Scan to join",
@@ -196,8 +197,8 @@ export const POSTER_COPY: Record<StickerLanguage, PosterCopy> = {
         body: "Ты на событии? Свайпай тех, кто тоже здесь.",
       },
       {
-        title: "Матч — и вживую",
-        body: "Есть матч? Напиши, и найдите друг друга.",
+        title: "Матч",
+        body: "Есть матч? Обменяйтесь парой сообщений и продолжите вживую.",
       },
     ],
     scan: "Сканируй и присоединяйся",
