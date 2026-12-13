@@ -80,7 +80,7 @@ export const STICKER_HOOK_USES = [
 /**
  * The poster's lines, three per language: one for a faculty's notice board,
  * the door sticker's, and a cheeky one for exam season. A no-break space
- * ( ) keeps words that belong together on one line.
+ * (\u00a0) keeps words that belong together on one line.
  */
 export const POSTER_HOOKS: Record<StickerLanguage, StickerHook[]> = {
   sr: [
@@ -99,8 +99,8 @@ export const POSTER_HOOKS: Record<StickerLanguage, StickerHook[]> = {
   ],
   en: [
     {
-      headline: "Maybe you're just one night out away",
-      subline: "Find the best parties, go out and meet someone new.",
+      headline: "Maybe you're just one night\u00a0out away",
+      subline: "Find the best parties, go\u00a0out and meet someone new.",
     },
     {
       headline: "What if tonight's the night?",
