@@ -1,5 +1,6 @@
 import { Injectable, Logger } from '@nestjs/common';
 import { InstagramGraphService } from '../instagram-posts/instagram-graph.service';
+import { publishDelay } from '../instagram-posts/instagram-publish-delay';
 import { R2Service } from '../r2/r2.service';
 import { RedisService } from '../redis/redis.service';
 import {
@@ -673,8 +674,14 @@ export class SocialVideosService {
       }
       const rendered = result.video;
       await this.recordRendered(video.id, theme, rendered, now);
+      // A few minutes after SOCIAL_VIDEO_PUBLISH_AT, a different few each
+      // day, like the posts and stories (instagram-publish-delay.ts).
+      const delayMinutes = publishDelay('reel')(video.videoDate);
       const publishAfter = new Date(
-        Math.max(rendered.window.publishAt.getTime(), now.getTime()),
+        Math.max(
+          rendered.window.publishAt.getTime() + delayMinutes * 60_000,
+          now.getTime(),
+        ),
       );
       if (config.instagram) {
         await this.history.addPublications(video.id, [

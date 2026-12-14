@@ -237,7 +237,7 @@ describe('buildCaption', () => {
   // Thursday 26 November, 18:05 in Belgrade.
   const window = postWindow(new Date('2026-11-26T17:05:00Z'));
 
-  it('asks for a send, lists the events with their venues tagged, asks which one, says how Tulum works and adds hashtags', () => {
+  it('asks for a send, lists the events with their venues, asks which one, says how Tulum works and adds hashtags', () => {
     const caption = buildCaption(
       'bars',
       [
@@ -245,6 +245,7 @@ describe('buildCaption', () => {
           id: 'a',
           title: 'Jazz Night',
           startsAt: '2026-11-27T19:00:00Z',
+          venueName: 'KPTM',
           instagramHandle: 'kptm.bar',
         }),
         event({
@@ -261,7 +262,7 @@ describe('buildCaption', () => {
         'SEND THIS TO WHOEVER PICKS THE BAR 🍸',
         'Bars in Belgrade this week 🍸 26 – 29 Nov',
         '',
-        '🍸 Fri 27 Nov · Jazz Night at @kptm.bar',
+        '🍸 Fri 27 Nov · Jazz Night at KPTM',
         '🍸 Sat 28 Nov · Quiz at Bar Central',
         '',
         "Made it to the last slide? Tell us which one you're going to 👇",
@@ -281,15 +282,14 @@ describe('buildCaption', () => {
           id: 'a',
           title: 'Tamburaši',
           group: 'taverns',
+          venueName: 'Kafana ?',
           instagramHandle: 'kafana.question.mark',
         }),
       ],
       window,
     );
     expect(caption).toContain('Taverns in Belgrade this week 🍺 26 – 29 Nov');
-    expect(caption).toContain(
-      '🍺 Fri 27 Nov · Tamburaši at @kafana.question.mark',
-    );
+    expect(caption).toContain('🍺 Fri 27 Nov · Tamburaši at Kafana ?');
     expect(caption).toContain('#tulumapp #kafana');
   });
 
@@ -378,20 +378,21 @@ describe('buildCaption', () => {
     }
   });
 
-  it("drops a title's own @ and #, so only the venues are tagged", () => {
+  it("tags nobody: drops a title's own @ and #, and names the venue, which its slide tags", () => {
     const caption = buildCaption(
       'week',
       [
         event({
           id: 'a',
           title: 'Night with @dj_x #party',
+          venueName: '@venue',
           instagramHandle: 'venue',
         }),
       ],
       window,
     );
-    expect(caption).toContain('Night with dj_x party at @venue');
-    expect(caption.match(/@/g)).toHaveLength(1);
+    expect(caption).toContain('Night with dj_x party at venue');
+    expect(caption).not.toContain('@');
   });
 
   it('writes Serbian and Russian, with a pin before each venue', () => {
@@ -400,6 +401,7 @@ describe('buildCaption', () => {
         id: 'a',
         title: 'Jazz Night',
         startsAt: '2026-11-27T19:00:00Z',
+        venueName: 'KPTM',
         instagramHandle: 'kptm.bar',
       }),
     ];
@@ -408,7 +410,7 @@ describe('buildCaption', () => {
         'POŠALJI ONOM KO BIRA BAR 🍸',
         'Barovi u Beogradu ove nedelje 🍸 26–29. nov',
         '',
-        '🍸 Pet 27. nov · Jazz Night 📍 @kptm.bar',
+        '🍸 Pet 27. nov · Jazz Night 📍 KPTM',
         '',
         'Kraj liste! Napiši u komentaru gde ideš 👇',
         '',
@@ -422,11 +424,11 @@ describe('buildCaption', () => {
       'ОТПРАВЬТЕ ТОМУ, КТО ГОВОРИТ, ЧТО ПОЙТИ НЕКУДА 👀',
       'На этой неделе в Белграде ✨ 26–29 нояб.',
       '',
-      '🍸 Пт, 27 нояб. · Jazz Night 📍 @kptm.bar',
+      '🍸 Пт, 27 нояб. · Jazz Night 📍 KPTM',
     ]);
   });
 
-  it("keeps within Instagram's 2,200 characters, 20 tags and 5 hashtags", () => {
+  it("keeps within Instagram's 2,200 characters and 5 hashtags, with no tags", () => {
     const events = Array.from({ length: 30 }, (_, i) =>
       event({
         id: `e${i}`,
@@ -436,7 +438,7 @@ describe('buildCaption', () => {
     );
     const caption = buildCaption('week', events, window);
     expect(caption.length).toBeLessThanOrEqual(2_200);
-    expect((caption.match(/@/g) ?? []).length).toBeLessThanOrEqual(20);
+    expect((caption.match(/@/g) ?? []).length).toBe(0);
     expect((caption.match(/#/g) ?? []).length).toBeLessThanOrEqual(5);
     expect(caption).toContain('tulum-app.com');
   });

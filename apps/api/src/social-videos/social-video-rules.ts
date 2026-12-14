@@ -53,10 +53,11 @@ export const VIDEO_THEMES: readonly VideoTheme[] = [
 
 /**
  * Which video goes out on which Belgrade weekday, unless
- * SOCIAL_VIDEO_SCHEDULE says otherwise; Sunday has none.
+ * SOCIAL_VIDEO_SCHEDULE says otherwise: three a week since Instagram warned
+ * the account for automated behaviour on 14 December 2026 (it had been six,
+ * Monday to Saturday, with culture, food and tonight's too).
  */
-export const DEFAULT_VIDEO_SCHEDULE =
-  'mon:week,tue:culture,wed:food,thu:bars,fri:clubs,sat:tonight';
+export const DEFAULT_VIDEO_SCHEDULE = 'mon:week,wed:bars,fri:clubs';
 
 /** The groups of venues a theme's events come from. */
 export const THEME_GROUPS: Record<VideoTheme, readonly EventGroup[]> = {

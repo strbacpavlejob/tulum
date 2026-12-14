@@ -217,7 +217,8 @@ export class InstagramGraphService {
   /**
    * Publishes a story: a container for its picture, then media_publish.
    * Instagram's API can't add stickers (a link, a poll), so the picture
-   * carries the call to action; the venue is mentioned.
+   * carries the call to action; the venue is mentioned when it is one the
+   * story may mention (INSTAGRAM_STORY_MENTIONS).
    */
   async publishStory(story: StoryImage): Promise<PublishResult> {
     const token = await this.currentToken();

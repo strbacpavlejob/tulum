@@ -453,17 +453,24 @@ const backgroundDone = (service: SocialVideosService) =>
 const settle = () => new Promise((resolve) => setImmediate(resolve));
 
 describe('SocialVideosService', () => {
-  // The defaults: the daily reel goes out without anyone's approval.
+  // The defaults: the daily reel goes out without anyone's approval. The
+  // tests were written for a reel Monday to Saturday at exactly 12:00; the
+  // default three a week are the rules' specs', and the delay has its own
+  // test.
   beforeEach(() => {
     for (const key of Object.keys(process.env)) {
       if (key.startsWith('SOCIAL_VIDEO_')) delete process.env[key];
     }
+    process.env.SOCIAL_VIDEO_SCHEDULE =
+      'mon:week,tue:culture,wed:food,thu:bars,fri:clubs,sat:tonight';
+    process.env.INSTAGRAM_PUBLISH_DELAY_MINUTES = '0';
   });
 
   afterEach(() => {
     for (const key of Object.keys(process.env)) {
       if (key.startsWith('SOCIAL_VIDEO_')) delete process.env[key];
     }
+    delete process.env.INSTAGRAM_PUBLISH_DELAY_MINUTES;
   });
 
   describe('the heartbeat', () => {
@@ -669,6 +676,21 @@ describe('SocialVideosService', () => {
       await service.tick(at('11:50'));
 
       expect(graph.createReelContainer).not.toHaveBeenCalled();
+    });
+
+    it("publishes the reel its day's delay after its time", async () => {
+      // 1 December's reel waits 12 of up to 20 minutes.
+      delete process.env.INSTAGRAM_PUBLISH_DELAY_MINUTES;
+      const { service, history, graph } = setup();
+      await service.tick(at('09:10'));
+      expect(history.publication('instagram')?.publishAfter).toBe(
+        at('12:12').toISOString(),
+      );
+
+      await service.tick(at('12:10'));
+      expect(graph.createReelContainer).not.toHaveBeenCalled();
+      await service.tick(at('12:20'));
+      expect(history.publication('instagram')?.status).toBe('published');
     });
 
     it('keeps polling a container Instagram is still processing, and keeps the file', async () => {

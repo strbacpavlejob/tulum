@@ -2,16 +2,18 @@
 
 The API promotes events on Tulum's Instagram account in three ways:
 
-- **Weekly posts:** the week's events as carousels, Monday to Friday
+- **Weekly posts:** the week's events as carousels, Monday to Saturday
   evenings. A carousel has a cover, one slide per event (its picture, title,
   day and time, venue and a capybara), a list slide with every event on it
   and a closing slide with tulum-app.com.
-- **Stories:** two or three events of the next 48 hours, three times a day,
-  one story per event ([Stories](#stories)).
+- **Stories:** one or two events of the next 48 hours, once a day, one
+  story per event ([Stories](#stories)).
 - **The New Year campaign:** carousels and stories of New Year's Eve's and
-  Day's events, every day from 3 December, more often as the night comes
-  closer, with the capybaras in Santa hats
+  Day's events from 3 December, with the capybaras in Santa hats
   ([New Year campaign](#new-year-campaign)).
+
+All of them stay within [how much the account publishes](#how-much-the-account-publishes),
+which Instagram's warning of 14 December 2026 set.
 
 They share a [publishing history](#publishing-history) in the database,
 so the weekly posts and the daily stories promote an event once: in a story
@@ -25,6 +27,59 @@ history, so a reel may show an event a story showed:
 All of them write in one language, Serbian unless `INSTAGRAM_LANGUAGE`
 says otherwise ([Language](#language)), and put the venues with the most
 Instagram followers first ([Venue followers](#venue-followers)).
+
+## How much the account publishes
+
+On Monday 14 December 2026 at 07:53 the Instagram app showed @tulum_app's
+owner "We suspect automated behavior on your account", warning that the
+account could be restricted or disabled. Nothing had posted overnight, and
+Meta's API had refused nothing. The account was three weeks old, with few
+followers. Everything on it goes through Meta's official API (no password
+or cookie logins anywhere), but Instagram judges what an account does, not
+the tool. From 9 December it had published 11 to 13 times a day (2
+carousels, 8 to 10 stories, 1 reel), always at the same minutes. Each day
+it also tagged or mentioned 19 to 23 venues, 79 different ones in a week,
+most of which didn't follow it. A carousel's venue got two notifications,
+its slide's tag and its caption's mention. Others posting 1 to 3 times a
+day through the official API (with Make.com) have had the same warning.
+Meta publishes no threshold.
+
+That morning the jobs were paused on Railway (`INSTAGRAM_POSTS_SCHEDULE`,
+`INSTAGRAM_STORIES_SCHEDULE`, `INSTAGRAM_NEW_YEAR_POSTS` and
+`INSTAGRAM_NEW_YEAR_STORIES` set to `off`, `SOCIAL_VIDEO_ENABLED` to
+`false`). Delete those variables to start again, once the lighter
+defaults below are deployed (before that, the old ones would run). From
+then on:
+
+- **About one feed post a day:** a weekly carousel, or on the campaign's
+  days its carousel instead ([the weekly post steps aside](#schedule)).
+- **3 or 4 stories a day:** the daily stories once at 17:00, of 1 or 2
+  events, and during the campaign 2 more at 19:00.
+- **Reels three times a week**, on Monday, Wednesday and Friday
+  ([social-videos.md](social-videos.md#settings)).
+- **One notification per venue:** a carousel tags a venue on its slide
+  and only names it in the caption. A story mentions no venue unless
+  `INSTAGRAM_STORY_MENTIONS` lists it: the venues' usernames separated by
+  commas (list the ones that follow @tulum_app), or `all`. A reel's
+  caption still @-mentions its 3 to 5 venues.
+- **Not at the same minute every day:** a slot goes out 0 to 20 minutes
+  after its time (`INSTAGRAM_PUBLISH_DELAY_MINUTES`, 0 to 30, 0 for
+  none). The delay comes from the slot's key (`instagram-publish-delay.ts`),
+  so every run agrees on it. The cron ticks every five minutes (the reels'
+  every ten), so a story goes out at the first tick after its delay. The
+  weekly post's run waits its delay before it starts.
+- **At most 10 in any 24 hours** (`INSTAGRAM_DAILY_LIMIT`, 1 to 100):
+  carousels and stories check it before they publish
+  ([the limit](#api-use-and-the-publishing-limit)). Reels, three a week,
+  don't check it, but they count toward it.
+
+The plan is about 5 or 6 a day, and 8 on New Year's Eve, against 25
+before. Raise the numbers slowly once the account has followers and no
+new warning. Don't add a follow or like bot, or anything that logs in with
+the account's password: Meta's API can't follow anyone or list followers,
+so a follow-back bot (asked for on 27 November 2026) was left out. Keep
+venue DMs from the dashboard's Outreach page to a few a day, each written
+for its venue.
 
 ## Weekly posts
 
@@ -50,8 +105,16 @@ Instagram followers first ([Venue followers](#venue-followers)).
   makes 16 venues taverns, two of them with events ([scrapers](scrapers.md#venue-types-and-positions)).
   While there are fewer than 3 tavern events in its window, Saturday's run
   posts nothing (the log says "too few to post").
-- The cron runs at 18:05 Belgrade time and again every hour until 21:05. A
-  day's post goes out once: the runs after it find it recorded and stop.
+- The cron runs at 18:05 Belgrade time and again every hour until 21:05.
+  Each run waits the day's delay first, 0 to 20 minutes
+  ([why](#how-much-the-account-publishes)). A day's post goes out once: the
+  runs after it find it recorded and stop.
+- **On a day the [New Year campaign](#new-year-campaign) posts a carousel,
+  the weekly post steps aside** (outcome `campaign-day`; the log says
+  "steps aside"), so that the feed gets one post a day. With the campaign's
+  default days, from 15 December the weekly posts go out on Mondays,
+  Thursdays and Fridays; the culture, food and taverns events then appear
+  in Monday's week post.
 - `INSTAGRAM_POSTS_SCHEDULE` changes the days, e.g. `mon:week,fri:clubs`
   (kinds: `week`, `bars`, `taverns`, `clubs`, `food`, `culture`); `off`
   stops the posts.
@@ -135,9 +198,12 @@ lists and on the venues' own posts ([why](#where-the-caption-style-comes-from)):
   who can picture that person sends it more often than one asked to send
   it to "your crew", and sends are what brings a post to people who don't
   follow the account ([why](#what-the-social-media-skills-changed)).
-- A line per event with the venue's Instagram tagged. Each venue is also
-  tagged on its slide. Meta's docs don't say whether a carousel's slides
-  take user tags, so a slide whose tags are refused is posted untagged.
+- A line per event with its venue's name. The venue is tagged on its
+  event's slide; until 14 December 2026 the caption @-mentioned it as well,
+  which notified it twice ([why that stopped](#how-much-the-account-publishes)).
+  Meta's docs don't say whether a carousel's slides take user tags, so a
+  slide whose tags are refused is posted untagged; the slides of the first
+  posts showed the tags.
 - "Made it to the last slide? Tell us which one you're going to 👇". It
   asks for a comment, not a tag: Instagram ranks "tag a friend" asks down
   as engagement bait.
@@ -148,10 +214,10 @@ lists and on the venues' own posts ([why](#where-the-caption-style-comes-from)):
   and two more from its list (`HASHTAGS` in `instagram-post-rules.ts`),
   which move along each Monday, so that no set repeats on every post.
 
-It keeps within Instagram's limits: 2,200 characters, 20 @ tags and 5
-hashtags (Instagram has allowed 5 since December 2025; the API still took
-the first post's 8, but past 5 they may not count). A title's own @ and #
-are dropped, so only the venues are tagged.
+It keeps within Instagram's limits: 2,200 characters and 5 hashtags
+(Instagram has allowed 5 since December 2025; the API still took the first
+post's 8, but past 5 they may not count). A title's own @ and # are
+dropped, so the caption tags nobody.
 
 Each slide also has alt text, which screen readers read out and Instagram's
 search reads: the cover's heading and count ("Bars in Belgrade this week
@@ -212,7 +278,7 @@ and skills) and checked again, for what the first pass didn't change:
 
 Left as they are: the stories already follow what the skills ask of one
 that the API can make (one idea a frame, text below the top band, the
-venue mentioned); what else they ask for, stickers, polls, links and
+venue mentioned, until 14 December); what else they ask for, stickers, polls, links and
 reshares of a post, needs the app. Posting times stay until the account's
 insights can say when its audience is online: the token has no insights
 permission.
@@ -278,7 +344,9 @@ Looked at on 27 November 2026 through Apify:
   working shows in the logs as "set a new INSTAGRAM_ACCESS_TOKEN".
 - **Limits:** 50 posts a day through the API (one page says 100, and so
   does Tulum's account; stories and reels count too, a carousel once) and
-  400 containers a day. The busiest day, New Year's Eve, plans 25
+  400 containers a day. Tulum keeps to 10 in any 24 hours
+  (`INSTAGRAM_DAILY_LIMIT`, [why](#how-much-the-account-publishes)). The
+  busiest day, New Year's Eve, plans 8
   ([the campaign's API use](#api-use-and-the-publishing-limit)). Before
   publishing, a run reads the account's last 24 hours
   (`content_publishing_limit`, a free read): a weekly post that would go
@@ -290,22 +358,26 @@ Looked at on 27 November 2026 through Apify:
 
 ### When
 
-- At 10:00, 15:00 and 18:00 Belgrade time (`INSTAGRAM_STORIES_SCHEDULE`,
-  e.g. `9:30,13:00,18:00`; `off` stops them).
+- At 17:00 Belgrade time (`INSTAGRAM_STORIES_SCHEDULE`, e.g.
+  `9:30,13:00,18:00`; `off` stops them). Until 14 December 2026 they went
+  out at 10:00, 15:00 and 18:00
+  ([why that changed](#how-much-the-account-publishes)).
+- A slot goes out its delay after its time, 0 to 20 minutes, a different
+  delay each day (`INSTAGRAM_PUBLISH_DELAY_MINUTES`).
 - The cron looks every five minutes, so the times can change without a
-  deploy. A time's run (a *slot*) can go out until 45 minutes after it, which
-  also covers a restart during a deploy. A slot runs once: its record in
-  Redis (`instagram-stories:slot:<date>T<time>`) stops the later ticks, and
-  so does the history, should the record be lost.
+  deploy. A time's run (a *slot*) can go out until 45 minutes after it (after
+  its delay), which also covers a restart during a deploy. A slot runs once:
+  its record in Redis (`instagram-stories:slot:<date>T<time>`) stops the
+  later ticks, and so does the history, should the record be lost.
 - A slot whose run published nothing because Instagram or the database
-  failed is tried again 10 and 30 minutes after its time, then left until
-  the next slot. Only one story run publishes at a time, the New Year
-  campaign's carousels included (`instagram-stories:lock` in Redis); while
-  Redis doesn't answer, nothing is posted.
-- Near Instagram's publishing limit the daily stories give way first: a run
-  leaves 6 posts of the 24 hours for carousels, reels and the campaign's
-  stories, shows fewer stories when it must, and none at the limit (the slot
-  is then done, `over-budget`, and the log says `publishing-limit`).
+  failed is tried again 10 and 30 minutes after its time (after its delay),
+  then left until the next slot. Only one story run publishes at a time, the
+  New Year campaign's carousels included (`instagram-stories:lock` in
+  Redis); while Redis doesn't answer, nothing is posted.
+- Near the daily limit the daily stories give way first: a run leaves 2
+  posts of the 24 hours for the day's carousel and reel, shows fewer stories
+  when it must, and none at the limit (the slot is then done, `over-budget`,
+  and the log says `publishing-limit`).
 
 ### Which events
 
@@ -319,8 +391,9 @@ Looked at on 27 November 2026 through Apify:
 - **Not promoted yet:** an event in the history, from a story or a post, is
   left out, and so is another event with its title. With nothing left the
   slot is skipped: stories never repeat an event.
-- **How many:** two or three, at random each run (`INSTAGRAM_STORIES_EVENTS`:
-  `2-3`, or one number such as `3`; at most 10).
+- **How many:** one or two, at random each run (`INSTAGRAM_STORIES_EVENTS`:
+  `1-2`, or one number such as `3`; at most 10). It was two or three until
+  14 December 2026.
 - **Picked by followers, then at random, for variety:** never two events
   at one venue or with one title; each pick from a group (bars, taverns,
   clubs, food, culture) the run hasn't shown yet when there is one, and at
@@ -332,9 +405,9 @@ Looked at on 27 November 2026 through Apify:
   the chance of one with a single event. While no venue's followers are
   known, every venue ranks alike and the picks are at random.
 - **Supply:** a weekend has about 140 eligible events in 48 hours; weekdays
-  before Monday's scrape have 7 to 11 (26 November 2026). Nine stories a day
-  use the weekday ones up within a day or so, and the stories then skip
-  until the next scrape.
+  before Monday's scrape have 7 to 11 (26 November 2026). Nine stories a
+  day, as there were until 14 December, used the weekday ones up within a
+  day or so; one or two a day last.
 
 ### The picture
 
@@ -349,8 +422,11 @@ Looked at on 27 November 2026 through Apify:
   over it. A 16:9 phone, such as the iPhone SE, still lays it over the
   story's bottom, and the button with it.
 - Instagram's API can't add stickers (a link, a poll, a location), so the
-  call to action is part of the picture, and the story mentions the venue's
-  account (a mention takes no position on a story).
+  call to action is part of the picture. A story mentions its venue's
+  account (a mention takes no position on a story) only when
+  `INSTAGRAM_STORY_MENTIONS` lists it, or says `all`: a mention notifies the
+  venue, and until 14 December 2026 every story mentioned one
+  ([why that stopped](#how-much-the-account-publishes)).
 - The pictures are stored in R2 under `instagram-stories/<slot>-<run>/`
   while Instagram fetches them, and deleted after; a dry run's stay under
   `instagram-stories/preview/` until the next dry run.
@@ -390,9 +466,11 @@ The names: `story-published`, `story-failed`, `story-unknown`,
 ## New Year campaign
 
 New Year's Eve is the night Tulum expects to be used most, so for about a
-month before it the account shows the events on 31 December and 1 January
-every day, more and more often as the night comes closer: first as many
-different events as it can, then the ones shown longest ago again. The
+month before it the account shows the events on 31 December and 1 January:
+first as many different events as it can, then the ones shown longest ago
+again. It was planned to come more and more often as the night came
+closer, up to 25 publications on the eve; after Instagram's warning of
+14 December 2026 it keeps to [the account's limits](#how-much-the-account-publishes). The
 campaign goes out through the same code as the weekly posts and the daily
 stories, in a look of its own. Its dates are worked out from the day, so it
 comes back every December without a change. The rules are in
@@ -407,15 +485,16 @@ Belgrade time, by default:
 | Days | Carousels | Events a carousel | Stories |
 | --- | --- | --- | --- |
 | 3–10 December | every day at 20:00 | up to 5 | 2 events at 19:00 |
-| 11–20 December | every day at 20:00 | up to 5 | 3 events at 19:00 |
-| 21–27 December | every day at 20:00 | up to 5 | 2 events a run at 12:00 and 18:00 |
-| 28–30 December | every day at 20:00 | up to 5 | 3 events a run at 12:00, 17:00 and 21:00 |
-| 31 December | 11:00 and 16:00 | up to 5 | 3 events a run at 10:00, 13:00, 16:00 and 19:00 |
-| 1 January | 13:00 | up to 5 | 3 events a run at 12:00 and 18:00 |
+| 11–14 December | every day at 20:00 | up to 5 | 3 events at 19:00 |
+| 15–30 December | at 20:00 on 15, 16, 19, 20, 22, 23, 26, 27, 29 and 30 December (Tuesdays, Wednesdays, Saturdays and Sundays) | up to 5 | 2 events at 19:00 |
+| 31 December | 12:00 | up to 5 | 2 events a run at 13:00 and 18:00 |
+| 1 January | 13:00 | up to 5 | 2 events at 16:00 |
 
-That is 31 carousels (155 places for events) and 47 runs of stories (119
-stories). The daily stories keep 10:00, 15:00 and 18:00, and the weekly
-posts 18:05.
+That is 24 carousels (120 places for events) and 31 runs of stories (66
+stories). Each slot goes out 0 to 20 minutes after its time. The weekly
+post steps aside on a campaign carousel's day, and the daily stories go
+out at 17:00. Until 14 December the defaults were every evening, with 47
+runs of stories; the table above keeps what ran to then.
 
 - `INSTAGRAM_NEW_YEAR_POSTS` and `INSTAGRAM_NEW_YEAR_STORIES` change the
   times and how many events each run shows: entries separated by
@@ -565,31 +644,35 @@ own. A carousel without a theme is "New Year's Eve in Belgrade".
 
 ### API use and the publishing limit
 
-Each campaign day publishes at most (the daily stories at three a run, the
-reel every day):
+From 15 December each campaign day publishes at most (the daily stories
+at two, a reel every day, though reels go out three days a week):
 
 | Day | Campaign carousels | Campaign stories | Daily stories | Weekly post | Reel | Total |
 | --- | --- | --- | --- | --- | --- | --- |
-| 3–10 Dec | 1 | 2 | 9 | 0–1 | 1 | 13–14 |
-| 11–20 Dec | 1 | 3 | 9 | 0–1 | 1 | 14–15 |
-| 21–27 Dec | 1 | 4 | 9 | 0–1 | 1 | 15–16 |
-| 28–30 Dec | 1 | 9 | 9 | 1 | 1 | 21 |
-| 31 Dec | 2 | 12 | 9 | 1 | 1 | 25 |
-| 1 Jan | 1 | 6 | 9 | 1 | 1 | 18 |
+| Tue, Wed, Sat, Sun to 30 Dec | 1 | 2 | 2 | 0 | 1 | 6 |
+| Mon, Thu, Fri to 30 Dec | 0 | 2 | 2 | 1 | 1 | 6 |
+| 31 Dec | 1 | 4 | 2 | 0 | 1 | 8 |
+| 1 Jan | 1 | 2 | 2 | 0 | 1 | 6 |
 
-Instagram allows 50 a day (Tulum's account reads 100). Before publishing, a
-run reads the account's last 24 hours (`content_publishing_limit`, a free
-read; when it can't be read, the run goes ahead) and keeps room for more
-important content:
+Until 14 December the plan went up to 21 a day from 28 December and 25 on
+the eve, and the days from 9 December published 11 to 13; Instagram warned
+the account that morning ([what changed](#how-much-the-account-publishes)).
+
+Instagram allows 50 a day (Tulum's account reads 100); Tulum keeps to 10
+in any 24 hours (`INSTAGRAM_DAILY_LIMIT`). The 24 hours before a run hold
+the evening before's posts as well, so the limit sits above a day's plan.
+Before publishing, a run reads the account's last 24 hours
+(`content_publishing_limit`, a free read; when it can't be read, the run
+goes ahead) and keeps room for more important content:
 
 - carousels, weekly and the campaign's, publish while there is room for
   one; a campaign carousel at the limit is tried again 10 and 30 minutes
   after its time, a weekly post at the next hourly run;
-- the campaign's stories leave 3 posts for the carousels and the reel;
-- the daily stories leave 6.
+- the campaign's stories leave 1 post for the carousel;
+- the daily stories leave 2, for the carousel and the reel.
 
 A story run with less room shows fewer stories, and none at the limit (the
-slot is done, `over-budget`). Reels aren't held back.
+slot is done, `over-budget`). Reels aren't held back, but they count.
 
 ### Looking first, and the logs
 
@@ -741,14 +824,18 @@ it again, or for another account:
    posts by itself; the first post goes out at the next scheduled 18:05, or
    now with `POST /instagram-posts/publish?kind=<kind>`. Optional:
    `INSTAGRAM_LANGUAGE` (`RS` by default, `EN` or `RU`),
-   `INSTAGRAM_POSTS_SCHEDULE`, `INSTAGRAM_POSTS_MAX_SLIDES` and
-   `INSTAGRAM_GRAPH_API_VERSION`. Apply the followers' migration and data
+   `INSTAGRAM_POSTS_SCHEDULE`, `INSTAGRAM_POSTS_MAX_SLIDES`,
+   `INSTAGRAM_GRAPH_API_VERSION`, `INSTAGRAM_DAILY_LIMIT` (10) and
+   `INSTAGRAM_PUBLISH_DELAY_MINUTES` (20)
+   ([How much the account publishes](#how-much-the-account-publishes)).
+   Apply the followers' migration and data
    fix ([Venue followers](#venue-followers)) for the most-followed venues
    to come first.
 9. **Stories.** Apply the publishing history's migration (see above); the
    stories use the same token and start at the next slot. Optional:
-   `INSTAGRAM_STORIES_SCHEDULE`, `INSTAGRAM_STORIES_EVENTS` and
-   `INSTAGRAM_STORIES_WINDOW_HOURS`. `GET /instagram-stories/plan` shows
+   `INSTAGRAM_STORIES_SCHEDULE`, `INSTAGRAM_STORIES_EVENTS`,
+   `INSTAGRAM_STORIES_WINDOW_HOURS` and `INSTAGRAM_STORY_MENTIONS` (the
+   venues a story may mention). `GET /instagram-stories/plan` shows
    whether everything is set up, and
    `POST /instagram-stories/publish?dryRun=true` draws a run's stories to
    look at.

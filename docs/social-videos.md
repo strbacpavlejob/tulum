@@ -90,16 +90,20 @@ attached by Instagram, like one picked in the app.
 | Day (Belgrade) | Video                 | Venue types             |
 | -------------- | --------------------- | ----------------------- |
 | Monday         | This week in Belgrade | all, groups in turn     |
-| Tuesday        | Concerts & culture    | `event_venue`           |
-| Wednesday      | Restaurants & cafés   | `restaurant`, `cafe`    |
-| Thursday       | Bars & taverns        | `bar`, `tavern`         |
+| Wednesday      | Bars & taverns        | `bar`, `tavern`         |
 | Friday         | Clubs & nightlife     | `club`                  |
-| Saturday       | Where to go tonight   | all                     |
-| Sunday         | none                  |                         |
+| other days     | none                  |                         |
 
+- Three a week since Instagram warned the account for automated behaviour
+  on 14 December 2026 ([instagram-posts.md](instagram-posts.md#how-much-the-account-publishes)).
+  Until then there was one Monday to Saturday: culture on Tuesday, food on
+  Wednesday, bars on Thursday and tonight's on Saturday. The themes
+  `culture`, `food` and `tonight` still work in `SOCIAL_VIDEO_SCHEDULE`.
 - The video is rendered from 09:00 and published from 12:00
-  (`SOCIAL_VIDEO_GENERATE_AT`, `SOCIAL_VIDEO_PUBLISH_AT`), and the days come
-  from `SOCIAL_VIDEO_SCHEDULE` (`mon:week,…,sat:tonight`; `off` stops them).
+  (`SOCIAL_VIDEO_GENERATE_AT`, `SOCIAL_VIDEO_PUBLISH_AT`), plus the day's
+  delay, 0 to 20 minutes (`INSTAGRAM_PUBLISH_DELAY_MINUTES`, as for the
+  posts and stories), and the days come from `SOCIAL_VIDEO_SCHEDULE`
+  (`mon:week,wed:bars,fri:clubs`; `off` stops them).
 - A cron looks every ten minutes, so the times can change without a deploy.
   Each tick takes one Redis lock (`social-videos:lock`), so ticks never
   overlap, even with several API instances.
@@ -439,7 +443,8 @@ neither waits for the other.
 The caption follows the carousels' style: an ask in capitals (the weekly
 post's asks for the same events, and for tonight's video "SEND THIS TO
 WHOEVER YOU'RE GOING OUT WITH TONIGHT 🌙" or another), the title and days,
-a line per event with the venue's Instagram tagged, a question, how Tulum
+a line per event with the venue's Instagram @-mentioned (a reel has no
+slides to tag them on), a question, how Tulum
 works, a library track's credit when it has one and five hashtags, chosen
 as the carousels' are: the city's, #tulumapp and three per theme. TikTok's
 manual caption keeps #beograd #belgrade #tulumapp, two per theme and #fyp.
@@ -528,8 +533,10 @@ day and renders nothing, and TikTok videos can't be made; previews work.
 
 ## Settings
 
-All on the `tulum-api` Railway service, where none is set (1 December
-2026), so the defaults apply. Read on every tick, so a change applies
+All on the `tulum-api` Railway service, where none was set until
+14 December 2026, when `SOCIAL_VIDEO_ENABLED=false` paused the reels
+([why](instagram-posts.md#how-much-the-account-publishes)); otherwise the
+defaults apply. Read on every tick, so a change applies
 without a deploy. `SOCIAL_VIDEO_TIKTOK_ENABLED` is gone: TikTok videos are
 made on the dashboard.
 
@@ -541,8 +548,8 @@ made on the dashboard.
 | `SOCIAL_VIDEO_REQUIRE_APPROVAL` | `false` | A reel waits for an admin's approval |
 | `SOCIAL_VIDEO_INSTAGRAM_MUSIC` | `true` | Reels get a track from Instagram's library |
 | `SOCIAL_VIDEO_INSTAGRAM_MUSIC_SEARCHES` | see [music](#music) | JSON: a style's searches, e.g. `{"tavern":["narodna"]}` |
-| `SOCIAL_VIDEO_SCHEDULE` | `mon:week,tue:culture,wed:food,thu:bars,fri:clubs,sat:tonight` | Theme per weekday; `off` stops videos |
-| `SOCIAL_VIDEO_GENERATE_AT`, `_PUBLISH_AT` | `09:00`, `12:00` | Render and publish times |
+| `SOCIAL_VIDEO_SCHEDULE` | `mon:week,wed:bars,fri:clubs` | Theme per weekday; `off` stops videos |
+| `SOCIAL_VIDEO_GENERATE_AT`, `_PUBLISH_AT` | `09:00`, `12:00` | Render and publish times; the reel goes out up to `INSTAGRAM_PUBLISH_DELAY_MINUTES` (20) after |
 | `SOCIAL_VIDEO_TIMEZONE` | `Europe/Belgrade` | The clock those times are on |
 | `SOCIAL_VIDEO_MIN_EVENTS`, `_MAX_EVENTS` | `3`, `5` | Events per video |
 | `SOCIAL_VIDEO_WIDTH`, `_HEIGHT`, `_FPS` | `1080`, `1920`, `30` | Size and frame rate (the layout scales) |

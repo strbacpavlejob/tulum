@@ -36,7 +36,7 @@ describe('socialVideoConfig', () => {
       chromiumGl: null,
       parallelEncoding: false,
     });
-    expect(config.schedule.byWeekday.size).toBe(6);
+    expect(config.schedule.byWeekday.size).toBe(3);
     expect(config).not.toHaveProperty('tiktok');
     expect(warnings).toEqual([]);
   });

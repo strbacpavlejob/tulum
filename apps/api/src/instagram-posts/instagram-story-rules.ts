@@ -17,6 +17,7 @@ import {
   slideText,
   titleKey,
 } from './instagram-post-rules';
+import { NO_DELAY, PublishDelay } from './instagram-publish-delay';
 
 /*
  * The Instagram Stories' rules: when they go out, which events they show and
@@ -29,9 +30,11 @@ const HOUR_MS = 60 * MINUTE_MS;
 
 /**
  * When the day's Stories go out, Belgrade time, unless
- * INSTAGRAM_STORIES_SCHEDULE says otherwise.
+ * INSTAGRAM_STORIES_SCHEDULE says otherwise: once a day since Instagram
+ * warned the account for automated behaviour on 14 December 2026 (it had
+ * gone out at 10:00, 15:00 and 18:00, with the New Year campaign's on top).
  */
-export const DEFAULT_STORY_SCHEDULE = '10:00,15:00,18:00';
+export const DEFAULT_STORY_SCHEDULE = '17:00';
 
 export interface StorySchedule {
   /** "HH:MM", in order. */
@@ -72,7 +75,7 @@ export interface StoryEventRange {
 }
 
 /** Unless INSTAGRAM_STORIES_EVENTS says otherwise. */
-export const DEFAULT_STORY_EVENTS: StoryEventRange = { min: 2, max: 3 };
+export const DEFAULT_STORY_EVENTS: StoryEventRange = { min: 1, max: 2 };
 
 /* A run of more would flood the account's Stories. */
 const MAX_STORY_EVENTS = 10;
@@ -140,18 +143,26 @@ export interface StorySlot {
   key: string;
   date: string;
   time: string;
+  /** When it goes out: its time, plus its delay when it has one. */
   at: Date;
 }
 
 /**
  * The slot a run at now belongs to: the latest scheduled time that has
- * passed, if it passed less than SLOT_WINDOW_MINUTES ago.
+ * passed, if it passed less than SLOT_WINDOW_MINUTES ago. With a delay, a
+ * slot's time is that many minutes after the scheduled one.
  */
-export function dueSlot(now: Date, times: readonly string[]): StorySlot | null {
+export function dueSlot(
+  now: Date,
+  times: readonly string[],
+  delay: PublishDelay = NO_DELAY,
+): StorySlot | null {
   const today = calendarDateInZone(now, POST_TIME_ZONE);
-  const passed = slotsOn([addCalendarDays(today, -1), today], times).filter(
-    (slot) => slot.at.getTime() <= now.getTime(),
-  );
+  const passed = slotsOn(
+    [addCalendarDays(today, -1), today],
+    times,
+    delay,
+  ).filter((slot) => slot.at.getTime() <= now.getTime());
   const latest = passed.at(-1);
   return latest &&
     now.getTime() - latest.at.getTime() < SLOT_WINDOW_MINUTES * MINUTE_MS
@@ -163,10 +174,11 @@ export function dueSlot(now: Date, times: readonly string[]): StorySlot | null {
 export function nextSlot(
   now: Date,
   times: readonly string[],
+  delay: PublishDelay = NO_DELAY,
 ): StorySlot | null {
   const today = calendarDateInZone(now, POST_TIME_ZONE);
   return (
-    slotsOn([today, addCalendarDays(today, 1)], times).find(
+    slotsOn([today, addCalendarDays(today, 1)], times, delay).find(
       (slot) => slot.at.getTime() > now.getTime(),
     ) ?? null
   );
@@ -183,17 +195,59 @@ export function retryAt(slot: StorySlot, attempts: number): Date | null {
     : new Date(slot.at.getTime() + minutes * MINUTE_MS);
 }
 
-function slotsOn(dates: string[], times: readonly string[]): StorySlot[] {
+function slotsOn(
+  dates: string[],
+  times: readonly string[],
+  delay: PublishDelay,
+): StorySlot[] {
   return dates
     .flatMap((date) =>
-      times.map((time) => ({
-        key: `${date}T${time}`,
-        date,
-        time,
-        at: zonedTimeToUtc(date, time, POST_TIME_ZONE),
-      })),
+      times.map((time) => {
+        const key = `${date}T${time}`;
+        return { key, date, time, at: slotTime(date, time, delay(key)) };
+      }),
     )
     .sort((a, b) => a.at.getTime() - b.at.getTime());
+}
+
+/** A slot's Belgrade date and time, `delayMinutes` later. */
+export function slotTime(
+  date: string,
+  time: string,
+  delayMinutes: number,
+): Date {
+  const at = zonedTimeToUtc(date, time, POST_TIME_ZONE);
+  return new Date(at.getTime() + delayMinutes * MINUTE_MS);
+}
+
+/**
+ * The venues a story may mention, from INSTAGRAM_STORY_MENTIONS: "all", or
+ * their Instagram usernames separated by commas. Unset, empty or "off"
+ * mentions none. A mention notifies the venue, and the account was warned
+ * for automated behaviour after its stories had mentioned 8 to 10 venues a
+ * day, most of which didn't follow it, so list the ones that do.
+ */
+export type StoryMentions = 'all' | ReadonlySet<string>;
+
+export function parseStoryMentions(value: string | undefined): StoryMentions {
+  const text = (value ?? '').trim().toLowerCase();
+  if (text === 'all') return 'all';
+  if (text === '' || text === 'off') return new Set();
+  return new Set(
+    text
+      .split(',')
+      .map((handle) => handle.trim().replace(/^@/, ''))
+      .filter(Boolean),
+  );
+}
+
+/** Whom a story of the venue with `handle` mentions: it, or nobody. */
+export function storyMentions(
+  handle: string | null,
+  allowed: StoryMentions,
+): string[] {
+  if (!handle) return [];
+  return allowed === 'all' || allowed.has(handle.toLowerCase()) ? [handle] : [];
 }
 
 /** Whether an event can have a story: its title has text once emoji go. */

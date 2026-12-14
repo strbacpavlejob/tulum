@@ -177,12 +177,23 @@ put the venues with the most Instagram followers first once the followers'
 migration (`20261202201116_venue_contacts_instagram_followers.sql`) and its
 data fix are applied. Setting it up, the optional variables
 (`INSTAGRAM_POSTS_*`, `INSTAGRAM_STORIES_SCHEDULE`, `_EVENTS`,
-`_WINDOW_HOURS`) and the checks before the first post are in
-[instagram-posts.md](instagram-posts.md#setup). The app's Unified login
+`_WINDOW_HOURS`, `INSTAGRAM_STORY_MENTIONS`, `INSTAGRAM_DAILY_LIMIT`,
+`INSTAGRAM_PUBLISH_DELAY_MINUTES`) and the checks before the first post are
+in [instagram-posts.md](instagram-posts.md#setup). The app's Unified login
 token never expires; a token that stops working is reported in the logs.
 
-The daily reels use the same token and are on by default: rendered at
-09:00 and published from 12:00 with a track from Instagram's music library
+Instagram warned the account for automated behaviour on 14 December 2026,
+and the Instagram jobs were paused that morning with
+`INSTAGRAM_POSTS_SCHEDULE`, `INSTAGRAM_STORIES_SCHEDULE`,
+`INSTAGRAM_NEW_YEAR_POSTS` and `INSTAGRAM_NEW_YEAR_STORIES` set to `off`
+and `SOCIAL_VIDEO_ENABLED` to `false`. Delete those variables to start
+them again, after the lighter defaults
+([how much the account publishes](instagram-posts.md#how-much-the-account-publishes))
+are deployed.
+
+The reels use the same token and are on by default: rendered at 09:00 on
+Monday, Wednesday and Friday and published from 12:00, up to 20 minutes
+later, with a track from Instagram's music library
 (`SOCIAL_VIDEO_ENABLED=false` stops them). They need their migration
 (`20261130105932_social_media_videos.sql`, applied). The first render
 after each deploy downloads Chrome Headless Shell (about 100 MB) and bundles

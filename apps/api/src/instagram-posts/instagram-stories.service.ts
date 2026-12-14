@@ -36,7 +36,9 @@ import {
   withoutPromoted,
 } from './instagram-post-rules';
 import { InstagramPostsDataService } from './instagram-posts-data.service';
+import { publishDelay } from './instagram-publish-delay';
 import {
+  dailyLimit,
   PublishingPriority,
   publishingAllowance,
 } from './instagram-publishing-budget';
@@ -46,6 +48,7 @@ import {
   dueSlot,
   hasStoryTitle,
   nextSlot,
+  parseStoryMentions,
   parseStorySchedule,
   pickStoryEvents,
   retryAt,
@@ -53,6 +56,7 @@ import {
   storyDay,
   StoryEventRange,
   storyEventRange,
+  storyMentions,
   StorySchedule,
   StorySlot,
   storyWindow,
@@ -274,7 +278,7 @@ export class InstagramStoriesService {
    * done or waiting for its next try. Null when no slot is due.
    */
   async publishDueStories(now = new Date()): Promise<InstagramStoryRun | null> {
-    const slot = dueSlot(now, this.schedule().times);
+    const slot = dueSlot(now, this.schedule().times, publishDelay('stories'));
     if (!slot) return null;
     return this.publishSlot(
       slot,
@@ -291,7 +295,11 @@ export class InstagramStoriesService {
   async publishDueNewYearStories(
     now = new Date(),
   ): Promise<InstagramStoryRun | null> {
-    const slot = dueNewYearSlot(now, this.newYearSchedule().times);
+    const slot = dueNewYearSlot(
+      now,
+      this.newYearSchedule().times,
+      publishDelay('new-year'),
+    );
     if (!slot) return null;
     const run = await this.publishSlot(
       slot,
@@ -341,7 +349,8 @@ export class InstagramStoriesService {
   /** The schedule, the due slot and the events a run now could show. */
   async plan(now = new Date()): Promise<InstagramStoryPlan> {
     const schedule = this.schedule();
-    const slot = dueSlot(now, schedule.times);
+    const delay = publishDelay('stories');
+    const slot = dueSlot(now, schedule.times, delay);
     const plan: InstagramStoryPlan = {
       schedule: schedule.times,
       windowHours: windowHours(),
@@ -359,7 +368,7 @@ export class InstagramStoriesService {
             ),
           }
         : null,
-      nextSlot: nextSlot(now, schedule.times)?.key ?? null,
+      nextSlot: nextSlot(now, schedule.times, delay)?.key ?? null,
       eligible: [],
       samplePick: [],
       recentStories: [],
@@ -401,8 +410,9 @@ export class InstagramStoriesService {
    */
   async planNewYearStories(now = new Date()): Promise<NewYearStoryPlan> {
     const schedule = this.newYearSchedule();
-    const slot = dueNewYearSlot(now, schedule.times);
-    const next = nextNewYearSlots(now, schedule.times)[0] ?? null;
+    const delay = publishDelay('new-year');
+    const slot = dueNewYearSlot(now, schedule.times, delay);
+    const next = nextNewYearSlots(now, schedule.times, 1, delay)[0] ?? null;
     const spec = this.newYearRun(slot ?? next, now);
     const plan: NewYearStoryPlan = {
       configured: {
@@ -602,7 +612,12 @@ export class InstagramStoriesService {
     let wanted = spec.count();
     if (!dryRun) {
       const quota = await this.graph.publishingQuota();
-      const allowed = publishingAllowance(quota, spec.priority, wanted);
+      const allowed = publishingAllowance(
+        quota,
+        spec.priority,
+        wanted,
+        dailyLimit(process.env.INSTAGRAM_DAILY_LIMIT),
+      );
       if (allowed < wanted) {
         const fields = { slot, wanted, allowed, ...quota };
         if (spec.newYear) {
@@ -890,7 +905,10 @@ export class InstagramStoriesService {
         }
         result = await this.graph.publishStory({
           imageUrl,
-          mentions: event.instagramHandle ? [event.instagramHandle] : [],
+          mentions: storyMentions(
+            event.instagramHandle,
+            parseStoryMentions(process.env.INSTAGRAM_STORY_MENTIONS),
+          ),
         });
       } catch (error) {
         result = { status: 'failed', error: message(error) };

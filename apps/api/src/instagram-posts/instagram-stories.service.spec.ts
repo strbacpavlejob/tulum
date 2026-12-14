@@ -51,6 +51,9 @@ const ENV_KEYS = [
   'INSTAGRAM_NEW_YEAR_POSTS',
   'INSTAGRAM_NEW_YEAR_STORIES',
   'INSTAGRAM_NEW_YEAR_STORY_COOLDOWN_DAYS',
+  'INSTAGRAM_STORY_MENTIONS',
+  'INSTAGRAM_PUBLISH_DELAY_MINUTES',
+  'INSTAGRAM_DAILY_LIMIT',
 ];
 
 function event(
@@ -300,8 +303,14 @@ function setup({
 
 describe('InstagramStoriesService', () => {
   // Most tests read the English copy; the language's own tests unset it.
+  // They run three slots a day of 2 or 3 stories, each at its exact time:
+  // the defaults (one slot at 17:00 of 1 or 2, a few minutes late) are the
+  // rules' specs', and the delay has its own test below.
   beforeEach(() => {
     process.env.INSTAGRAM_LANGUAGE = 'EN';
+    process.env.INSTAGRAM_STORIES_SCHEDULE = '10:00,15:00,18:00';
+    process.env.INSTAGRAM_STORIES_EVENTS = '2-3';
+    process.env.INSTAGRAM_PUBLISH_DELAY_MINUTES = '0';
   });
 
   afterEach(() => {
@@ -378,7 +387,7 @@ describe('InstagramStoriesService', () => {
     expect(redis.store.has('instagram-stories:lock')).toBe(false);
   });
 
-  it('mentions the venue, and stores each story where Instagram can fetch it, then deletes it', async () => {
+  it('mentions no venue, and stores each story where Instagram can fetch it, then deletes it', async () => {
     const { service, graph, uploads, r2 } = setup({
       events: [EVENTS[0]],
     });
@@ -387,7 +396,7 @@ describe('InstagramStoriesService', () => {
 
     expect(graph.publishStory).toHaveBeenCalledWith({
       imageUrl: `${BUCKET}${uploads[0]}`,
-      mentions: ['kptm.bar'],
+      mentions: [],
     });
     expect(uploads[0]).toMatch(
       /^instagram-stories\/2026-11-27T1000-[a-z0-9]+\/01\.jpg$/,
@@ -395,6 +404,47 @@ describe('InstagramStoriesService', () => {
     expect(r2.deleteFolder).toHaveBeenCalledWith(
       uploads[0].replace('01.jpg', ''),
     );
+  });
+
+  it('mentions a venue INSTAGRAM_STORY_MENTIONS lists, or every venue with "all"', async () => {
+    process.env.INSTAGRAM_STORY_MENTIONS = '@KPTM.bar, other.bar';
+    const listed = setup({ events: [EVENTS[0]] });
+    await listed.service.publishDueStories(AT_10);
+    expect(listed.graph.publishStory).toHaveBeenCalledWith(
+      expect.objectContaining({ mentions: ['kptm.bar'] }),
+    );
+
+    process.env.INSTAGRAM_STORY_MENTIONS = 'other.bar';
+    jest.restoreAllMocks();
+    const unlisted = setup({ events: [EVENTS[0]] });
+    await unlisted.service.publishDueStories(AT_10);
+    expect(unlisted.graph.publishStory).toHaveBeenCalledWith(
+      expect.objectContaining({ mentions: [] }),
+    );
+
+    process.env.INSTAGRAM_STORY_MENTIONS = 'all';
+    jest.restoreAllMocks();
+    const all = setup({ events: [EVENTS[0]] });
+    await all.service.publishDueStories(AT_10);
+    expect(all.graph.publishStory).toHaveBeenCalledWith(
+      expect.objectContaining({ mentions: ['kptm.bar'] }),
+    );
+  });
+
+  it("goes out its delay after the slot's time, and tries again counting from then", async () => {
+    // The 10:00 slot of 27 November waits 9 of up to 20 minutes.
+    delete process.env.INSTAGRAM_PUBLISH_DELAY_MINUTES;
+    const failure: PublishResult = { status: 'failed', error: 'Timeout' };
+    const { service, graph } = setup({ publishResults: [failure] });
+
+    await expect(service.publishDueStories(minutes(8))).resolves.toBeNull();
+    expect(graph.publishStory).not.toHaveBeenCalled();
+    await expect(service.publishDueStories(minutes(9))).resolves.toMatchObject({
+      slot: '2026-11-27T10:00',
+      outcome: 'failed',
+      retryAt: '2026-11-27T09:19:00.000Z',
+    });
+    expect(graph.publishStory).toHaveBeenCalledTimes(1);
   });
 
   it('runs a slot once: the later ticks find it done', async () => {
@@ -593,13 +643,14 @@ describe('InstagramStoriesService', () => {
     });
   });
 
-  it('gives way first near the publishing limit: fewer stories, then none', async () => {
-    const near = setup({ quota: { used: 42, total: 50 } });
+  it("gives way first near Tulum's daily limit: fewer stories, then none", async () => {
+    // Tulum's limit is 10 in 24 hours, under the account's 50.
+    const near = setup({ quota: { used: 6, total: 50 } });
     const run = await near.service.publishDueStories(AT_10);
-    // Three wanted, six kept for the carousels and the campaign.
+    // Three wanted, two kept for the day's carousel and reel.
     expect(run?.stories).toHaveLength(2);
 
-    const full = setup({ quota: { used: 44, total: 50 } });
+    const full = setup({ quota: { used: 8, total: 50 } });
     await expect(full.service.publishDueStories(AT_10)).resolves.toMatchObject({
       outcome: 'over-budget',
     });
@@ -609,6 +660,11 @@ describe('InstagramStoriesService', () => {
       status: 'done',
       outcome: 'over-budget',
     });
+
+    process.env.INSTAGRAM_DAILY_LIMIT = '20';
+    const raised = setup({ quota: { used: 8, total: 50 } });
+    const all = await raised.service.publishDueStories(AT_10);
+    expect(all?.stories).toHaveLength(3);
   });
 
   it('follows the schedule, event count and window in the environment', async () => {
@@ -896,13 +952,13 @@ describe('InstagramStoriesService', () => {
       );
     });
 
-    it('shows fewer stories near the publishing limit, and none at it', async () => {
+    it('shows fewer stories near the daily limit, and none at it', async () => {
       const near = setup({
         events: newYearEvents(16),
-        quota: { used: 46, total: 50 },
+        quota: { used: 8, total: 50 },
       });
       const run = await near.service.publishDueNewYearStories(FIRST);
-      // Two wanted, three kept for the carousels.
+      // Two wanted, one kept for the day's carousel.
       expect(run?.stories).toHaveLength(1);
       expect(near.newYear.log).toHaveBeenCalledWith(
         'warn',
@@ -912,7 +968,7 @@ describe('InstagramStoriesService', () => {
 
       const full = setup({
         events: newYearEvents(16),
-        quota: { used: 47, total: 50 },
+        quota: { used: 9, total: 50 },
       });
       await expect(
         full.service.publishDueNewYearStories(FIRST),

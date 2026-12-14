@@ -13,6 +13,7 @@ import {
   buildNewYearCaption,
   DEFAULT_POST_EVENTS,
   dueNewYearSlot,
+  hasNewYearPostOn,
   isNewYearsDay,
   NewYearCampaign,
   newYearCampaign,
@@ -54,7 +55,8 @@ import {
   withoutPromoted,
 } from './instagram-post-rules';
 import { InstagramPostsDataService } from './instagram-posts-data.service';
-import { publishingAllowance } from './instagram-publishing-budget';
+import { publishDelay } from './instagram-publish-delay';
+import { dailyLimit, publishingAllowance } from './instagram-publishing-budget';
 import { withPublishingLock } from './instagram-publishing-lock';
 import {
   CoverSlide,
@@ -82,6 +84,8 @@ export type InstagramPostOutcome =
   | 'in-progress'
   | 'not-enough-events'
   | 'nothing-scheduled'
+  /** The New Year campaign posts a carousel today: the weekly post steps aside. */
+  | 'campaign-day'
   /** INSTAGRAM_ACCESS_TOKEN or R2 isn't set up. */
   | 'not-configured'
   /** The account reached Instagram's publishing limit for 24 hours. */
@@ -303,11 +307,21 @@ export class InstagramPostsService {
     private readonly newYear: InstagramNewYearService,
   ) {}
 
-  /** Today's scheduled post, unless it went out already: the cron's run. */
+  /**
+   * Today's scheduled post, unless it went out already: the cron's run. On
+   * a day the New Year campaign posts a carousel it steps aside, so that
+   * the feed gets one post a day.
+   */
   async publishScheduledPost(now = new Date()): Promise<InstagramPostRun> {
     const window = postWindow(now);
     const kind = this.schedule().byWeekday.get(window.weekday) ?? null;
     if (!kind) return emptyRun(window.date, null, 'nothing-scheduled');
+    if (hasNewYearPostOn(window.date, now, this.newYearSchedule().times)) {
+      this.logger.log(
+        `Instagram ${kind} post for ${window.date} steps aside: the New Year campaign posts a carousel today`,
+      );
+      return emptyRun(window.date, kind, 'campaign-day');
+    }
     if (!this.graph.isConfigured()) {
       return emptyRun(window.date, kind, 'not-configured');
     }
@@ -378,7 +392,7 @@ export class InstagramPostsService {
     now = new Date(),
   ): Promise<InstagramPostRun | null> {
     const schedule = this.newYearSchedule();
-    const slot = dueNewYearSlot(now, schedule.times);
+    const slot = dueNewYearSlot(now, schedule.times, publishDelay('new-year'));
     if (!slot) return null;
 
     const key = `${NEW_YEAR_SLOT_KEY_PREFIX}:${slot.key}`;
@@ -453,7 +467,9 @@ export class InstagramPostsService {
   /** What a campaign carousel now would show, and why. Changes nothing. */
   async planNewYearPost(now = new Date()): Promise<NewYearPostPlan> {
     const schedule = this.newYearSchedule();
-    const slot = dueNewYearSlot(now, schedule.times);
+    const delay = publishDelay('new-year');
+    const slot = dueNewYearSlot(now, schedule.times, delay);
+    const next = nextNewYearSlots(now, schedule.times, 1, delay)[0] ?? null;
     const plan: NewYearPostPlan = {
       configured: {
         instagram: this.graph.isConfigured(),
@@ -467,7 +483,7 @@ export class InstagramPostsService {
             ),
           }
         : null,
-      nextSlot: nextNewYearSlots(now, schedule.times)[0]?.key ?? null,
+      nextSlot: next?.key ?? null,
       candidates: 0,
       unshown: 0,
       held: { shownToday: 0, coolingDown: 0 },
@@ -479,12 +495,7 @@ export class InstagramPostsService {
 
     try {
       const promotions = await this.newYear.promotions(newYearCampaign(now));
-      const post = this.newYearPost(
-        now,
-        slot ?? nextNewYearSlots(now, schedule.times)[0] ?? null,
-        promotions,
-        schedule,
-      );
+      const post = this.newYearPost(now, slot ?? next, promotions, schedule);
       const candidates = await this.candidates(post.window, null, true);
       const selection = post.pick(candidates);
       return {
@@ -563,7 +574,7 @@ export class InstagramPostsService {
     );
     const nthToday = slot
       ? newYearSlots(campaign, schedule.times).filter(
-          (other) => other.date === slot.date && other.at < slot.at,
+          (other) => other.date === slot.date && other.time < slot.time,
         ).length
       : 0;
     const themes = themeOrder(
@@ -695,8 +706,9 @@ export class InstagramPostsService {
       if (record) return recordedRun(run, record);
 
       const quota = await this.graph.publishingQuota();
-      if (publishingAllowance(quota, 'feed', 1) === 0) {
-        const error = `the account published ${quota?.used} of its ${quota?.total} posts in 24 hours`;
+      const limit = dailyLimit(process.env.INSTAGRAM_DAILY_LIMIT);
+      if (publishingAllowance(quota, 'feed', 1, limit) === 0) {
+        const error = `the account published ${quota?.used} posts in 24 hours, and Tulum's limit is ${Math.min(limit, quota?.total ?? limit)}`;
         if (post.newYear) {
           this.newYear.log('warn', 'publishing-limit', {
             format: 'post',
