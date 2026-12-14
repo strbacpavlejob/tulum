@@ -19,17 +19,18 @@ import {
   PostEvent,
   titleKey,
 } from './instagram-post-rules';
+import { NO_DELAY, PublishDelay } from './instagram-publish-delay';
 import {
   MIN_LEAD_MINUTES,
   pickStoryEvents,
   SLOT_WINDOW_MINUTES,
+  slotTime,
   StorySlot,
 } from './instagram-story-rules';
 
 /*
  * The New Year campaign's rules: carousels and stories of the events on New
- * Year's Eve and New Year's Day, from early December, more and more often as
- * the night comes closer. Unlike the weekly posts and the daily stories, the
+ * Year's Eve and New Year's Day, from early December. Unlike the weekly posts and the daily stories, the
  * campaign may show an event again: first the events it hasn't shown, then
  * those a format hasn't shown, then, once a format's cooldown is over, the
  * ones shown longest ago. No I/O, so the specs cover all of it. Times are
@@ -81,22 +82,25 @@ export function campaignDay(now: Date, campaign: NewYearCampaign): number {
 
 /**
  * When the campaign's carousels go out and how many events each shows,
- * unless INSTAGRAM_NEW_YEAR_POSTS says otherwise: five new events every
- * evening from 3 December, so that about 100 events take some 20 days, then
- * two on the eve and one on New Year's Day.
+ * unless INSTAGRAM_NEW_YEAR_POSTS says otherwise: five events every evening
+ * from 3 to 14 December. Instagram warned the account for automated
+ * behaviour on 14 December, so from the 15th they go out four evenings a
+ * week (2026's Tuesdays, Wednesdays, Saturdays and Sundays), one at noon on
+ * the eve and one on New Year's Day. The weekly post steps aside on those
+ * days, so the feed gets one post a day.
  */
 export const DEFAULT_NEW_YEAR_POSTS =
-  '12-03..12-30@20:00x5; 12-31@11:00,16:00x5; 01-01@13:00x5';
+  '12-03..12-14@20:00x5; 12-15,12-16,12-19,12-20,12-22,12-23,12-26,12-27,12-29,12-30@20:00x5; 12-31@12:00x5; 01-01@13:00x5';
 
 /**
  * When its stories go out and how many events a run shows, unless
- * INSTAGRAM_NEW_YEAR_STORIES says otherwise: one run an evening until 20
- * December, two a day in the week before Christmas, three a day from the
- * 28th, four on the eve and two on New Year's Day. The daily stories go out
- * at 10:00, 15:00 and 18:00.
+ * INSTAGRAM_NEW_YEAR_STORIES says otherwise: one run an evening, of two
+ * events (three from 11 to 14 December), then two runs on the eve and one
+ * on New Year's Day. With the daily stories at 17:00 the account posts 3 or
+ * 4 stories a day; before the warning of 14 December it was 8 to 10.
  */
 export const DEFAULT_NEW_YEAR_STORIES =
-  '12-03..12-10@19:00x2; 12-11..12-20@19:00x3; 12-21..12-27@12:00,18:00x2; 12-28..12-30@12:00,17:00,21:00x3; 12-31@10:00,13:00,16:00,19:00x3; 01-01@12:00,18:00x3';
+  '12-03..12-10@19:00x2; 12-11..12-14@19:00x3; 12-15..12-30@19:00x2; 12-31@13:00,18:00x2; 01-01@16:00x2';
 
 /* A run's events when an entry doesn't say: a carousel's five, a story
  * run's three. More than ten in one run would flood the account. */
@@ -229,19 +233,24 @@ function clockTimes(text: string): string[] | null {
   return times;
 }
 
-/** The campaign's slots at the scheduled times, in order. */
+/**
+ * The campaign's slots at the scheduled times, in order; with a delay, each
+ * that many minutes after its time.
+ */
 export function newYearSlots(
   campaign: NewYearCampaign,
   times: readonly NewYearTime[],
+  delay: PublishDelay = NO_DELAY,
 ): NewYearSlot[] {
   return times
     .map(({ day, time, events }) => {
       const date = addCalendarDays(campaign.eve, day);
+      const key = `${date}T${time}`;
       return {
-        key: `${date}T${time}`,
+        key,
         date,
         time,
-        at: zonedTimeToUtc(date, time, POST_TIME_ZONE),
+        at: slotTime(date, time, delay(key)),
         events,
       };
     })
@@ -256,8 +265,9 @@ export function newYearSlots(
 export function dueNewYearSlot(
   now: Date,
   times: readonly NewYearTime[],
+  delay: PublishDelay = NO_DELAY,
 ): NewYearSlot | null {
-  const passed = newYearSlots(newYearCampaign(now), times).filter(
+  const passed = newYearSlots(newYearCampaign(now), times, delay).filter(
     (slot) => slot.at.getTime() <= now.getTime(),
   );
   const latest = passed.at(-1);
@@ -272,10 +282,25 @@ export function nextNewYearSlots(
   now: Date,
   times: readonly NewYearTime[],
   limit = 1,
+  delay: PublishDelay = NO_DELAY,
 ): NewYearSlot[] {
-  return newYearSlots(newYearCampaign(now), times)
+  return newYearSlots(newYearCampaign(now), times, delay)
     .filter((slot) => slot.at.getTime() > now.getTime())
     .slice(0, limit);
+}
+
+/**
+ * Whether the campaign posts a carousel on `date` (YYYY-MM-DD, Belgrade):
+ * the weekly post steps aside that day, so that the feed gets one post.
+ */
+export function hasNewYearPostOn(
+  date: string,
+  now: Date,
+  postTimes: readonly NewYearTime[],
+): boolean {
+  return newYearSlots(newYearCampaign(now), postTimes).some(
+    (slot) => slot.date === date,
+  );
 }
 
 /**
@@ -772,8 +797,8 @@ export interface DailyUsage {
 /**
  * The most each campaign day publishes through Instagram's API: the
  * campaign's carousels and stories, the daily stories (their runs at their
- * most events), the weekly post on its weekdays and one reel. A carousel
- * counts once, a story once.
+ * most events), the weekly post on its weekdays without a campaign carousel
+ * and one reel. A carousel counts once, a story once.
  */
 export function estimateDailyUsage(
   campaign: NewYearCampaign,
@@ -790,14 +815,16 @@ export function estimateDailyUsage(
   const dates = [...new Set([...posts, ...stories].map((slot) => slot.date))];
   return dates.sort().map((date) => {
     const weekday = new Date(`${date}T00:00:00Z`).getUTCDay();
+    const campaignPosts = posts.filter((slot) => slot.date === date).length;
     const usage = {
       date,
-      campaignPosts: posts.filter((slot) => slot.date === date).length,
+      campaignPosts,
       campaignStories: stories
         .filter((slot) => slot.date === date)
         .reduce((sum, slot) => sum + slot.events, 0),
       dailyStories: regular.dailyStoryRuns * regular.dailyStoryEvents,
-      weeklyPost: regular.weeklyPostWeekdays.has(weekday) ? 1 : 0,
+      weeklyPost:
+        regular.weeklyPostWeekdays.has(weekday) && campaignPosts === 0 ? 1 : 0,
       reel: regular.reelsPerDay,
     };
     return {

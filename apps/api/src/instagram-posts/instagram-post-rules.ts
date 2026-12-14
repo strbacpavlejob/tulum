@@ -415,7 +415,8 @@ export function slideText(value: string): string {
 /* Instagram refuses a caption over 2,200 characters or 20 @ tags, and since
  * December 2025 it allows 5 hashtags a post. Its API still took the first
  * post's 8 (26 November 2026), but past 5 they may not count. Titles' own @
- * and # are dropped, so the post's tags are the venues and the lists below. */
+ * and # are dropped, so a caption's only tags are a reel's venues and the
+ * lists below: a carousel tags its venues on their slides instead. */
 export const MAX_CAPTION_LENGTH = 2_200;
 
 export const MAX_MENTIONS = 20;
@@ -473,8 +474,8 @@ export function hashtagLine(
 
 /**
  * The post's caption: an ask to send it to someone or save it, what it
- * covers, a line per event with the venue's Instagram tagged, a question to
- * answer in the comments, how Tulum works, and hashtags.
+ * covers, a line per event with its venue, a question to answer in the
+ * comments, how Tulum works, and hashtags.
  * docs/instagram-posts.md says where the style comes from.
  */
 export function buildCaption(
@@ -506,10 +507,15 @@ export function buildCaption(
 }
 
 /**
- * A caption: its opening, a line per event with the venue's Instagram
- * tagged, then the rest, each part a paragraph. An event's line names its
- * day ("Fri 4 Dec"), or what `when` gives. Event lines past Instagram's
- * limit are left to the slides.
+ * A caption: its opening, a line per event with its venue's name, then the
+ * rest, each part a paragraph. An event's line names its day ("Fri 4 Dec"),
+ * or what `when` gives. Event lines past Instagram's limit are left to the
+ * slides.
+ *
+ * The venues aren't @-mentioned: each is tagged on its event's slide, and a
+ * mention as well would notify it twice. Instagram warned the account for
+ * automated behaviour on 14 December 2026, after it had tagged and
+ * mentioned some 20 venues a day.
  */
 export function captionWithEvents(
   opening: string,
@@ -520,15 +526,10 @@ export function captionWithEvents(
     formatDay(event.startsAt, language),
 ): string {
   const separator = COPY[language].venueSeparator;
-  let mentions = 0;
-  const lines = events.map((event) => {
-    const tagged = event.instagramHandle !== null && mentions < MAX_MENTIONS;
-    if (tagged) mentions += 1;
-    const venue = tagged
-      ? `@${event.instagramHandle}`
-      : captionText(event.venueName);
-    return `${GROUP_EMOJI[event.group]} ${when(event)} · ${captionText(event.title)}${separator}${venue}`;
-  });
+  const lines = events.map(
+    (event) =>
+      `${GROUP_EMOJI[event.group]} ${when(event)} · ${captionText(event.title)}${separator}${captionText(event.venueName)}`,
+  );
 
   const caption = (eventLines: string[]) =>
     [opening, eventLines.join('\n'), ...rest].join('\n\n');

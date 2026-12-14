@@ -5,12 +5,15 @@ import {
   dueSlot,
   hasStoryTitle,
   nextSlot,
+  parseStoryMentions,
   parseStorySchedule,
   pickStoryEvents,
   retryAt,
+  slotTime,
   storyCount,
   storyDay,
   storyEventRange,
+  storyMentions,
   storyWindow,
   storyWindowHours,
 } from './instagram-story-rules';
@@ -45,9 +48,9 @@ function seeded(seed = 1): () => number {
 }
 
 describe('parseStorySchedule', () => {
-  it('posts at 10:00, 15:00 and 18:00 when the variable is unset', () => {
+  it('posts once a day, at 17:00, when the variable is unset', () => {
     expect(parseStorySchedule(undefined)).toEqual({
-      times: TIMES,
+      times: ['17:00'],
       invalid: [],
     });
   });
@@ -66,14 +69,14 @@ describe('parseStorySchedule', () => {
 });
 
 describe('storyEventRange and storyCount', () => {
-  it('shows 2 or 3 events unless INSTAGRAM_STORIES_EVENTS says otherwise', () => {
-    expect(storyEventRange(undefined)).toEqual({ min: 2, max: 3 });
+  it('shows 1 or 2 events unless INSTAGRAM_STORIES_EVENTS says otherwise', () => {
+    expect(storyEventRange(undefined)).toEqual({ min: 1, max: 2 });
     expect(storyEventRange('3')).toEqual({ min: 3, max: 3 });
     expect(storyEventRange(' 1 - 4 ')).toEqual({ min: 1, max: 4 });
   });
 
   it.each(['0', '4-2', '11', 'three', '2-'])(
-    'falls back to 2–3 for %s',
+    'falls back to 1–2 for %s',
     (value) => {
       expect(storyEventRange(value)).toEqual(DEFAULT_STORY_EVENTS);
     },
@@ -149,6 +152,44 @@ describe('dueSlot, nextSlot and retryAt', () => {
     expect(retryAt(slot, 1)).toEqual(new Date('2026-11-27T09:10:00Z'));
     expect(retryAt(slot, 2)).toEqual(new Date('2026-11-27T09:30:00Z'));
     expect(retryAt(slot, 3)).toBeNull();
+  });
+
+  it('puts a slot its delay after its time, and counts the window and tries from then', () => {
+    const delay = (key: string) => (key === '2026-11-27T10:00' ? 12 : 0);
+    expect(dueSlot(new Date('2026-11-27T09:11:00Z'), TIMES, delay)).toBeNull();
+    const slot = dueSlot(new Date('2026-11-27T09:12:00Z'), TIMES, delay)!;
+    expect(slot).toMatchObject({
+      key: '2026-11-27T10:00',
+      time: '10:00',
+      at: new Date('2026-11-27T09:12:00Z'),
+    });
+    expect(retryAt(slot, 1)).toEqual(new Date('2026-11-27T09:22:00Z'));
+    expect(dueSlot(new Date('2026-11-27T09:56:00Z'), TIMES, delay)?.key).toBe(
+      '2026-11-27T10:00',
+    );
+    expect(dueSlot(new Date('2026-11-27T09:57:00Z'), TIMES, delay)).toBeNull();
+    expect(nextSlot(new Date('2026-11-27T09:05:00Z'), TIMES, delay)?.key).toBe(
+      '2026-11-27T10:00',
+    );
+    expect(slotTime('2026-11-27', '10:00', 12)).toEqual(
+      new Date('2026-11-27T09:12:00Z'),
+    );
+  });
+});
+
+describe('parseStoryMentions and storyMentions', () => {
+  it('mentions nobody unless the variable lists the venue, or says "all"', () => {
+    for (const value of [undefined, '', ' off ']) {
+      expect(storyMentions('kptm.bar', parseStoryMentions(value))).toEqual([]);
+    }
+    const listed = parseStoryMentions(' @KPTM.bar ,, other.bar ');
+    expect(storyMentions('kptm.bar', listed)).toEqual(['kptm.bar']);
+    expect(storyMentions('Other.Bar', listed)).toEqual(['Other.Bar']);
+    expect(storyMentions('third.bar', listed)).toEqual([]);
+    expect(storyMentions('kptm.bar', parseStoryMentions('ALL'))).toEqual([
+      'kptm.bar',
+    ]);
+    expect(storyMentions(null, parseStoryMentions('all'))).toEqual([]);
   });
 });
 

@@ -219,12 +219,12 @@ describe('InstagramNewYearService', () => {
         },
       },
       usage: {
-        peak: { date: '2026-12-31', total: 25 },
+        peak: { date: '2026-12-31', total: 8 },
         quota: { used: 7, total: 100 },
       },
     });
     expect(overview.schedule.posts[0]).toBe('2026-12-03T20:00 ×5');
-    expect(overview.schedule.stories).toHaveLength(47);
+    expect(overview.schedule.stories).toHaveLength(31);
     expect(overview.upcoming[0]).toEqual({
       slot: '2026-12-12T19:00',
       format: 'story',

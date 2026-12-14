@@ -44,7 +44,7 @@ function event(
 }
 
 describe('the weekly schedule', () => {
-  it('has a video Monday to Saturday and none on Sunday', () => {
+  it('has a video on Monday, Wednesday and Friday', () => {
     const schedule = parseVideoSchedule(undefined);
 
     expect(
@@ -57,7 +57,7 @@ describe('the weekly schedule', () => {
         '2026-12-05',
         '2026-12-06',
       ].map((date) => themeOn(date, schedule)),
-    ).toEqual(['week', 'culture', 'food', 'bars', 'clubs', 'tonight', null]);
+    ).toEqual(['week', null, 'bars', null, 'clubs', null, null]);
   });
 
   it('reads a custom schedule and leaves out what it cannot read', () => {

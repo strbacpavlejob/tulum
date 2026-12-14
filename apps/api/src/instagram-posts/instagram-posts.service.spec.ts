@@ -250,8 +250,11 @@ function promotedEvent(eventId: string, title: string): Publication {
 
 describe('InstagramPostsService', () => {
   // Most tests read the English copy; the language's own tests unset it.
+  // The campaign's carousels go out at their exact times, but in the
+  // delay's own test.
   beforeEach(() => {
     process.env.INSTAGRAM_LANGUAGE = 'EN';
+    process.env.INSTAGRAM_PUBLISH_DELAY_MINUTES = '0';
   });
 
   afterEach(() => {
@@ -260,6 +263,8 @@ describe('InstagramPostsService', () => {
     delete process.env.INSTAGRAM_POSTS_SCHEDULE;
     delete process.env.INSTAGRAM_NEW_YEAR_POSTS;
     delete process.env.INSTAGRAM_NEW_YEAR_STORIES;
+    delete process.env.INSTAGRAM_PUBLISH_DELAY_MINUTES;
+    delete process.env.INSTAGRAM_DAILY_LIMIT;
   });
 
   it("publishes the day's post once, however many runs try", async () => {
@@ -477,11 +482,36 @@ describe('InstagramPostsService', () => {
 
   it('follows INSTAGRAM_POSTS_SCHEDULE', async () => {
     process.env.INSTAGRAM_POSTS_SCHEDULE = 'sat:week';
+    // The campaign posted every evening from 3 December.
+    process.env.INSTAGRAM_NEW_YEAR_POSTS = 'off';
     const { service } = setup();
 
     await expect(service.publishScheduledPost(SATURDAY)).resolves.toMatchObject(
       { kind: 'week', outcome: 'published' },
     );
+  });
+
+  it('steps aside on a day the New Year campaign posts a carousel', async () => {
+    // Tuesday 15 December has a campaign carousel, Thursday the 17th none.
+    const tuesday = setup();
+    await expect(
+      tuesday.service.publishScheduledPost(new Date('2026-12-15T17:05:00Z')),
+    ).resolves.toMatchObject({ kind: 'culture', outcome: 'campaign-day' });
+    expect(tuesday.data.fetchEvents).not.toHaveBeenCalled();
+
+    const thursday = setup();
+    await expect(
+      thursday.service.publishScheduledPost(new Date('2026-12-17T17:05:00Z')),
+    ).resolves.toMatchObject({ kind: 'bars', outcome: 'not-enough-events' });
+    expect(thursday.data.fetchEvents).toHaveBeenCalled();
+
+    process.env.INSTAGRAM_NEW_YEAR_POSTS = 'off';
+    const campaignOff = setup();
+    await expect(
+      campaignOff.service.publishScheduledPost(
+        new Date('2026-12-15T17:05:00Z'),
+      ),
+    ).resolves.toMatchObject({ kind: 'culture', outcome: 'not-enough-events' });
   });
 
   it("doesn't post fewer than three events", async () => {
@@ -558,7 +588,9 @@ describe('InstagramPostsService', () => {
       record: null,
     });
     expect(plan.events).toHaveLength(4);
-    expect(plan.caption).toContain('@kptm.bar');
+    // The bar's slide tags it, so the caption names it without a mention.
+    expect(plan.caption).toContain('Venue bar');
+    expect(plan.caption).not.toContain('@kptm.bar');
     expect(render).not.toHaveBeenCalled();
     expect(uploads).toHaveLength(0);
   });
@@ -709,6 +741,23 @@ describe('InstagramPostsService', () => {
         status: 'published',
       };
     }
+
+    it("goes out its delay after the slot's time", async () => {
+      // The 20:00 slot of 3 December waits 5 of up to 20 minutes.
+      delete process.env.INSTAGRAM_PUBLISH_DELAY_MINUTES;
+      const { service, graph } = setup({ events: newYearEvents(20) });
+
+      await expect(service.publishDueNewYearPost(minutes(4))).resolves.toBe(
+        null,
+      );
+      expect(graph.publishCarousel).not.toHaveBeenCalled();
+      await expect(
+        service.publishDueNewYearPost(minutes(5)),
+      ).resolves.toMatchObject({
+        newYearSlot: '2026-12-03T20:00',
+        outcome: 'published',
+      });
+    });
 
     it("posts five never-shown New Year's events at 20:00 on 3 December, in the campaign's look, once per slot", async () => {
       const { service, data, graph, history, newYear, redis, render, uploads } =

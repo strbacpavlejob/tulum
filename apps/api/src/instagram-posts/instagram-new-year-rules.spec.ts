@@ -7,6 +7,7 @@ import {
   DEFAULT_NEW_YEAR_STORIES,
   dueNewYearSlot,
   estimateDailyUsage,
+  hasNewYearPostOn,
   isLiveMusic,
   newYearBalance,
   newYearCampaign,
@@ -126,23 +127,32 @@ describe('the schedules', () => {
   const perDay = (times: typeof posts.times, day: number) =>
     times.filter((time) => time.day === day);
 
-  it('posts a carousel of five every evening from 3 December, twice on the eve and once on New Year’s Day', () => {
+  it('posts a carousel of five every evening to 14 December, then four evenings a week, at noon on the eve and once on New Year’s Day', () => {
     expect(posts.invalid).toEqual([]);
-    expect(posts.times).toHaveLength(31);
+    expect(posts.times).toHaveLength(24);
     expect(posts.times[0]).toEqual({ day: -28, time: '20:00', events: 5 });
-    expect(perDay(posts.times, -1)).toEqual([
-      { day: -1, time: '20:00', events: 5 },
+    expect(perDay(posts.times, -17)).toEqual([
+      { day: -17, time: '20:00', events: 5 },
     ]);
+    // From 15 December: 2026's Tuesdays, Wednesdays, Saturdays and Sundays.
+    const later = posts.times.filter(({ day }) => day >= -16 && day <= -1);
+    expect(later.map(({ day }) => day)).toEqual([
+      -16, -15, -12, -11, -9, -8, -5, -4, -2, -1,
+    ]);
+    const weekdays = later.map(({ day }) =>
+      new Date(Date.UTC(2026, 11, 31 + day)).getUTCDay(),
+    );
+    expect(new Set(weekdays)).toEqual(new Set([0, 2, 3, 6]));
+    expect(later.every(({ time }) => time === '20:00')).toBe(true);
     expect(perDay(posts.times, 0)).toEqual([
-      { day: 0, time: '11:00', events: 5 },
-      { day: 0, time: '16:00', events: 5 },
+      { day: 0, time: '12:00', events: 5 },
     ]);
     expect(perDay(posts.times, 1)).toEqual([
       { day: 1, time: '13:00', events: 5 },
     ]);
   });
 
-  it('tells more stories as the night comes closer, phase by phase', () => {
+  it('tells two or three stories an evening, two runs on the eve and one on New Year’s Day', () => {
     expect(stories.invalid).toEqual([]);
     // 3–10 December: two events at 19:00.
     expect(perDay(stories.times, -28)).toEqual([
@@ -151,40 +161,30 @@ describe('the schedules', () => {
     expect(perDay(stories.times, -21)).toEqual([
       { day: -21, time: '19:00', events: 2 },
     ]);
-    // 11–20 December: three at 19:00.
+    // 11–14 December: three at 19:00.
     expect(perDay(stories.times, -20)).toEqual([
       { day: -20, time: '19:00', events: 3 },
     ]);
-    expect(perDay(stories.times, -11)).toEqual([
-      { day: -11, time: '19:00', events: 3 },
+    expect(perDay(stories.times, -17)).toEqual([
+      { day: -17, time: '19:00', events: 3 },
     ]);
-    // 21–27 December: two a run at 12:00 and 18:00.
-    expect(perDay(stories.times, -10)).toEqual([
-      { day: -10, time: '12:00', events: 2 },
-      { day: -10, time: '18:00', events: 2 },
+    // From 15 December: two at 19:00.
+    expect(perDay(stories.times, -16)).toEqual([
+      { day: -16, time: '19:00', events: 2 },
     ]);
-    // 28–30 December: three a run at 12:00, 17:00 and 21:00.
-    expect(perDay(stories.times, -3).map((time) => time.time)).toEqual([
-      '12:00',
-      '17:00',
-      '21:00',
+    expect(perDay(stories.times, -1)).toEqual([
+      { day: -1, time: '19:00', events: 2 },
     ]);
-    expect(perDay(stories.times, -1).every((time) => time.events === 3)).toBe(
-      true,
-    );
-    // The eve: four runs of three; New Year's Day: two.
-    expect(perDay(stories.times, 0).map((time) => time.time)).toEqual([
-      '10:00',
-      '13:00',
-      '16:00',
-      '19:00',
+    // The eve: two runs of two; New Year's Day: one.
+    expect(perDay(stories.times, 0)).toEqual([
+      { day: 0, time: '13:00', events: 2 },
+      { day: 0, time: '18:00', events: 2 },
     ]);
-    expect(perDay(stories.times, 1).map((time) => time.time)).toEqual([
-      '12:00',
-      '18:00',
+    expect(perDay(stories.times, 1)).toEqual([
+      { day: 1, time: '16:00', events: 2 },
     ]);
-    expect(stories.times).toHaveLength(47);
-    expect(stories.times.reduce((sum, time) => sum + time.events, 0)).toBe(119);
+    expect(stories.times).toHaveLength(31);
+    expect(stories.times.reduce((sum, time) => sum + time.events, 0)).toBe(66);
   });
 
   it('reads lists, ranges across the new year, times in any order and event counts', () => {
@@ -237,7 +237,7 @@ describe('the schedules', () => {
     expect(
       newYearSchedules({ INSTAGRAM_NEW_YEAR_POSTS: 'off' }).posts.times,
     ).toEqual([]);
-    expect(newYearSchedules({}).stories.times).toHaveLength(47);
+    expect(newYearSchedules({}).stories.times).toHaveLength(31);
   });
 
   it('reads the cooldowns, and keeps the defaults for values out of range', () => {
@@ -300,8 +300,8 @@ describe('the slots', () => {
       nextNewYearSlots(new Date('2026-12-31T18:30:00Z'), stories, 3).map(
         (slot) => slot.key,
       ),
-    ).toEqual(['2027-01-01T12:00', '2027-01-01T18:00']);
-    expect(nextNewYearSlots(new Date('2027-01-01T17:30:00Z'), stories)).toEqual(
+    ).toEqual(['2027-01-01T16:00']);
+    expect(nextNewYearSlots(new Date('2027-01-01T15:30:00Z'), stories)).toEqual(
       [],
     );
   });
@@ -312,7 +312,44 @@ describe('the slots', () => {
         (slot) => slot.key,
       ),
     ).toEqual(['2026-12-03T20:00', '2026-12-04T20:00']);
-    expect(newYearSlots(CAMPAIGN, posts)).toHaveLength(31);
+    expect(
+      nextNewYearSlots(new Date('2026-12-16T20:00:00Z'), posts, 2).map(
+        (slot) => slot.key,
+      ),
+    ).toEqual(['2026-12-19T20:00', '2026-12-20T20:00']);
+    expect(newYearSlots(CAMPAIGN, posts)).toHaveLength(24);
+  });
+
+  it('puts each slot its delay after its time, and runs it from then', () => {
+    const delay = (key: string) => (key === '2026-12-03T20:00' ? 7 : 0);
+    expect(
+      dueNewYearSlot(new Date('2026-12-03T19:06:00Z'), posts, delay),
+    ).toBeNull();
+    expect(
+      dueNewYearSlot(new Date('2026-12-03T19:07:00Z'), posts, delay),
+    ).toEqual(
+      expect.objectContaining({
+        key: '2026-12-03T20:00',
+        at: new Date('2026-12-03T19:07:00Z'),
+      }),
+    );
+    expect(
+      dueNewYearSlot(new Date('2026-12-03T19:51:00Z'), posts, delay),
+    ).not.toBeNull();
+    expect(
+      dueNewYearSlot(new Date('2026-12-03T19:52:00Z'), posts, delay),
+    ).toBeNull();
+    expect(
+      nextNewYearSlots(new Date('2026-12-03T19:00:00Z'), posts, 1, delay)[0],
+    ).toEqual(expect.objectContaining({ key: '2026-12-03T20:00' }));
+  });
+
+  it('knows the days the campaign posts a carousel', () => {
+    const now = new Date('2026-12-14T09:00:00Z');
+    expect(hasNewYearPostOn('2026-12-15', now, posts)).toBe(true);
+    expect(hasNewYearPostOn('2026-12-17', now, posts)).toBe(false);
+    expect(hasNewYearPostOn('2027-01-01', now, posts)).toBe(true);
+    expect(hasNewYearPostOn('2026-12-15', now, [])).toBe(false);
   });
 });
 
@@ -708,10 +745,10 @@ describe('newYearCoverage', () => {
 });
 
 describe('estimateDailyUsage', () => {
-  it('stays far below 50 posts a day, the busiest being the eve', () => {
+  it('plans at most 8 a day from 15 December, the weekly post stepping aside for the campaign’s carousels', () => {
     const days = estimateDailyUsage(CAMPAIGN, newYearSchedules({}), {
-      dailyStoryRuns: 3,
-      dailyStoryEvents: 3,
+      dailyStoryRuns: 1,
+      dailyStoryEvents: 2,
       weeklyPostWeekdays: new Set([1, 2, 3, 4, 5, 6]),
       reelsPerDay: 1,
     });
@@ -719,18 +756,33 @@ describe('estimateDailyUsage', () => {
       date: '2026-12-03',
       campaignPosts: 1,
       campaignStories: 2,
-      dailyStories: 9,
+      dailyStories: 2,
+      weeklyPost: 0,
+      reel: 1,
+      total: 6,
+    });
+    // Thursday 17 December: the weekly post, no campaign carousel.
+    expect(days.find((day) => day.date === '2026-12-17')).toEqual({
+      date: '2026-12-17',
+      campaignPosts: 0,
+      campaignStories: 2,
+      dailyStories: 2,
       weeklyPost: 1,
       reel: 1,
-      total: 14,
+      total: 6,
     });
     const eve = days.find((day) => day.date === '2026-12-31');
     expect(eve).toMatchObject({
-      campaignPosts: 2,
-      campaignStories: 12,
-      total: 25,
+      campaignPosts: 1,
+      campaignStories: 4,
+      weeklyPost: 0,
+      total: 8,
     });
-    expect(Math.max(...days.map((day) => day.total))).toBe(25);
+    const fromThe15th = days.filter((day) => day.date >= '2026-12-15');
+    expect(Math.max(...fromThe15th.map((day) => day.total))).toBe(8);
+    expect(
+      fromThe15th.every((day) => day.campaignPosts + day.weeklyPost <= 1),
+    ).toBe(true);
     expect(days).toHaveLength(30);
   });
 });
@@ -759,7 +811,7 @@ describe('buildNewYearCaption', () => {
   ];
   const window = { from: EVE_START, until: NEW_YEARS_DAY_END };
 
-  it('asks for a save or send, counts down, lists the events with their time and venue, and adds five hashtags', () => {
+  it('asks for a save or send, counts down, lists the events with their time and venue (untagged: the slides tag them), and adds five hashtags', () => {
     const caption = buildNewYearCaption(events, {
       campaign: CAMPAIGN,
       window,
@@ -772,7 +824,7 @@ describe('buildNewYearCaption', () => {
       "New Year's Eve in Belgrade 🎆 31 Dec – 1 Jan · 2 days to go",
     );
     expect(caption).toContain(
-      '🍸 Thu 31 Dec 13:00 · NYE Matinée at @cheri.bar\n🪩 Thu 31 Dec 22:00 · Doček Hot Mess at @hotmess\n🍺 Thu 31 Dec · Doček u kafani at Venue untimed',
+      '🍸 Thu 31 Dec 13:00 · NYE Matinée at Venue mat\n🪩 Thu 31 Dec 22:00 · Doček Hot Mess at Venue night\n🍺 Thu 31 Dec · Doček u kafani at Venue untimed',
     );
     expect(caption).toContain('tulum-app.com');
     expect(caption.split('\n').at(-1)).toBe(
@@ -804,7 +856,7 @@ describe('buildNewYearCaption', () => {
       'Doček u klubu 🪩 31. dec – 1. jan · još 26 dana',
     );
     expect(serbian).toContain(
-      '🍸 Čet 31. dec 13:00 · NYE Matinée 📍 @cheri.bar',
+      '🍸 Čet 31. dec 13:00 · NYE Matinée 📍 Venue mat',
     );
     expect(serbian).toContain(
       'Kraj liste! Napiši u komentaru gde dočekuješ 👇',
@@ -926,11 +978,12 @@ function simulate(
 }
 
 describe('the campaign as a whole', () => {
-  it('covers 100 events with its carousels alone in 20 days', () => {
+  it('covers 100 events with its carousels alone by 27 December', () => {
+    // Twelve evenings to the 14th, then four a week.
     const events = newYearEvents(100);
     const { firstShown } = simulate(events, { stories: false });
     expect(firstShown.size).toBe(100);
-    expect([...firstShown.values()].sort().at(-1)).toBe('2026-12-22');
+    expect([...firstShown.values()].sort().at(-1)).toBe('2026-12-27');
   });
 
   it('shows every one of 100 events sooner with the stories, and repeats only after that', () => {
