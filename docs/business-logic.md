@@ -46,9 +46,11 @@ one.
   (an Instagram DM through `ig.me/m/<handle>`, a call, WhatsApp, Viber, SMS),
   and Done closes it, also for guests who already reserved. So a guest who
   leaves for Instagram and never comes back is still going. While going,
-  event details keeps the contacts above Cancel attendance. Imported venues
-  take reservations by type (clubs, restaurants and taverns, see
-  [scrapers.md](scrapers.md)); a host switches it per venue on the dashboard.
+  event details keeps the contacts above Cancel attendance. The contacts are
+  the channels the venue names for reservations. A new imported venue starts
+  by type (clubs, restaurants and taverns take reservations); existing ones
+  were set one by one from their Instagram profiles and events (see
+  [scrapers.md](scrapers.md)). A host switches it per venue on the dashboard.
 - **Capacity** is how many guests a venue holds. It is switched off by the
   API's Disable Capacity flag, which stays on until `CAPACITY_DISABLED=false`
   is set on the API (planned for 1,000 users); the API reads it per request,
