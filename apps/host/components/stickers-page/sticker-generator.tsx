@@ -36,7 +36,7 @@ import type { Venue, VenueType } from "@/lib/types/database";
 import { cn } from "@/lib/utils";
 import { Poster } from "./poster";
 import { qrSvgFile } from "./qr-code";
-import { Sticker, type StickerContent } from "./sticker";
+import { STICKER_WIDTH, Sticker, type StickerContent } from "./sticker";
 import {
   POSTER_HOOK_USES,
   POSTER_HOOKS,
@@ -579,22 +579,22 @@ export function StickerGenerator({ venues }: { venues: Venue[] }) {
               <Poster {...posterContent} className="rounded-[2mm] shadow-lg" />
             </div>
           ) : validCode && stickers.length === 1 ? (
-            <div className="[zoom:1] min-[360px]:[zoom:1.2] sm:[zoom:1.5]">
-              <Sticker {...stickers[0]} className="rounded-[3mm] shadow-lg" />
+            <div className="[zoom:0.5] min-[360px]:[zoom:0.6] sm:[zoom:0.75]">
+              <Sticker {...stickers[0]} className="rounded-[6mm] shadow-lg" />
             </div>
           ) : validCode && stickers.length > 1 ? (
             // Three across fits a phone at this size.
             <div
-              className="grid gap-[2mm] [zoom:0.38] min-[360px]:[zoom:0.42] sm:[zoom:0.6] lg:[zoom:0.5] xl:[zoom:0.6]"
+              className="grid gap-[4mm] [zoom:0.19] min-[360px]:[zoom:0.21] sm:[zoom:0.3] lg:[zoom:0.25] xl:[zoom:0.3]"
               style={{
-                gridTemplateColumns: `repeat(${stickerLanguages.length}, 60mm)`,
+                gridTemplateColumns: `repeat(${stickerLanguages.length}, ${STICKER_WIDTH}mm)`,
               }}
             >
               {stickers.map((item, index) => (
                 <Sticker
                   key={index}
                   {...item}
-                  className="rounded-[3mm] shadow-lg"
+                  className="rounded-[6mm] shadow-lg"
                 />
               ))}
             </div>

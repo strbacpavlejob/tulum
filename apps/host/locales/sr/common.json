@@ -1085,20 +1085,20 @@
         "description": "Odštampaj odmah ili u dijalogu za štampu sačuvaj PDF.",
         "layout": "Raspored",
         "layouts": {
-          "sheet": "A4 strana: 12 nalepnica za sečenje, izabrani komplet se ponavlja koliko puta stane",
+          "sheet": "A4 strana: 2 nalepnice za sečenje, izabrani komplet se ponavlja koliko puta stane",
           "shop": "Štamparija: jedna nalepnica po strani, 3 mm napusta",
           "a4": "A4 plakat",
           "a3": "A3 plakat, za kopirnicu"
         },
         "print": "Štampaj ili sačuvaj PDF",
         "downloadQr": "Preuzmi QR kod (SVG)",
-        "hint": "Ostavi razmeru na 100%. PDF za štampariju ima strane od 66 × 74 mm; nalepnica se seče na 60 × 68 mm.",
+        "hint": "Ostavi razmeru na 100%. PDF za štampariju ima strane od 126 × 142 mm; nalepnica se seče na 120 × 136 mm.",
         "tabs": "Listići za otcepljivanje sa QR kodom",
         "posterHint": "Ostavi razmeru na 100%. Plakat je 7 mm udaljen od ivica papira, pa ga svaki štampač odštampa celog. Sa listićima, iseci između njih do isprekidane linije."
       },
       "preview": {
         "title": "Pregled",
-        "description": "60 × 68 mm, kao odštampana.",
+        "description": "120 × 136 mm na papiru; ovde umanjeno.",
         "sheetDescription": "Red po nalepnici, po jedna na svakom jeziku, umanjeno.",
         "empty": "Izaberi lokal ili upiši kod da vidiš nalepnicu.",
         "posterDescription": "A4, umanjeno. A3 je isti plakat, samo veći.",

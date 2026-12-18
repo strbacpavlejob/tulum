@@ -46,8 +46,15 @@ function brandPoints(venueName: string | null): number {
   return 6;
 }
 
+/** The printed sticker, in mm: its design (60 × 68 mm) drawn twice as big,
+ * so it is seen from across a bar and scanned from about 60 cm. */
+export const STICKER_WIDTH = 120;
+export const STICKER_HEIGHT = 136;
+/** The design's mm are drawn this many times larger. */
+const SCALE = STICKER_WIDTH / 60;
+
 /**
- * A sticker, 60 × 68 mm, in the Instagram posts' look: their night-purple
+ * A sticker, 120 × 136 mm, in the Instagram posts' look: their night-purple
  * gradient, the logo with "tulum × <venue>", the hook beside a capybara,
  * and the QR code with the web app's address under it. The code is printed
  * small along the left edge, to tell the stickers apart after cutting.
@@ -76,12 +83,15 @@ export function Sticker({
         className,
       )}
       style={{
-        width: `${60 + 2 * bleed}mm`,
-        height: `${68 + 2 * bleed}mm`,
+        width: `${STICKER_WIDTH + 2 * bleed}mm`,
+        height: `${STICKER_HEIGHT + 2 * bleed}mm`,
         padding: `${bleed}mm`,
       }}
     >
-      <div className="relative flex h-[68mm] w-[60mm] flex-col p-[3.5mm]">
+      <div
+        className="relative flex h-[68mm] w-[60mm] flex-col p-[3.5mm]"
+        style={{ zoom: SCALE }}
+      >
         <div className="absolute top-[3mm] -right-[9mm] size-[38mm] bg-[radial-gradient(circle,rgba(139,92,246,0.85)_0%,rgba(0,0,0,0)_70%)]" />
         {/* A plain img loads while the printed copy is hidden on screen. */}
         {/* eslint-disable-next-line @next/next/no-img-element */}
