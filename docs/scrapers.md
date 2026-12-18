@@ -30,7 +30,9 @@ pictures the run saved are stored in R2 ([below](#pictures-from-sources)).
    kept events at the stored venue's id.
 4. `ScrapedDataService.saveScrapedData` upserts venues (by name), venue
    contacts and events (by title, venue and start). A picture is saved as
-   the source links it.
+   the source links it. A venue already stored keeps its position unless it
+   has none (0,0): sources' positions can be far off, and corrected ones
+   (`data-fixes/20261218_venue_coordinates.sql`) must not be written back.
 5. Past events without matches are deleted, and their pictures in R2.
 6. `ExternalPicturesService` stores the saved pictures in R2 and points the
    rows at them.

@@ -13,6 +13,18 @@ import { SupabaseService } from './supabase.service';
 const VENUES_TABLE = 'venues';
 const EVENTS_TABLE = 'events';
 
+/** Whether a stored venue has a position: 0,0 marks one never located. */
+function venuePositionIsSet(venue: {
+  latitude: number | null;
+  longitude: number | null;
+}): boolean {
+  return (
+    venue.latitude != null &&
+    venue.longitude != null &&
+    !(venue.latitude === 0 && venue.longitude === 0)
+  );
+}
+
 /**
  * What the scrapers read from and write to the database: the venues and
  * events new data is checked against, and the venues, venue contacts and
@@ -136,53 +148,62 @@ export class ScrapedDataService {
     const validVenues = venues.filter((venue) => venue.name?.trim());
     const dbRows = validVenues.map((venue) => mapScrapedVenueToDbRow(venue));
 
-    const gooutVenueNames = Array.from(
-      new Set(
-        validVenues
-          .filter((venue) => venue.scraper === 'goout')
-          .map((venue) => venue.name),
-      ),
+    const venueNames = Array.from(
+      new Set(validVenues.map((venue) => venue.name)),
     );
 
-    const existingGooutVenueNames = new Set<string>();
-    if (gooutVenueNames.length > 0) {
+    const existingVenuesByName = new Map<
+      string,
+      { latitude: number | null; longitude: number | null }
+    >();
+    if (venueNames.length > 0) {
       const { data: existingVenues, error: existingVenuesError } =
         await this.supabase
           .from(VENUES_TABLE)
-          .select('name')
-          .in('name', gooutVenueNames);
+          .select('name, latitude, longitude')
+          .in('name', venueNames);
 
       if (existingVenuesError) {
         this.logger.error(
-          'Error fetching existing goout venues:',
+          'Error fetching existing venues:',
           existingVenuesError.message,
         );
         throw new Error(
-          `Failed to fetch existing goout venues: ${existingVenuesError.message}`,
+          `Failed to fetch existing venues: ${existingVenuesError.message}`,
         );
       }
 
-      (existingVenues as { name: string }[] | null)?.forEach((venue) =>
-        existingGooutVenueNames.add(venue.name),
-      );
+      (
+        existingVenues as
+          | {
+              name: string;
+              latitude: number | null;
+              longitude: number | null;
+            }[]
+          | null
+      )?.forEach((venue) => existingVenuesByName.set(venue.name, venue));
     }
 
     const upsertRows = dbRows.map((row) => {
       const name = row.name as string | undefined;
       const scraper = row.scraper as string | undefined;
+      const existing = name ? existingVenuesByName.get(name) : undefined;
+      if (!existing) return row;
 
-      if (
-        name &&
-        scraper === 'goout' &&
-        existingGooutVenueNames.has(name) &&
-        'picture_url' in row
-      ) {
-        const withoutPicture = { ...row };
-        delete withoutPicture.picture_url;
-        return withoutPicture;
+      const kept = { ...row };
+      if (scraper === 'goout' && 'picture_url' in kept) {
+        delete kept.picture_url;
       }
-
-      return row;
+      // A venue that has a position keeps it: positions were corrected by
+      // hand (data-fixes/20261218_venue_coordinates.sql), and a source that
+      // still sends the old one is too far away for the duplicate checker to
+      // match, so it would be written back here. The stored values are sent,
+      // not left out: a bulk upsert sets a column missing from a row to null.
+      if (venuePositionIsSet(existing)) {
+        kept.latitude = existing.latitude;
+        kept.longitude = existing.longitude;
+      }
+      return kept;
     });
 
     const { data, error } = await this.supabase
