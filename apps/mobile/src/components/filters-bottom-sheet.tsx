@@ -297,8 +297,8 @@ export const FiltersBottomSheet = forwardRef<FiltersBottomSheetRef, Props>(
           </View>
         </BottomSheetFooter>
       ),
-      // eslint-disable-next-line react-hooks/exhaustive-deps
-      [],
+      // t changes with the language, so the labels follow it.
+      [reset, apply, t],
     );
 
     return (

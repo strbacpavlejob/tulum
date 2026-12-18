@@ -66,14 +66,17 @@ const CalendarRangePicker = ({
     }
   }, [i18n.language]);
 
+  // Monday first, to match the grid's startFromMonday: the picker shows
+  // custom weekday labels in the given order.
   const weekdays = useMemo(
     () =>
       Array.from(
         { length: 7 },
-        (_, dayIndex) =>
-          dateLocale.localize?.day(dayIndex as 0 | 1 | 2 | 3 | 4 | 5 | 6, {
-            width: "abbreviated",
-          }) ?? "",
+        (_, index) =>
+          dateLocale.localize?.day(
+            ((index + 1) % 7) as 0 | 1 | 2 | 3 | 4 | 5 | 6,
+            { width: "abbreviated" },
+          ) ?? "",
       ),
     [dateLocale],
   );
@@ -131,6 +134,9 @@ const CalendarRangePicker = ({
                   <ArrowRight size={20} color={theme.gray11} className="mr-8" />
                 }
                 minDate={minDate ?? new Date()}
+                initialDate={startDate ?? undefined}
+                selectedStartDate={tempStart ?? undefined}
+                selectedEndDate={tempEnd ?? undefined}
                 todayBackgroundColor={theme.backgroundStrong}
                 selectedDayColor={theme.color}
                 selectedDayTextColor={theme.colorStrong}
