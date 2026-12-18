@@ -12,7 +12,8 @@ const WEB_APP_URL = "https://mobile.tulum-app.com";
  */
 export const STICKER_CODE = /^[a-z0-9][a-z0-9-]{0,29}$/;
 
-export const STICKER_LANGUAGES = ["sr", "en", "ru"] as const;
+/** In the order stickers print side by side. */
+export const STICKER_LANGUAGES = ["sr", "ru", "en"] as const;
 export type StickerLanguage = (typeof STICKER_LANGUAGES)[number];
 
 export interface StickerHook {
@@ -34,7 +35,7 @@ export const STICKER_HOOKS: Record<StickerLanguage, StickerHook[]> = {
       headline: "Ne izlazi naslepo.",
       subline: "Skeniraj i vidi ko ide večeras.",
     },
-    { headline: "Izgledaš spremno.", subline: "Vidi ko još ide večeras." },
+    { headline: "Izgledaš spremno.", subline: "Vidi ko još dolazi večeras." },
     {
       headline: "Šta ako je baš večeras?",
       subline: "Skeniraj i upoznaj ljude oko sebe.",
@@ -76,6 +77,15 @@ export const STICKER_HOOK_USES = [
   "mirror",
   "door",
 ] as const;
+
+/**
+ * How many of each sticker print per language: the mirror's goes in both
+ * the men's and the women's bathroom.
+ */
+export const STICKER_HOOK_COPIES: Record<
+  (typeof STICKER_HOOK_USES)[number],
+  number
+> = { anywhere: 1, handout: 1, mirror: 2, door: 1 };
 
 /**
  * The poster's lines, three per language: one for a faculty's notice board,
@@ -272,12 +282,20 @@ const CYRILLIC: Record<string, string> = {
 };
 
 /**
+ * A venue's name as a sticker prints it: Instagram-style bold or italic
+ * letters (𝗞𝗜𝗦𝗦𝗔𝟭𝟬) as plain ones, which the sticker's font has.
+ */
+export function displayName(name: string): string {
+  return name.normalize("NFKC").trim();
+}
+
+/**
  * A venue's code from its name: v-kafana-sesir-moj for Kafana Šešir moj.
  * The city and a second name after " / " are left out, to keep it short:
  * v-komitet for Komitet Beograd, v-bar44 for Bar44 / 20_44.nightclub.
  */
 export function venueCode(name: string): string {
-  const slug = name
+  const slug = displayName(name)
     .split(" / ")[0]
     .toLowerCase()
     .replace(/[Ѐ-ӿ]/g, (letter) => CYRILLIC[letter] ?? "")

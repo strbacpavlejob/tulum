@@ -26,6 +26,7 @@ export interface StickerContent {
 interface StickerProps extends StickerContent {
   /** Background around the sticker, in mm, for a print shop to cut into. */
   bleed?: number;
+  size?: StickerSize;
   className?: string;
 }
 
@@ -46,8 +47,18 @@ function brandPoints(venueName: string | null): number {
   return 6;
 }
 
+/** The sizes a sticker prints at, in mm: the design (60 × 68 mm) for
+ * mirrors and tight spots, or drawn twice as big for doors and walls, seen
+ * from across a bar and scanned from about 60 cm. */
+export const STICKER_SIZES = {
+  small: { width: 60, height: 68 },
+  big: { width: 120, height: 136 },
+} as const;
+
+export type StickerSize = keyof typeof STICKER_SIZES;
+
 /**
- * A sticker, 60 × 68 mm, in the Instagram posts' look: their night-purple
+ * A sticker in the Instagram posts' look: their night-purple
  * gradient, the logo with "tulum × <venue>", the hook beside a capybara,
  * and the QR code with the web app's address under it. The code is printed
  * small along the left edge, to tell the stickers apart after cutting.
@@ -60,8 +71,10 @@ export function Sticker({
   code,
   venueId,
   bleed = 0,
+  size = "big",
   className,
 }: StickerProps) {
+  const { width, height } = STICKER_SIZES[size];
   const url = stickerUrl(code, venueId);
   const qr = qrCode(url.href);
 
@@ -69,16 +82,23 @@ export function Sticker({
     <div
       className={cn(
         nunito.className,
+        // Chrome rounds each letter to whole pixels at small sizes, which
+        // printed the 7 pt lines with gaps ("s ebe"); this places them exactly.
+        "[text-rendering:geometricPrecision]",
         "relative overflow-hidden bg-[linear-gradient(160deg,#140a30_0%,#2a1170_52%,#6747f7_100%)] text-white [print-color-adjust:exact]",
         className,
       )}
       style={{
-        width: `${60 + 2 * bleed}mm`,
-        height: `${68 + 2 * bleed}mm`,
+        width: `${width + 2 * bleed}mm`,
+        height: `${height + 2 * bleed}mm`,
         padding: `${bleed}mm`,
       }}
     >
-      <div className="relative flex h-[68mm] w-[60mm] flex-col p-[3.5mm]">
+      {/* The design is drawn in its own mm, scaled to the size. */}
+      <div
+        className="relative flex h-[68mm] w-[60mm] flex-col p-[3.5mm]"
+        style={{ zoom: width / STICKER_SIZES.small.width }}
+      >
         <div className="absolute top-[3mm] -right-[9mm] size-[38mm] bg-[radial-gradient(circle,rgba(139,92,246,0.85)_0%,rgba(0,0,0,0)_70%)]" />
         {/* A plain img loads while the printed copy is hidden on screen. */}
         {/* eslint-disable-next-line @next/next/no-img-element */}

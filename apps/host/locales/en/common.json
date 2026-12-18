@@ -1052,10 +1052,14 @@
           "ru": "Russian"
         },
         "hook": "Hook",
+        "hooks": "Stickers to print",
+        "languagesHint": "Each sticker prints in every language picked, side by side: a row per sticker on the A4 page.",
+        "editOne": "To change a sticker's lines, pick one sticker and one language.",
+        "pickOne": "Pick at least one sticker and one language.",
         "hookUses": {
           "anywhere": "Anywhere: the capybara knows something",
           "handout": "Cards at stops and faculties, before the night out",
-          "mirror": "A venue's bathroom mirror",
+          "mirror": "A venue's bathroom mirrors: two of each, for the men's and the women's",
           "door": "A venue's entrance door"
         },
         "headline": "Headline",
@@ -1077,22 +1081,28 @@
       "print": {
         "title": "Print",
         "description": "Print straight away, or save a PDF from the print dialog.",
+        "size": "Size",
+        "sizes": {
+          "big": "Big: {{width}} × {{height}} mm, {{perSheet}} per A4, for doors and walls",
+          "small": "Small: {{width}} × {{height}} mm, {{perSheet}} per A4, for mirrors"
+        },
         "layout": "Layout",
         "layouts": {
-          "sheet": "A4 page: 12 stickers to cut out",
+          "sheet": "A4 page: {{perSheet}} stickers to cut out, the picked set repeated as often as it fits",
           "shop": "Print shop: one sticker per page, 3 mm bleed",
           "a4": "A4 poster",
           "a3": "A3 poster, for a copy shop"
         },
         "print": "Print or save as PDF",
         "downloadQr": "Download the QR code (SVG)",
-        "hint": "Keep the scale at 100%. The print shop's PDF has 66 × 74 mm pages; the sticker is cut at 60 × 68 mm.",
+        "hint": "Keep the scale at 100%. The print shop's PDF has {{pageWidth}} × {{pageHeight}} mm pages; the sticker is cut at {{width}} × {{height}} mm.",
         "tabs": "Tear-off tabs with the QR code",
         "posterHint": "Keep the scale at 100%. The poster stays 7 mm clear of the paper's edges, so any printer prints it whole. With tabs, cut between them up to the dashed line."
       },
       "preview": {
         "title": "Preview",
-        "description": "60 × 68 mm, as printed.",
+        "description": "{{width}} × {{height}} mm when printed.",
+        "sheetDescription": "{{width}} × {{height}} mm each when printed. A row per sticker, one per language.",
         "empty": "Pick a venue or type a code to see the sticker.",
         "posterDescription": "A4, scaled down. A3 prints the same poster, larger.",
         "posterEmpty": "Type a code to see the poster, e.g. etf-tabla."

@@ -1054,10 +1054,14 @@
           "ru": "Ruski"
         },
         "hook": "Poruka",
+        "hooks": "Nalepnice za štampu",
+        "languagesHint": "Svaka nalepnica se štampa na svakom izabranom jeziku, jedna do druge: red po nalepnici na A4 strani.",
+        "editOne": "Da promeniš tekst nalepnice, izaberi jednu nalepnicu i jedan jezik.",
+        "pickOne": "Izaberi bar jednu nalepnicu i jedan jezik.",
         "hookUses": {
           "anywhere": "Bilo gde: kapibara nešto zna",
           "handout": "Kartice na stanicama i kod fakulteta, pre izlaska",
-          "mirror": "Ogledalo u toaletu lokala",
+          "mirror": "Ogledala u toaletima lokala: po dva, za muški i ženski",
           "door": "Ulazna vrata lokala"
         },
         "headline": "Naslov",
@@ -1079,22 +1083,28 @@
       "print": {
         "title": "Štampa",
         "description": "Odštampaj odmah ili u dijalogu za štampu sačuvaj PDF.",
+        "size": "Veličina",
+        "sizes": {
+          "big": "Velika: {{width}} × {{height}} mm, {{perSheet}} po A4, za vrata i zidove",
+          "small": "Mala: {{width}} × {{height}} mm, {{perSheet}} po A4, za ogledala"
+        },
         "layout": "Raspored",
         "layouts": {
-          "sheet": "A4 strana: 12 nalepnica za sečenje",
+          "sheet": "A4 strana: {{perSheet}} mesta za nalepnice za sečenje, izabrani komplet se ponavlja koliko puta stane",
           "shop": "Štamparija: jedna nalepnica po strani, 3 mm napusta",
           "a4": "A4 plakat",
           "a3": "A3 plakat, za kopirnicu"
         },
         "print": "Štampaj ili sačuvaj PDF",
         "downloadQr": "Preuzmi QR kod (SVG)",
-        "hint": "Ostavi razmeru na 100%. PDF za štampariju ima strane od 66 × 74 mm; nalepnica se seče na 60 × 68 mm.",
+        "hint": "Ostavi razmeru na 100%. PDF za štampariju ima strane od {{pageWidth}} × {{pageHeight}} mm; nalepnica se seče na {{width}} × {{height}} mm.",
         "tabs": "Listići za otcepljivanje sa QR kodom",
         "posterHint": "Ostavi razmeru na 100%. Plakat je 7 mm udaljen od ivica papira, pa ga svaki štampač odštampa celog. Sa listićima, iseci između njih do isprekidane linije."
       },
       "preview": {
         "title": "Pregled",
-        "description": "60 × 68 mm, kao odštampana.",
+        "description": "{{width}} × {{height}} mm na papiru.",
+        "sheetDescription": "Svaka {{width}} × {{height}} mm na papiru. Red po nalepnici, po jedna na svakom jeziku.",
         "empty": "Izaberi lokal ili upiši kod da vidiš nalepnicu.",
         "posterDescription": "A4, umanjeno. A3 je isti plakat, samo veći.",
         "posterEmpty": "Upiši kod da vidiš plakat, npr. etf-tabla."
