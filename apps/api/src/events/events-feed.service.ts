@@ -4,6 +4,7 @@ import {
   NotFoundException,
 } from '@nestjs/common';
 import { parseDbTimestampMs, toUtcIsoString } from '../common/db-timestamp';
+import { selectInChunks } from '../common/in-chunks';
 import { countTicketsByEvent } from '../common/ticket-counts';
 import { FavoritesService } from '../favorites/favorites.service';
 import { RedisService } from '../redis/redis.service';
@@ -239,29 +240,35 @@ export class EventsFeedService {
       return { eventIds: [], events: [], venues: {} };
     }
 
+    // The venue ids go in slices, as the ticket counts' event ids do: a
+    // long .in() list fails the request (common/in-chunks).
     const venueIds = [...new Set(events.map((e) => e.venue_id as string))];
-    let venuesQuery = this.db
-      .from('venues')
-      .select(
-        'id, name, latitude, longitude, address, capacity, venue_type, picture_url',
-      )
-      .in('id', venueIds);
+    const { data: venues, error: venuesError } = await selectInChunks(
+      venueIds,
+      (slice) => {
+        let venuesQuery = this.db
+          .from('venues')
+          .select(
+            'id, name, latitude, longitude, address, capacity, venue_type, picture_url',
+          )
+          .in('id', slice);
 
-    // Venue type filter
-    if (venueTypes.length === 1) {
-      venuesQuery = venuesQuery.eq('venue_type', venueTypes[0]);
-    } else if (venueTypes.length > 1) {
-      venuesQuery = venuesQuery.in('venue_type', venueTypes);
-    }
-    // Capacity filter
-    if (capacityMin !== null) {
-      venuesQuery = venuesQuery.gte('capacity', capacityMin);
-    }
-    if (capacityMax !== null) {
-      venuesQuery = venuesQuery.lte('capacity', capacityMax);
-    }
-
-    const { data: venues, error: venuesError } = await venuesQuery;
+        // Venue type filter
+        if (venueTypes.length === 1) {
+          venuesQuery = venuesQuery.eq('venue_type', venueTypes[0]);
+        } else if (venueTypes.length > 1) {
+          venuesQuery = venuesQuery.in('venue_type', venueTypes);
+        }
+        // Capacity filter
+        if (capacityMin !== null) {
+          venuesQuery = venuesQuery.gte('capacity', capacityMin);
+        }
+        if (capacityMax !== null) {
+          venuesQuery = venuesQuery.lte('capacity', capacityMax);
+        }
+        return venuesQuery;
+      },
+    );
     if (venuesError) throw venuesError;
 
     // Guests going per event

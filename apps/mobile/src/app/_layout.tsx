@@ -110,6 +110,9 @@ const MainStack = () => {
               />
               {/* The page a poster's QR code opens; signed out too. */}
               <Stack.Screen name="e/[id]" options={{ headerShown: false }} />
+              {/* The page a venue sticker's QR code opens, while it decides
+                  where to go; without this it showed a "v/[id]" header. */}
+              <Stack.Screen name="v/[id]" options={{ headerShown: false }} />
               <Stack.Screen
                 name="+not-found"
                 options={{ headerShown: false }}
