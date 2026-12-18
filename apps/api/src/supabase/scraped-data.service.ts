@@ -7,6 +7,7 @@ import {
   normalizeEventUpsertRow,
   normalizeVenueName,
   toCamelCase,
+  venueTypeTakesReservations,
 } from './scraped-rows';
 import { SupabaseService } from './supabase.service';
 
@@ -154,13 +155,17 @@ export class ScrapedDataService {
 
     const existingVenuesByName = new Map<
       string,
-      { latitude: number | null; longitude: number | null }
+      {
+        latitude: number | null;
+        longitude: number | null;
+        requires_reservation: boolean;
+      }
     >();
     if (venueNames.length > 0) {
       const { data: existingVenues, error: existingVenuesError } =
         await this.supabase
           .from(VENUES_TABLE)
-          .select('name, latitude, longitude')
+          .select('name, latitude, longitude, requires_reservation')
           .in('name', venueNames);
 
       if (existingVenuesError) {
@@ -179,6 +184,7 @@ export class ScrapedDataService {
               name: string;
               latitude: number | null;
               longitude: number | null;
+              requires_reservation: boolean;
             }[]
           | null
       )?.forEach((venue) => existingVenuesByName.set(venue.name, venue));
@@ -188,9 +194,20 @@ export class ScrapedDataService {
       const name = row.name as string | undefined;
       const scraper = row.scraper as string | undefined;
       const existing = name ? existingVenuesByName.get(name) : undefined;
-      if (!existing) return row;
+      // Whether a venue takes reservations is set by its type when it is
+      // created; one that exists keeps its setting, which a host may have
+      // changed. It is sent back for the reason given for positions below.
+      if (!existing) {
+        return {
+          ...row,
+          requires_reservation: venueTypeTakesReservations(row.venue_type),
+        };
+      }
 
-      const kept = { ...row };
+      const kept: Record<string, unknown> = {
+        ...row,
+        requires_reservation: existing.requires_reservation,
+      };
       if (scraper === 'goout' && 'picture_url' in kept) {
         delete kept.picture_url;
       }

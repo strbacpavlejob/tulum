@@ -33,6 +33,19 @@ pictures the run saved are stored in R2 ([below](#pictures-from-sources)).
    the source links it. A venue already stored keeps its position unless it
    has none (0,0): sources' positions can be far off, and corrected ones
    (`data-fixes/20261218_venue_coordinates.sql`) must not be written back.
+   A new venue takes reservations if it is a club, restaurant or tavern
+   (`venueTypeTakesReservations`); a stored one keeps its setting, which a
+   host may have changed. Venues imported before 18 December 2026 all took
+   them (the column's default is true) until
+   `data-fixes/20261218_venue_reservations.sql`, applied that day, switched
+   imported bars, cafés and event venues off.
+   `data-fixes/20261218_venue_reservations_by_venue.sql` then decides venue by
+   venue from its Instagram bio, bio links and latest posts (an Apify scrape)
+   and its events, and gives its contact the channels it names for
+   reservations (its header lists the rules). It has not been applied yet.
+   Imports with `SCRAPE_VENUE_CONTACTS=true` and the Instagram contact sync
+   (`syncInstagramContacts`) overwrite a contact's channels with the
+   source's.
 5. Past events without matches are deleted, and their pictures in R2.
 6. `ExternalPicturesService` stores the saved pictures in R2 and points the
    rows at them.

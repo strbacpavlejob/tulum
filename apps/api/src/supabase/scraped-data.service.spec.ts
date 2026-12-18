@@ -52,12 +52,17 @@ function setup(replies: Record<string, unknown[]>) {
   return { service, calls };
 }
 
-const venue = (name: string, latitude: number, longitude: number) =>
+const venue = (
+  name: string,
+  latitude: number,
+  longitude: number,
+  venueType = 'club',
+) =>
   ({
     name,
     latitude,
     longitude,
-    venueType: 'club',
+    venueType,
     scraper: 'goout',
     pictureUrl: 'https://img.tulum-app.com/a.webp',
   }) as unknown as ScrapedVenue;
@@ -116,5 +121,48 @@ describe('ScrapedDataService venue upsert', () => {
     const rows = upsert?.body as Record<string, unknown>[];
     expect(rows[0]).not.toHaveProperty('picture_url');
     expect(rows[2]).toHaveProperty('picture_url');
+  });
+
+  it('sets reservations on a new venue by its type and keeps an existing one', async () => {
+    const { service, calls } = setup({
+      // A bar whose host switched reservations on.
+      'GET venues': [
+        [
+          {
+            name: 'Rakija Bar',
+            latitude: 44.81,
+            longitude: 20.46,
+            requires_reservation: true,
+          },
+        ],
+      ],
+    });
+
+    await service.saveScrapedData({
+      venues: [
+        venue('Rakija Bar', 44.81, 20.46, 'bar'),
+        venue('Novi Klub', 44.82, 20.47, 'club'),
+        venue('Kafana Nova', 44.83, 20.48, 'tavern'),
+        venue('Restoran Novi', 44.84, 20.49, 'restaurant'),
+        venue('Novi Bar', 44.85, 20.5, 'bar'),
+        venue('Nova Sala', 44.86, 20.51, 'event_venue'),
+        venue('Novi Kafić', 44.87, 20.52, 'cafe'),
+      ],
+      events: [],
+    });
+
+    const upsert = calls.find(
+      (c) => c.method === 'POST' && c.table === 'venues',
+    );
+    const rows = upsert?.body as Record<string, unknown>[];
+    expect(rows.map((row) => [row.name, row.requires_reservation])).toEqual([
+      ['Rakija Bar', true],
+      ['Novi Klub', true],
+      ['Kafana Nova', true],
+      ['Restoran Novi', true],
+      ['Novi Bar', false],
+      ['Nova Sala', false],
+      ['Novi Kafić', false],
+    ]);
   });
 });

@@ -459,12 +459,12 @@ const resources = {
       goingLabel: "Going",
       full: "Full",
 
-      // Reservation modal
-      reservationRequired: "Reservation required",
-      reservationDescription:
-        "This venue requires a reservation via {{methods}}. Contact them first, then confirm below.",
-      madeReservationAttend: "I made the reservation — Attend",
-      contactVenueFirst: "Contact the venue first",
+      // Reservation sheet (shown once you attend) and the details row
+      reservationGoingTitle: "You're going!",
+      reservationGoingDescription:
+        "{{venue}} takes reservations. Don't have one yet? Get in touch to save your spot.",
+      reservationRowLabel: "Reservation",
+      done: "Done",
       call: "Call",
       sms: "SMS",
       viber: "Viber",
@@ -1063,12 +1063,12 @@ const resources = {
       goingLabel: "Ide",
       full: "Popunjeno",
 
-      // Reservation modal
-      reservationRequired: "Rezervacija je potrebna",
-      reservationDescription:
-        "Ovaj lokal zahteva rezervaciju putem {{methods}}. Kontaktirajte ih prvo, a zatim potvrdite ispod.",
-      madeReservationAttend: "Napravio/la sam rezervaciju — Prisustvuj",
-      contactVenueFirst: "Najpre kontaktirajte lokal",
+      // Reservation sheet (shown once you attend) and the details row
+      reservationGoingTitle: "Ideš!",
+      reservationGoingDescription:
+        "{{venue}} prima rezervacije. Još nemaš rezervaciju? Javi im se da ti sačuvaju mesto.",
+      reservationRowLabel: "Rezervacija",
+      done: "Gotovo",
       call: "Pozovi",
       sms: "SMS",
       viber: "Viber",
@@ -1666,12 +1666,12 @@ const resources = {
       goingLabel: "Идут",
       full: "Заполнено",
 
-      // Reservation modal
-      reservationRequired: "Требуется бронирование",
-      reservationDescription:
-        "Это заведение требует бронирования через {{methods}}. Сначала свяжитесь с ними, затем подтвердите ниже.",
-      madeReservationAttend: "Я сделал(а) бронирование — Посетить",
-      contactVenueFirst: "Сначала свяжитесь с заведением",
+      // Reservation sheet (shown once you attend) and the details row
+      reservationGoingTitle: "Вы идёте!",
+      reservationGoingDescription:
+        "{{venue}} принимает бронирования. Ещё не забронировали? Свяжитесь с ними, чтобы занять место.",
+      reservationRowLabel: "Бронирование",
+      done: "Готово",
       call: "Позвонить",
       sms: "СМС",
       viber: "Viber",

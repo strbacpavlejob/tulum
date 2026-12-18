@@ -1,126 +1,31 @@
-import * as Linking from "expo-linking";
-import { VenueContact } from "@/types/event";
+import type { ContactMethod } from "@/components/event-details/venue-contact-methods";
 import { useAppTheme } from "@/hooks/use-app-theme";
 import { useTranslation } from "react-i18next";
-import React, { useState } from "react";
-import { MessageCircle, Phone, Send } from "lucide-react-native";
+import React from "react";
+import { Check } from "lucide-react-native";
 import { Modal, Pressable, TouchableOpacity, View } from "react-native";
 import { Text } from "@/components/ui/text";
 
-export function normalizePhone(raw: string): string {
-  return raw.replace(/[^+0-9]/g, "");
-}
-
-export function openPhone(phone: string) {
-  Linking.openURL(`tel:${normalizePhone(phone)}`);
-}
-
-export function openSms(phone: string) {
-  Linking.openURL(`sms:${normalizePhone(phone)}`);
-}
-
-export function openViber(phone: string) {
-  Linking.openURL(`viber://chat?number=${normalizePhone(phone)}`).catch(() =>
-    Linking.openURL(`tel:${normalizePhone(phone)}`),
-  );
-}
-
-export function openWhatsapp(phone: string) {
-  const number = normalizePhone(phone).replace(/^\+/, "");
-  Linking.openURL(`https://wa.me/${number}`).catch(() =>
-    Linking.openURL(`tel:${normalizePhone(phone)}`),
-  );
-}
-
-export function openInstagramDm(handle: string) {
-  const username = handle.replace(/^@/, "");
-  Linking.openURL(`instagram://user?username=${username}`).catch(() =>
-    Linking.openURL(`https://instagram.com/${username}`),
-  );
-}
-
 export interface ReservationModalProps {
   visible: boolean;
-  contact: VenueContact;
+  venueName: string;
+  methods: ContactMethod[];
   onClose: () => void;
-  onConfirm: () => void;
 }
 
+/**
+ * Shown once you attend an event at a venue that takes reservations. You're
+ * already going, so leaving for Instagram or a call can't lose that; the
+ * contacts are for guests without a reservation, and Done closes it.
+ */
 export function ReservationModal({
   visible,
-  contact,
+  venueName,
+  methods,
   onClose,
-  onConfirm,
 }: ReservationModalProps) {
   const theme = useAppTheme();
   const { t } = useTranslation();
-  const [contacted, setContacted] = useState(false);
-
-  const contactMethods: {
-    key: string;
-    label: string;
-    icon: React.ReactNode;
-    onPress: () => void;
-  }[] = [];
-
-  if (contact.isPhone) {
-    contactMethods.push({
-      key: "phone",
-      label: t("call"),
-      icon: <Phone size={20} color={theme.color} />,
-      onPress: () => {
-        openPhone(contact.phoneNumber);
-        setContacted(true);
-      },
-    });
-  }
-  if (contact.isSms) {
-    contactMethods.push({
-      key: "sms",
-      label: t("sms"),
-      icon: <MessageCircle size={20} color={theme.color} />,
-      onPress: () => {
-        openSms(contact.phoneNumber);
-        setContacted(true);
-      },
-    });
-  }
-  if (contact.isViber) {
-    contactMethods.push({
-      key: "viber",
-      label: t("viber"),
-      icon: <Send size={20} color="#7360f2" />,
-      onPress: () => {
-        openViber(contact.phoneNumber);
-        setContacted(true);
-      },
-    });
-  }
-  if (contact.isWhatsapp) {
-    contactMethods.push({
-      key: "whatsapp",
-      label: t("whatsapp"),
-      icon: <MessageCircle size={20} color="#25d366" />,
-      onPress: () => {
-        openWhatsapp(contact.phoneNumber);
-        setContacted(true);
-      },
-    });
-  }
-  if (contact.isInstagram && contact.instagramHandle) {
-    const handle = contact.instagramHandle;
-    contactMethods.push({
-      key: "instagram",
-      label: t("instagramDm"),
-      icon: <Send size={20} color="#e1306c" />,
-      onPress: () => {
-        openInstagramDm(handle);
-        setContacted(true);
-      },
-    });
-  }
-
-  const methodLabels = contactMethods.map((m) => m.label).join(", ");
 
   return (
     <Modal
@@ -147,33 +52,50 @@ export function ReservationModal({
             gap: 16,
           }}
         >
-          <Text
-            style={{
-              fontSize: 18,
-              fontWeight: "700",
-              color: theme.colorStrong,
-              textAlign: "center",
-            }}
-          >
-            {t("reservationRequired")}
-          </Text>
-          <Text
-            style={{
-              fontSize: 14,
-              color: theme.gray6,
-              textAlign: "center",
-              lineHeight: 20,
-            }}
-          >
-            {t("reservationDescription", { methods: methodLabels })}
-          </Text>
+          <View style={{ alignItems: "center", gap: 8 }}>
+            <View
+              style={{
+                width: 48,
+                height: 48,
+                borderRadius: 24,
+                alignItems: "center",
+                justifyContent: "center",
+                backgroundColor: theme.color025,
+              }}
+            >
+              <Check size={26} color={theme.color} />
+            </View>
+            <Text
+              style={{
+                fontSize: 18,
+                fontWeight: "700",
+                color: theme.colorStrong,
+                textAlign: "center",
+              }}
+            >
+              {t("reservationGoingTitle")}
+            </Text>
+            <Text
+              style={{
+                fontSize: 14,
+                color: theme.gray6,
+                textAlign: "center",
+                lineHeight: 20,
+              }}
+            >
+              {t("reservationGoingDescription", { venue: venueName })}
+            </Text>
+          </View>
 
-          {/* Contact method buttons */}
+          {/* Contact method buttons: each opens the venue and closes this */}
           <View style={{ gap: 10 }}>
-            {contactMethods.map((m) => (
+            {methods.map((m) => (
               <TouchableOpacity
                 key={m.key}
-                onPress={m.onPress}
+                onPress={() => {
+                  m.open();
+                  onClose();
+                }}
                 style={{
                   flexDirection: "row",
                   alignItems: "center",
@@ -185,7 +107,7 @@ export function ReservationModal({
                   borderColor: theme.gray3,
                 }}
               >
-                {m.icon}
+                <m.Icon size={20} color={m.color} />
                 <Text
                   style={{
                     fontSize: 15,
@@ -199,31 +121,18 @@ export function ReservationModal({
             ))}
           </View>
 
-          {/* Confirm button — enabled once user has tapped a contact method */}
           <TouchableOpacity
-            onPress={contacted ? onConfirm : undefined}
+            onPress={onClose}
             style={{
               padding: 16,
               borderRadius: 50,
               alignItems: "center",
-              backgroundColor: contacted ? theme.color : theme.gray3,
+              backgroundColor: theme.color,
               marginTop: 4,
             }}
           >
-            <Text
-              style={{
-                fontSize: 16,
-                fontWeight: "700",
-                color: contacted ? theme.background : theme.gray6,
-              }}
-            >
-              {contacted ? t("madeReservationAttend") : t("contactVenueFirst")}
-            </Text>
-          </TouchableOpacity>
-
-          <TouchableOpacity onPress={onClose} style={{ alignItems: "center" }}>
-            <Text className="text-sm text-light-gray6 dark:text-dark-gray6">
-              {t("cancel")}
+            <Text style={{ fontSize: 16, fontWeight: "700", color: "#fff" }}>
+              {t("done")}
             </Text>
           </TouchableOpacity>
         </Pressable>
