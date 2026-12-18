@@ -5,14 +5,14 @@ import { createPortal } from "react-dom";
 import { cn } from "@/lib/utils";
 import { Poster, type PosterContent } from "./poster";
 import {
-  STICKER_HEIGHT,
-  STICKER_WIDTH,
+  STICKER_SIZES,
   Sticker,
   type StickerContent,
+  type StickerSize,
 } from "./sticker";
 
 /**
- * What a print holds: A4 pages of 2 stickers to cut out, or a page per
+ * What a print holds: A4 pages of stickers to cut out, or a page per
  * sticker with background to spare around it, for a print shop.
  */
 export type StickerLayout = "sheet" | "shop";
@@ -20,7 +20,23 @@ export type StickerLayout = "sheet" | "shop";
 /** A poster prints on A4, or on A3 as the same poster, larger. */
 export type PosterLayout = "a4" | "a3";
 
-const PER_SHEET = 2;
+/** How an A4 sheet holds each size: in rows of 3 or one under another,
+ * with the top margin that centres them on the page, and the corners. */
+const SHEETS = {
+  small: {
+    perSheet: 12,
+    className: "auto-rows-[68mm] grid-cols-[repeat(3,60mm)] pt-[9.5mm]",
+    rounded: "rounded-[3mm]",
+  },
+  big: {
+    perSheet: 2,
+    className: "auto-rows-[136mm] grid-cols-[120mm] pt-[11.5mm]",
+    rounded: "rounded-[6mm]",
+  },
+} as const satisfies Record<StickerSize, object>;
+
+/** How many stickers of a size fit on an A4 sheet. */
+export const perSheet = (size: StickerSize) => SHEETS[size].perSheet;
 /** The print shop's bleed, in mm on every side. */
 const BLEED = 3;
 /** A3 is A4 enlarged by √2; this keeps it to A3's 420 mm. */
@@ -61,23 +77,28 @@ function PrintCopy({ page, children }: { page: string; children: ReactNode }) {
 /**
  * The stickers as the browser prints them, in order. With three languages
  * each sticker gets a row of its own: Serbian, Russian, English. Sheets
- * repeat the whole set as often as it fits in their 2 places, so the
- * copies keep their ratio (two mirrors to a door), and leave the rest
+ * repeat the whole set as often as it fits in their places (12 small or
+ * 2 big), so the copies keep their ratio (two mirrors to a door), and
+ * leave the rest
  * blank; more stickers take more sheets. A print shop's PDF has each once.
  */
 export function StickerPrint({
   stickers,
   layout,
+  size,
 }: {
   stickers: StickerContent[];
   layout: StickerLayout;
+  size: StickerSize;
 }) {
+  const { width, height } = STICKER_SIZES[size];
+  const sheet = SHEETS[size];
   const page =
     layout === "sheet"
       ? "A4"
-      : `${STICKER_WIDTH + 2 * BLEED}mm ${STICKER_HEIGHT + 2 * BLEED}mm`;
-  const sheets = Math.ceil(stickers.length / PER_SHEET);
-  const sets = Math.floor((sheets * PER_SHEET) / stickers.length);
+      : `${width + 2 * BLEED}mm ${height + 2 * BLEED}mm`;
+  const sheets = Math.ceil(stickers.length / sheet.perSheet);
+  const sets = Math.floor((sheets * sheet.perSheet) / stickers.length);
   const printed = Array.from(
     { length: sets * stickers.length },
     (_, index) => stickers[index % stickers.length],
@@ -85,18 +106,24 @@ export function StickerPrint({
   return (
     <PrintCopy page={page}>
       {layout === "sheet"
-        ? Array.from({ length: sheets }, (_, sheet) => (
+        ? Array.from({ length: sheets }, (_, index) => (
             <div
-              key={sheet}
+              key={index}
               className={cn(
-                "grid w-[210mm] auto-rows-[136mm] grid-cols-[120mm] content-start justify-center gap-[2mm] pt-[11.5mm]",
-                sheet > 0 && "break-before-page",
+                "grid w-[210mm] content-start justify-center gap-[2mm]",
+                sheet.className,
+                index > 0 && "break-before-page",
               )}
             >
               {printed
-                .slice(sheet * PER_SHEET, (sheet + 1) * PER_SHEET)
+                .slice(index * sheet.perSheet, (index + 1) * sheet.perSheet)
                 .map((sticker, place) => (
-                  <Sticker key={place} {...sticker} className="rounded-[6mm]" />
+                  <Sticker
+                    key={place}
+                    {...sticker}
+                    size={size}
+                    className={sheet.rounded}
+                  />
                 ))}
             </div>
           ))
@@ -104,6 +131,7 @@ export function StickerPrint({
             <Sticker
               key={index}
               {...sticker}
+              size={size}
               bleed={BLEED}
               className={index > 0 ? "break-before-page" : undefined}
             />

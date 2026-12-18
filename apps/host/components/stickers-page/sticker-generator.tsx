@@ -36,7 +36,12 @@ import type { Venue, VenueType } from "@/lib/types/database";
 import { cn } from "@/lib/utils";
 import { Poster } from "./poster";
 import { qrSvgFile } from "./qr-code";
-import { STICKER_WIDTH, Sticker, type StickerContent } from "./sticker";
+import {
+  STICKER_SIZES,
+  Sticker,
+  type StickerContent,
+  type StickerSize,
+} from "./sticker";
 import {
   POSTER_HOOK_USES,
   POSTER_HOOKS,
@@ -54,6 +59,7 @@ import {
 import {
   PosterPrint,
   StickerPrint,
+  perSheet,
   type PosterLayout,
   type StickerLayout,
 } from "./sticker-print";
@@ -116,9 +122,21 @@ export function StickerGenerator({ venues }: { venues: Venue[] }) {
   const [subline, setSubline] = useState(STICKER_HOOKS.sr[0].subline);
   const [mascot, setMascot] = useState<VenueType>("bar");
   const [layout, setLayout] = useState<StickerLayout>("sheet");
+  const [size, setSize] = useState<StickerSize>("big");
   const [posterLayout, setPosterLayout] = useState<PosterLayout>("a4");
   const [tabs, setTabs] = useState(true);
   const copy = (key: string) => `dashboard.stickersPage.${key}`;
+  // The printed size, for the copy that names it.
+  const sizeValues = {
+    ...STICKER_SIZES[size],
+    pageWidth: STICKER_SIZES[size].width + 6,
+    pageHeight: STICKER_SIZES[size].height + 6,
+    perSheet: perSheet(size),
+  };
+  // The preview stays the same size on screen: a small sticker is drawn
+  // larger than its print.
+  const previewZoom = STICKER_SIZES.big.width / STICKER_SIZES[size].width;
+  const previewRounded = size === "big" ? "rounded-[6mm]" : "rounded-[3mm]";
   const poster = kind === "poster";
 
   const validCode = STICKER_CODE.test(code);
@@ -515,25 +533,48 @@ export function StickerGenerator({ venues }: { venues: Venue[] }) {
                 </div>
               </>
             ) : (
-              <Select
-                value={layout}
-                onValueChange={(value) => setLayout(value as StickerLayout)}
-              >
-                <SelectTrigger
-                  className="w-full max-w-md"
-                  aria-label={t(copy("print.layout"))}
+              <>
+                <Select
+                  value={size}
+                  onValueChange={(value) => setSize(value as StickerSize)}
                 >
-                  <SelectValue />
-                </SelectTrigger>
-                <SelectContent>
-                  <SelectItem value="sheet">
-                    {t(copy("print.layouts.sheet"))}
-                  </SelectItem>
-                  <SelectItem value="shop">
-                    {t(copy("print.layouts.shop"))}
-                  </SelectItem>
-                </SelectContent>
-              </Select>
+                  <SelectTrigger
+                    className="w-full max-w-md"
+                    aria-label={t(copy("print.size"))}
+                  >
+                    <SelectValue />
+                  </SelectTrigger>
+                  <SelectContent>
+                    {(["big", "small"] as const).map((item) => (
+                      <SelectItem key={item} value={item}>
+                        {t(copy(`print.sizes.${item}`), {
+                          ...STICKER_SIZES[item],
+                          perSheet: perSheet(item),
+                        })}
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+                <Select
+                  value={layout}
+                  onValueChange={(value) => setLayout(value as StickerLayout)}
+                >
+                  <SelectTrigger
+                    className="w-full max-w-md"
+                    aria-label={t(copy("print.layout"))}
+                  >
+                    <SelectValue />
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="sheet">
+                      {t(copy("print.layouts.sheet"), sizeValues)}
+                    </SelectItem>
+                    <SelectItem value="shop">
+                      {t(copy("print.layouts.shop"))}
+                    </SelectItem>
+                  </SelectContent>
+                </Select>
+              </>
             )}
             <div className="flex flex-wrap gap-2">
               <Button disabled={!printable} onClick={() => window.print()}>
@@ -550,7 +591,7 @@ export function StickerGenerator({ venues }: { venues: Venue[] }) {
               </Button>
             </div>
             <p className="text-muted-foreground">
-              {t(copy(poster ? "print.posterHint" : "print.hint"))}
+              {t(copy(poster ? "print.posterHint" : "print.hint"), sizeValues)}
             </p>
           </CardContent>
         </Card>
@@ -568,6 +609,7 @@ export function StickerGenerator({ venues }: { venues: Venue[] }) {
                     ? "preview.sheetDescription"
                     : "preview.description",
               ),
+              sizeValues,
             )}
           </CardDescription>
         </CardHeader>
@@ -580,22 +622,30 @@ export function StickerGenerator({ venues }: { venues: Venue[] }) {
             </div>
           ) : validCode && stickers.length === 1 ? (
             <div className="[zoom:0.5] min-[360px]:[zoom:0.6] sm:[zoom:0.75]">
-              <Sticker {...stickers[0]} className="rounded-[6mm] shadow-lg" />
+              <div style={{ zoom: previewZoom }}>
+                <Sticker
+                  {...stickers[0]}
+                  size={size}
+                  className={cn(previewRounded, "shadow-lg")}
+                />
+              </div>
             </div>
           ) : validCode && stickers.length > 1 ? (
             // Three across fits a phone at this size.
             <div
               className="grid gap-[4mm] [zoom:0.19] min-[360px]:[zoom:0.21] sm:[zoom:0.3] lg:[zoom:0.25] xl:[zoom:0.3]"
               style={{
-                gridTemplateColumns: `repeat(${stickerLanguages.length}, ${STICKER_WIDTH}mm)`,
+                gridTemplateColumns: `repeat(${stickerLanguages.length}, ${STICKER_SIZES.big.width}mm)`,
               }}
             >
               {stickers.map((item, index) => (
-                <Sticker
-                  key={index}
-                  {...item}
-                  className="rounded-[6mm] shadow-lg"
-                />
+                <div key={index} style={{ zoom: previewZoom }}>
+                  <Sticker
+                    {...item}
+                    size={size}
+                    className={cn(previewRounded, "shadow-lg")}
+                  />
+                </div>
               ))}
             </div>
           ) : (
@@ -622,7 +672,7 @@ export function StickerGenerator({ venues }: { venues: Venue[] }) {
       {validCode && poster ? (
         <PosterPrint content={posterContent} layout={posterLayout} />
       ) : printable ? (
-        <StickerPrint stickers={stickers} layout={layout} />
+        <StickerPrint stickers={stickers} layout={layout} size={size} />
       ) : null}
     </div>
   );

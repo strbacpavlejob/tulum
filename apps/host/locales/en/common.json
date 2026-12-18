@@ -1081,23 +1081,28 @@
       "print": {
         "title": "Print",
         "description": "Print straight away, or save a PDF from the print dialog.",
+        "size": "Size",
+        "sizes": {
+          "big": "Big: {{width}} × {{height}} mm, {{perSheet}} per A4, for doors and walls",
+          "small": "Small: {{width}} × {{height}} mm, {{perSheet}} per A4, for mirrors"
+        },
         "layout": "Layout",
         "layouts": {
-          "sheet": "A4 page: 2 stickers to cut out, the picked set repeated as often as it fits",
+          "sheet": "A4 page: {{perSheet}} stickers to cut out, the picked set repeated as often as it fits",
           "shop": "Print shop: one sticker per page, 3 mm bleed",
           "a4": "A4 poster",
           "a3": "A3 poster, for a copy shop"
         },
         "print": "Print or save as PDF",
         "downloadQr": "Download the QR code (SVG)",
-        "hint": "Keep the scale at 100%. The print shop's PDF has 126 × 142 mm pages; the sticker is cut at 120 × 136 mm.",
+        "hint": "Keep the scale at 100%. The print shop's PDF has {{pageWidth}} × {{pageHeight}} mm pages; the sticker is cut at {{width}} × {{height}} mm.",
         "tabs": "Tear-off tabs with the QR code",
         "posterHint": "Keep the scale at 100%. The poster stays 7 mm clear of the paper's edges, so any printer prints it whole. With tabs, cut between them up to the dashed line."
       },
       "preview": {
         "title": "Preview",
-        "description": "120 × 136 mm when printed; shown smaller.",
-        "sheetDescription": "A row per sticker, one per language, scaled down.",
+        "description": "{{width}} × {{height}} mm when printed.",
+        "sheetDescription": "{{width}} × {{height}} mm each when printed. A row per sticker, one per language.",
         "empty": "Pick a venue or type a code to see the sticker.",
         "posterDescription": "A4, scaled down. A3 prints the same poster, larger.",
         "posterEmpty": "Type a code to see the poster, e.g. etf-tabla."

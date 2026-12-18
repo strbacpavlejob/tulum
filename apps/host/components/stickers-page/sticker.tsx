@@ -26,6 +26,7 @@ export interface StickerContent {
 interface StickerProps extends StickerContent {
   /** Background around the sticker, in mm, for a print shop to cut into. */
   bleed?: number;
+  size?: StickerSize;
   className?: string;
 }
 
@@ -46,15 +47,18 @@ function brandPoints(venueName: string | null): number {
   return 6;
 }
 
-/** The printed sticker, in mm: its design (60 × 68 mm) drawn twice as big,
- * so it is seen from across a bar and scanned from about 60 cm. */
-export const STICKER_WIDTH = 120;
-export const STICKER_HEIGHT = 136;
-/** The design's mm are drawn this many times larger. */
-const SCALE = STICKER_WIDTH / 60;
+/** The sizes a sticker prints at, in mm: the design (60 × 68 mm) for
+ * mirrors and tight spots, or drawn twice as big for doors and walls, seen
+ * from across a bar and scanned from about 60 cm. */
+export const STICKER_SIZES = {
+  small: { width: 60, height: 68 },
+  big: { width: 120, height: 136 },
+} as const;
+
+export type StickerSize = keyof typeof STICKER_SIZES;
 
 /**
- * A sticker, 120 × 136 mm, in the Instagram posts' look: their night-purple
+ * A sticker in the Instagram posts' look: their night-purple
  * gradient, the logo with "tulum × <venue>", the hook beside a capybara,
  * and the QR code with the web app's address under it. The code is printed
  * small along the left edge, to tell the stickers apart after cutting.
@@ -67,8 +71,10 @@ export function Sticker({
   code,
   venueId,
   bleed = 0,
+  size = "big",
   className,
 }: StickerProps) {
+  const { width, height } = STICKER_SIZES[size];
   const url = stickerUrl(code, venueId);
   const qr = qrCode(url.href);
 
@@ -83,14 +89,15 @@ export function Sticker({
         className,
       )}
       style={{
-        width: `${STICKER_WIDTH + 2 * bleed}mm`,
-        height: `${STICKER_HEIGHT + 2 * bleed}mm`,
+        width: `${width + 2 * bleed}mm`,
+        height: `${height + 2 * bleed}mm`,
         padding: `${bleed}mm`,
       }}
     >
+      {/* The design is drawn in its own mm, scaled to the size. */}
       <div
         className="relative flex h-[68mm] w-[60mm] flex-col p-[3.5mm]"
-        style={{ zoom: SCALE }}
+        style={{ zoom: width / STICKER_SIZES.small.width }}
       >
         <div className="absolute top-[3mm] -right-[9mm] size-[38mm] bg-[radial-gradient(circle,rgba(139,92,246,0.85)_0%,rgba(0,0,0,0)_70%)]" />
         {/* A plain img loads while the printed copy is hidden on screen. */}

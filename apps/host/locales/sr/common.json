@@ -1083,23 +1083,28 @@
       "print": {
         "title": "Štampa",
         "description": "Odštampaj odmah ili u dijalogu za štampu sačuvaj PDF.",
+        "size": "Veličina",
+        "sizes": {
+          "big": "Velika: {{width}} × {{height}} mm, {{perSheet}} po A4, za vrata i zidove",
+          "small": "Mala: {{width}} × {{height}} mm, {{perSheet}} po A4, za ogledala"
+        },
         "layout": "Raspored",
         "layouts": {
-          "sheet": "A4 strana: 2 nalepnice za sečenje, izabrani komplet se ponavlja koliko puta stane",
+          "sheet": "A4 strana: {{perSheet}} mesta za nalepnice za sečenje, izabrani komplet se ponavlja koliko puta stane",
           "shop": "Štamparija: jedna nalepnica po strani, 3 mm napusta",
           "a4": "A4 plakat",
           "a3": "A3 plakat, za kopirnicu"
         },
         "print": "Štampaj ili sačuvaj PDF",
         "downloadQr": "Preuzmi QR kod (SVG)",
-        "hint": "Ostavi razmeru na 100%. PDF za štampariju ima strane od 126 × 142 mm; nalepnica se seče na 120 × 136 mm.",
+        "hint": "Ostavi razmeru na 100%. PDF za štampariju ima strane od {{pageWidth}} × {{pageHeight}} mm; nalepnica se seče na {{width}} × {{height}} mm.",
         "tabs": "Listići za otcepljivanje sa QR kodom",
         "posterHint": "Ostavi razmeru na 100%. Plakat je 7 mm udaljen od ivica papira, pa ga svaki štampač odštampa celog. Sa listićima, iseci između njih do isprekidane linije."
       },
       "preview": {
         "title": "Pregled",
-        "description": "120 × 136 mm na papiru; ovde umanjeno.",
-        "sheetDescription": "Red po nalepnici, po jedna na svakom jeziku, umanjeno.",
+        "description": "{{width}} × {{height}} mm na papiru.",
+        "sheetDescription": "Svaka {{width}} × {{height}} mm na papiru. Red po nalepnici, po jedna na svakom jeziku.",
         "empty": "Izaberi lokal ili upiši kod da vidiš nalepnicu.",
         "posterDescription": "A4, umanjeno. A3 je isti plakat, samo veći.",
         "posterEmpty": "Upiši kod da vidiš plakat, npr. etf-tabla."
