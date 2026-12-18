@@ -6,6 +6,7 @@ import {
   formatTime,
   PostEvent,
   slideText,
+  venueTagsEnabled,
 } from '../instagram-posts/instagram-post-rules';
 import { MIN_LEAD_MINUTES } from '../instagram-posts/instagram-story-rules';
 import { InstagramPostsDataService } from '../instagram-posts/instagram-posts-data.service';
@@ -414,6 +415,7 @@ export class SocialVideoGeneratorService {
             captionEvents,
             credit,
             language,
+            venueTagsEnabled(process.env.INSTAGRAM_VENUE_TAGS),
           ),
           tiktok: buildTikTokCaption(
             theme,

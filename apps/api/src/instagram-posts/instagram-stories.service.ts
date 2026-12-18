@@ -33,6 +33,7 @@ import {
   EventGroup,
   EventWindow,
   PostEvent,
+  venueTagsEnabled,
   withoutPromoted,
 } from './instagram-post-rules';
 import { InstagramPostsDataService } from './instagram-posts-data.service';
@@ -905,10 +906,12 @@ export class InstagramStoriesService {
         }
         result = await this.graph.publishStory({
           imageUrl,
-          mentions: storyMentions(
-            event.instagramHandle,
-            parseStoryMentions(process.env.INSTAGRAM_STORY_MENTIONS),
-          ),
+          mentions: venueTagsEnabled(process.env.INSTAGRAM_VENUE_TAGS)
+            ? storyMentions(
+                event.instagramHandle,
+                parseStoryMentions(process.env.INSTAGRAM_STORY_MENTIONS),
+              )
+            : [],
         });
       } catch (error) {
         result = { status: 'failed', error: message(error) };

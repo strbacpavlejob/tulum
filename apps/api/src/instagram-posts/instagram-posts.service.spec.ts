@@ -265,6 +265,7 @@ describe('InstagramPostsService', () => {
     delete process.env.INSTAGRAM_NEW_YEAR_STORIES;
     delete process.env.INSTAGRAM_PUBLISH_DELAY_MINUTES;
     delete process.env.INSTAGRAM_DAILY_LIMIT;
+    delete process.env.INSTAGRAM_VENUE_TAGS;
   });
 
   it("publishes the day's post once, however many runs try", async () => {
@@ -328,7 +329,15 @@ describe('InstagramPostsService', () => {
     );
   });
 
+  it('tags no venue unless INSTAGRAM_VENUE_TAGS says on', async () => {
+    const { service, graph } = setup();
+    await service.publish('week', { now: MONDAY });
+    const [carousel] = graph.publishCarousel.mock.calls[0];
+    expect(carousel.every((slide) => slide.userTags.length === 0)).toBe(true);
+  });
+
   it('posts a cover, a slide per event with its venue tagged, the list and a closing slide', async () => {
+    process.env.INSTAGRAM_VENUE_TAGS = 'on';
     const { service, graph, uploads, r2, render } = setup();
 
     await service.publish('week', { now: MONDAY });

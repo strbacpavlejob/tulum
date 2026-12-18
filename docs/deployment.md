@@ -177,7 +177,8 @@ put the venues with the most Instagram followers first once the followers'
 migration (`20261202201116_venue_contacts_instagram_followers.sql`) and its
 data fix are applied. Setting it up, the optional variables
 (`INSTAGRAM_POSTS_*`, `INSTAGRAM_STORIES_SCHEDULE`, `_EVENTS`,
-`_WINDOW_HOURS`, `INSTAGRAM_STORY_MENTIONS`, `INSTAGRAM_DAILY_LIMIT`,
+`_WINDOW_HOURS`, `INSTAGRAM_VENUE_TAGS`, `INSTAGRAM_STORY_MENTIONS`,
+`INSTAGRAM_DAILY_LIMIT`,
 `INSTAGRAM_PUBLISH_DELAY_MINUTES`) and the checks before the first post are
 in [instagram-posts.md](instagram-posts.md#setup). The app's Unified login
 token never expires; a token that stops working is reported in the logs.

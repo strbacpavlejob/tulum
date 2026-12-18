@@ -391,9 +391,10 @@ export interface CaptionEvent {
 
 /**
  * The reel's caption, in the carousels' style: an ask to send it to someone
- * or save it, the title and days, a line per event with the venue tagged, a
- * question, how Tulum works, the music's credit when its license asks for
- * one, and five hashtags. Event lines past Instagram's limits are dropped.
+ * or save it, the title and days, a line per event with the venue tagged
+ * (with `tagVenues`; otherwise named), a question, how Tulum works, the
+ * music's credit when its license asks for one, and five hashtags. Event
+ * lines past Instagram's limits are dropped.
  */
 export function buildReelCaption(
   theme: VideoTheme,
@@ -402,13 +403,15 @@ export function buildReelCaption(
   events: readonly CaptionEvent[],
   musicCredit: string | null,
   language: InstagramLanguage = 'en',
+  tagVenues = true,
 ): string {
   const copy = REEL_COPY[language];
   const opening = `${reelAsk(theme, date, language)}\n${copy.themes[theme]} ${THEME_EMOJI[theme]} ${subtitle}`;
   const separator = COPY[language].venueSeparator;
   let mentions = 0;
   const lines = events.map((event) => {
-    const tagged = event.instagramHandle !== null && mentions < MAX_MENTIONS;
+    const tagged =
+      tagVenues && event.instagramHandle !== null && mentions < MAX_MENTIONS;
     if (tagged) mentions += 1;
     const venue = tagged
       ? `@${event.instagramHandle}`

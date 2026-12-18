@@ -54,6 +54,7 @@ const ENV_KEYS = [
   'INSTAGRAM_STORY_MENTIONS',
   'INSTAGRAM_PUBLISH_DELAY_MINUTES',
   'INSTAGRAM_DAILY_LIMIT',
+  'INSTAGRAM_VENUE_TAGS',
 ];
 
 function event(
@@ -406,8 +407,17 @@ describe('InstagramStoriesService', () => {
     );
   });
 
-  it('mentions a venue INSTAGRAM_STORY_MENTIONS lists, or every venue with "all"', async () => {
+  it('mentions a venue INSTAGRAM_STORY_MENTIONS lists, or every venue with "all", while INSTAGRAM_VENUE_TAGS is on', async () => {
+    process.env.INSTAGRAM_STORY_MENTIONS = 'all';
+    const off = setup({ events: [EVENTS[0]] });
+    await off.service.publishDueStories(AT_10);
+    expect(off.graph.publishStory).toHaveBeenCalledWith(
+      expect.objectContaining({ mentions: [] }),
+    );
+
+    process.env.INSTAGRAM_VENUE_TAGS = 'on';
     process.env.INSTAGRAM_STORY_MENTIONS = '@KPTM.bar, other.bar';
+    jest.restoreAllMocks();
     const listed = setup({ events: [EVENTS[0]] });
     await listed.service.publishDueStories(AT_10);
     expect(listed.graph.publishStory).toHaveBeenCalledWith(
