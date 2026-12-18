@@ -259,9 +259,8 @@ describe('SocialVideoGeneratorService', () => {
       day: 'Sre 2. dec',
     });
     if (result.outcome !== 'rendered') throw new Error(result.outcome);
-    expect(result.video.captions.instagram).toContain(
-      '🎟️ Sre 2. dec · Event a 📍 @handle.a',
-    );
+    // Venue tags are off unless INSTAGRAM_VENUE_TAGS says on.
+    expect(result.video.captions.instagram).not.toContain('@handle.a');
     // The card before the outro says the caption's first line.
     expect(serbian.props().ask).toBe(
       slideText(result.video.captions.instagram.split('\n')[0]),

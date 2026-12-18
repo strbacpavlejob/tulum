@@ -443,8 +443,9 @@ neither waits for the other.
 The caption follows the carousels' style: an ask in capitals (the weekly
 post's asks for the same events, and for tonight's video "SEND THIS TO
 WHOEVER YOU'RE GOING OUT WITH TONIGHT 🌙" or another), the title and days,
-a line per event with the venue's Instagram @-mentioned (a reel has no
-slides to tag them on), a question, how Tulum
+a line per event with the venue's Instagram @-mentioned while
+`INSTAGRAM_VENUE_TAGS` is on (a reel has no slides to tag them on; off, the
+default, names the venue without the @), a question, how Tulum
 works, a library track's credit when it has one and five hashtags, chosen
 as the carousels' are: the city's, #tulumapp and three per theme. TikTok's
 manual caption keeps #beograd #belgrade #tulumapp, two per theme and #fyp.

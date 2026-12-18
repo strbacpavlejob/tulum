@@ -57,11 +57,16 @@ then on:
   events, and during the campaign 2 more at 19:00.
 - **Reels three times a week**, on Monday, Wednesday and Friday
   ([social-videos.md](social-videos.md#settings)).
-- **One notification per venue:** a carousel tags a venue on its slide
-  and only names it in the caption. A story mentions no venue unless
+- **No venue tags unless switched on:** since 18 December 2026,
+  `INSTAGRAM_VENUE_TAGS` turns every tag and mention on or off at once.
+  It is off when unset; `on` (or `true`, `1`, `yes`) turns them on. With it
+  off, carousel slides tag nobody, stories mention nobody and reel
+  captions name their venues without the @.
+- **One notification per venue, when on:** a carousel tags a venue on its
+  slide and only names it in the caption. A story mentions no venue unless
   `INSTAGRAM_STORY_MENTIONS` lists it: the venues' usernames separated by
-  commas (list the ones that follow @tulum_app), or `all`. A reel's
-  caption still @-mentions its 3 to 5 venues.
+  commas (list the ones that follow @tulum_app), or `all`. A reel's caption
+  @-mentions its 3 to 5 venues.
 - **Not at the same minute every day:** a slot goes out 0 to 20 minutes
   after its time (`INSTAGRAM_PUBLISH_DELAY_MINUTES`, 0 to 30, 0 for
   none). The delay comes from the slot's key (`instagram-publish-delay.ts`),
@@ -199,7 +204,9 @@ lists and on the venues' own posts ([why](#where-the-caption-style-comes-from)):
   it to "your crew", and sends are what brings a post to people who don't
   follow the account ([why](#what-the-social-media-skills-changed)).
 - A line per event with its venue's name. The venue is tagged on its
-  event's slide; until 14 December 2026 the caption @-mentioned it as well,
+  event's slide while `INSTAGRAM_VENUE_TAGS` is on (it is off by default,
+  [why](#how-much-the-account-publishes)); until 14 December 2026 the
+  caption @-mentioned it as well,
   which notified it twice ([why that stopped](#how-much-the-account-publishes)).
   Meta's docs don't say whether a carousel's slides take user tags, so a
   slide whose tags are refused is posted untagged; the slides of the first
@@ -423,8 +430,9 @@ Looked at on 27 November 2026 through Apify:
   story's bottom, and the button with it.
 - Instagram's API can't add stickers (a link, a poll, a location), so the
   call to action is part of the picture. A story mentions its venue's
-  account (a mention takes no position on a story) only when
-  `INSTAGRAM_STORY_MENTIONS` lists it, or says `all`: a mention notifies the
+  account (a mention takes no position on a story) only while
+  `INSTAGRAM_VENUE_TAGS` is on and `INSTAGRAM_STORY_MENTIONS` lists it, or
+  says `all`: a mention notifies the
   venue, and until 14 December 2026 every story mentioned one
   ([why that stopped](#how-much-the-account-publishes)).
 - The pictures are stored in R2 under `instagram-stories/<slot>-<run>/`
@@ -834,7 +842,8 @@ it again, or for another account:
 9. **Stories.** Apply the publishing history's migration (see above); the
    stories use the same token and start at the next slot. Optional:
    `INSTAGRAM_STORIES_SCHEDULE`, `INSTAGRAM_STORIES_EVENTS`,
-   `INSTAGRAM_STORIES_WINDOW_HOURS` and `INSTAGRAM_STORY_MENTIONS` (the
+   `INSTAGRAM_STORIES_WINDOW_HOURS`, `INSTAGRAM_VENUE_TAGS` (off: no venue
+   tags anywhere) and `INSTAGRAM_STORY_MENTIONS` (the
    venues a story may mention). `GET /instagram-stories/plan` shows
    whether everything is set up, and
    `POST /instagram-stories/publish?dryRun=true` draws a run's stories to

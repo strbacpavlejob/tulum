@@ -271,6 +271,20 @@ describe('captions', () => {
     expect(caption).not.toContain('🎵');
   });
 
+  it('names the venues without tags when venue tags are off', () => {
+    const caption = buildReelCaption(
+      'clubs',
+      '2026-12-04',
+      '4 – 6 Dec',
+      events,
+      null,
+      'en',
+      false,
+    );
+    expect(caption).toContain('🪩 Fri 4 Dec · Techno 1 night at Hangar');
+    expect(caption).not.toContain('@');
+  });
+
   it("opens with the weekly posts' ask for the same events, and tonight's own", () => {
     expect(
       buildReelCaption('clubs', '2026-11-30', 'x', events, null).split('\n')[0],

@@ -52,6 +52,7 @@ import {
   PostSchedule,
   postWindow,
   PromotedEvent,
+  venueTagsEnabled,
   withoutPromoted,
 } from './instagram-post-rules';
 import { InstagramPostsDataService } from './instagram-posts-data.service';
@@ -1095,9 +1096,10 @@ export class InstagramPostsService {
       );
       stored.push({
         imageUrl,
-        userTags: venueHandle
-          ? [{ username: venueHandle, ...VENUE_TAG_POSITION }]
-          : [],
+        userTags:
+          venueHandle && venueTagsEnabled(process.env.INSTAGRAM_VENUE_TAGS)
+            ? [{ username: venueHandle, ...VENUE_TAG_POSITION }]
+            : [],
         altText: slideAltText(slide, post.language),
       });
     }

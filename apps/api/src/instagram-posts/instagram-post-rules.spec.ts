@@ -1,5 +1,6 @@
 import { describe, expect, it } from '@jest/globals';
 import {
+  venueTagsEnabled,
   buildCaption,
   DEFAULT_MAX_SLIDES,
   formatDateRange,
@@ -230,6 +231,17 @@ describe('pickEvents', () => {
     expect(groups.filter((g) => g === 'taverns')).toHaveLength(1);
     expect(groups.filter((g) => g === 'culture')).toHaveLength(1);
     expect(groups.filter((g) => g === 'food')).toHaveLength(2);
+  });
+});
+
+describe('venueTagsEnabled', () => {
+  it('tags venues only when INSTAGRAM_VENUE_TAGS says on', () => {
+    for (const value of ['on', ' ON ', 'true', '1', 'yes']) {
+      expect(venueTagsEnabled(value)).toBe(true);
+    }
+    for (const value of [undefined, '', 'off', 'false', '0', 'maybe']) {
+      expect(venueTagsEnabled(value)).toBe(false);
+    }
   });
 });
 

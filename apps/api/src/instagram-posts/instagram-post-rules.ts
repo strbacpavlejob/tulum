@@ -421,6 +421,20 @@ export const MAX_CAPTION_LENGTH = 2_200;
 
 export const MAX_MENTIONS = 20;
 
+/**
+ * Whether anything Tulum publishes tags or mentions a venue: a carousel
+ * slide's tag, a story's mention, a reel caption's @. INSTAGRAM_VENUE_TAGS
+ * "on" (or true, 1, yes) allows them; unset or anything else allows none.
+ * Off by default since Instagram warned the account for automated behaviour
+ * on 14 December 2026, after it had tagged some 20 venues a day. With it on,
+ * a story still mentions only the venues INSTAGRAM_STORY_MENTIONS lists.
+ */
+export function venueTagsEnabled(value: string | undefined): boolean {
+  return ['on', 'true', '1', 'yes'].includes(
+    (value ?? '').trim().toLowerCase(),
+  );
+}
+
 const MAX_TITLE_LENGTH = 80;
 
 /* The city's tag, the one broad tag a post has, as its readers would search
