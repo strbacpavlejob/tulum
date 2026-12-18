@@ -1,6 +1,7 @@
 import FavoriteButton from "@/components/favorite-button";
 import Tags from "@/components/tags";
 import { Text } from "@/components/ui/text";
+import { useCapacityDisabled } from "@/hooks/use-capacity-disabled";
 import { cn } from "@/lib/utils";
 import { EventSummary } from "@/types/event";
 import { format } from "date-fns";
@@ -29,6 +30,7 @@ export const DiscoverCard = ({
   isLoading = false,
 }: DiscoverCardProps) => {
   const { t, i18n } = useTranslation();
+  const capacityDisabled = useCapacityDisabled();
 
   if (isLoading) {
     return (
@@ -70,9 +72,13 @@ export const DiscoverCard = ({
     locale: getDateLocale(),
   });
 
+  // While capacity is off (the API's flag), the line leaves out how many go.
   const goingCount = event.guestCount ?? 0;
-  const goingLabel =
-    goingCount === 0 ? t("beTheFirst") : `${goingCount} ${t("going")}`;
+  const goingLabel = capacityDisabled
+    ? null
+    : goingCount === 0
+      ? t("beTheFirst")
+      : `${goingCount} ${t("going")}`;
 
   return (
     <Pressable
@@ -116,7 +122,8 @@ export const DiscoverCard = ({
 
         <View className="flex-row flex-wrap">
           <Text className="text-xs font-normal text-light-gray10 dark:text-dark-gray10">
-            {dateLabel} · {goingLabel}
+            {dateLabel}
+            {goingLabel ? ` · ${goingLabel}` : null}
           </Text>
         </View>
 

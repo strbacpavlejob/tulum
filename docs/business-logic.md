@@ -43,6 +43,20 @@ one.
 - **Joining** an event creates a ticket (free). When the venue requires a
   reservation, the app first shows the venue's contacts (phone, SMS, Viber,
   WhatsApp, Instagram) in a reservation modal.
+- **Capacity** is how many guests a venue holds. It is switched off by the
+  API's Disable Capacity flag, which stays on until `CAPACITY_DISABLED=false`
+  is set on the API (planned for 1,000 users); the API reads it per request,
+  and the app reads it from `GET /config` when it launches
+  (`common/capacity.ts`). While it is on, anyone can join a full event, and
+  the app leaves capacity out: the cards on the map and in Tickets don't say
+  "Be the first" or "N going", the filters have no capacity slider, event
+  details shows only the heads of the guests going (none while no one is),
+  and the guest list keeps its numbers by gender, average age and guests
+  but not its capacity card. With the flag off, all of that shows, and
+  `POST /tickets/attend` refuses a guest without a ticket once the guests
+  going reach the venue's capacity: a 403 with the reason `event_full`. A
+  venue without a capacity never fills. The guests are counted without a
+  lock, so two guests taking the last spot at once can both get in.
 - **QR posters** link to `https://mobile.tulum-app.com/e/{eventId}?src=pNN`.
   The page joins the event after sign-in, and the poster code is kept as the
   guest's first source (attribution, recorded once).

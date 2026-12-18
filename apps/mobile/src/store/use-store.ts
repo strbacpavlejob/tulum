@@ -45,6 +45,11 @@ interface MyStore {
   selectedEventId?: string | null;
   swipeableCandidatesByEvent: Record<string, SwipeableCandidatesCacheEntry>;
   filter: Filter;
+  /**
+   * The API's Disable Capacity flag (GET /config): while it is on, the app
+   * leaves venue capacity out. On until the API says otherwise.
+   */
+  capacityDisabled: boolean;
 
   // Actions (methods) to mutate the state
   setUser: (user: User | null) => void;
@@ -73,6 +78,7 @@ interface MyStore {
   updateEventAttendance: (eventId: string, isAttending: boolean) => void;
   addTicket: (ticket: Ticket) => void;
   removeTicketByEventId: (eventId: string) => void;
+  setCapacityDisabled: (capacityDisabled: boolean) => void;
 }
 
 // 3) Create the Zustand store
@@ -115,6 +121,7 @@ const useStore = create<MyStore>((set) => ({
     //   radius: null, // in kilometers
     // },
   },
+  capacityDisabled: true,
 
   // Action implementations
   setUser: (user: User | null) => set({ user }),
@@ -324,6 +331,8 @@ const useStore = create<MyStore>((set) => ({
       tickets: (s.tickets ?? []).filter((t) => t.event_id !== eventId),
     }));
   },
+
+  setCapacityDisabled: (capacityDisabled: boolean) => set({ capacityDisabled }),
 }));
 
 export default useStore;

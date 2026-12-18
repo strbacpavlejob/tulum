@@ -21,6 +21,8 @@ import {
 } from '@jest/globals';
 import request from 'supertest';
 import { App } from 'supertest/types';
+import { AppController } from './app.controller';
+import { AppService } from './app.service';
 import { ChatsController } from './chats/chats.controller';
 import { ChatsService } from './chats/chats.service';
 import { InboxPushService } from './chats/inbox-push.service';
@@ -217,6 +219,7 @@ describe('Route authorization (BUG-004)', () => {
 
     const moduleRef = await Test.createTestingModule({
       controllers: [
+        AppController,
         UsersController,
         TicketsController,
         MatchesController,
@@ -237,6 +240,7 @@ describe('Route authorization (BUG-004)', () => {
       ],
       providers: [
         { provide: APP_GUARD, useValue: clerkGuard },
+        AppService,
         { provide: UsersService, useValue: usersService },
         { provide: AccountDeletionService, useValue: accountDeletionService },
         { provide: TicketsService, useValue: ticketsService },
@@ -370,6 +374,11 @@ describe('Route authorization (BUG-004)', () => {
         EVENT_ID,
         CALLER,
       );
+    });
+
+    it('GET /config answers without a token', async () => {
+      const res = await http().get('/config').expect(200);
+      expect(res.body).toHaveProperty('capacity_disabled');
     });
 
     it('public event routes still answer with an invalid token', async () => {

@@ -2,6 +2,7 @@ import FavoriteButton from "@/components/favorite-button";
 import Tags from "@/components/tags";
 import { Text } from "@/components/ui/text";
 import { useAppTheme } from "@/hooks/use-app-theme";
+import { useCapacityDisabled } from "@/hooks/use-capacity-disabled";
 import { cn } from "@/lib/utils";
 import { EventSummary } from "@/types/event";
 import { format } from "date-fns";
@@ -32,6 +33,7 @@ export const TicketCard = ({
 }: TicketCardProps) => {
   const { t, i18n } = useTranslation();
   const theme = useAppTheme();
+  const capacityDisabled = useCapacityDisabled();
 
   if (isLoading) {
     return (
@@ -73,9 +75,13 @@ export const TicketCard = ({
     locale: getDateLocale(),
   });
 
+  // While capacity is off (the API's flag), the line leaves out how many go.
   const goingCount = event.guestCount ?? 0;
-  const goingLabel =
-    goingCount === 0 ? t("beTheFirst") : `${goingCount} ${t("going")}`;
+  const goingLabel = capacityDisabled
+    ? null
+    : goingCount === 0
+      ? t("beTheFirst")
+      : `${goingCount} ${t("going")}`;
 
   return (
     <Pressable
@@ -127,7 +133,8 @@ export const TicketCard = ({
 
         <View className="flex-row flex-wrap">
           <Text className="text-xs font-normal text-light-gray10 dark:text-dark-gray10">
-            {dateLabel} · {goingLabel}
+            {dateLabel}
+            {goingLabel ? ` · ${goingLabel}` : null}
           </Text>
         </View>
 

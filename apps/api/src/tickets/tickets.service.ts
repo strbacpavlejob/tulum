@@ -1,8 +1,10 @@
 import {
   BadRequestException,
   ConflictException,
+  ForbiddenException,
   Injectable,
 } from '@nestjs/common';
+import { capacityDisabled, isEventFull } from '../common/capacity';
 import { checkinRadiusMeters } from '../common/checkin-radius';
 import { toUtcIsoString } from '../common/db-timestamp';
 import { countTicketsByEvent } from '../common/ticket-counts';
@@ -147,6 +149,8 @@ export class TicketsService {
   }
 
   async attendEvent(guestId: string, eventId: string) {
+    if (!capacityDisabled()) await this.refuseWhenFull(guestId, eventId);
+
     // One database call: the function locks the guest, returns an existing
     // ticket, re-checks overlaps and inserts in a single transaction. Checking
     // and inserting in separate requests let concurrent RSVPs to two
@@ -166,6 +170,42 @@ export class TicketsService {
     }
 
     return { ticket: data.ticket, isNew: data.is_new };
+  }
+
+  /**
+   * With capacity on (CAPACITY_DISABLED=false), a guest without a ticket
+   * can't join an event whose venue is full: a 403 with the reason
+   * event_full. The guests are counted before the insert, without a lock,
+   * so two guests taking the last spot at once can both get in.
+   */
+  private async refuseWhenFull(guestId: string, eventId: string) {
+    const [ticketResult, eventResult, goingCounts] = await Promise.all([
+      this.db
+        .from(TICKETS_TABLE)
+        .select('id')
+        .eq('guest_id', guestId)
+        .eq('event_id', eventId)
+        .maybeSingle(),
+      this.db
+        .from('events')
+        .select('venues(capacity)')
+        .eq('id', eventId)
+        .maybeSingle<{ venues: { capacity: number | null } | null }>(),
+      countTicketsByEvent(this.db, [eventId]),
+    ]);
+    if (ticketResult.error) throw ticketResult.error;
+    if (eventResult.error) throw eventResult.error;
+
+    // Already going: attending again returns the ticket. A missing event is
+    // left to the database function, which says so.
+    if (ticketResult.data || !eventResult.data) return;
+    const capacity = eventResult.data.venues?.capacity;
+    if (isEventFull(goingCounts.get(eventId) ?? 0, capacity)) {
+      throw new ForbiddenException({
+        message: 'This event is full',
+        reason: 'event_full',
+      });
+    }
   }
 
   async unattendEvent(guestId: string, eventId: string) {

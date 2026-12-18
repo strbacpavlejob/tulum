@@ -7,6 +7,7 @@ import { MiniMap } from "@/components/mini-map";
 import { AvatarList } from "@/components/avatar-list";
 import { useTranslation } from "react-i18next";
 import { useAppTheme } from "@/hooks/use-app-theme";
+import { useCapacityDisabled } from "@/hooks/use-capacity-disabled";
 import type { Event } from "@/types/event";
 import type { EventAttendee } from "@/lib/api";
 
@@ -32,6 +33,10 @@ export function EventDetailsContent({
   const [descExpanded, setDescExpanded] = useState(false);
   const { t } = useTranslation();
   const theme = useAppTheme();
+  // The API's Disable Capacity flag: while it is on, guests show as heads
+  // alone, without the count, the bar or the spots left, and not at all
+  // while no one is going.
+  const capacityDisabled = useCapacityDisabled();
   return (
     <ScrollView
       className="flex-1"
@@ -93,42 +98,50 @@ export function EventDetailsContent({
       </View>
 
       {/* Guests */}
-      <Pressable onPress={openGuestList}>
-        <View>
-          <View className="flex-row items-center justify-between mb-2">
-            <Text className="text-xs text-light-gray5 dark:text-dark-gray5">
-              {t("goingLabel")}
-            </Text>
-            <Text className="text-xs text-light-gray5 dark:text-dark-gray5">
-              {goingCount}/{maxSpots}
-            </Text>
-          </View>
+      {capacityDisabled && goingCount === 0 ? null : (
+        <Pressable onPress={openGuestList}>
+          <View>
+            <View className="flex-row items-center justify-between mb-2">
+              <Text className="text-xs text-light-gray5 dark:text-dark-gray5">
+                {t("goingLabel")}
+              </Text>
+              {capacityDisabled ? null : (
+                <Text className="text-xs text-light-gray5 dark:text-dark-gray5">
+                  {goingCount}/{maxSpots}
+                </Text>
+              )}
+            </View>
 
-          <View className="mb-3">
-            <AvatarList
-              avatars={guestList}
-              hiddenCount={Math.max(0, goingCount - guestList.length)}
-            />
-          </View>
+            <View className={capacityDisabled ? undefined : "mb-3"}>
+              <AvatarList
+                avatars={guestList}
+                hiddenCount={Math.max(0, goingCount - guestList.length)}
+              />
+            </View>
 
-          {/* Progress bar */}
-          <View className="h-1.5 w-full overflow-hidden rounded-full bg-light-gray3 dark:bg-dark-gray3">
-            <View
-              style={{
-                width: `${progressValue}%`,
-                height: "100%",
-                backgroundColor: theme.color,
-              }}
-            />
-          </View>
+            {capacityDisabled ? null : (
+              <>
+                {/* Progress bar */}
+                <View className="h-1.5 w-full overflow-hidden rounded-full bg-light-gray3 dark:bg-dark-gray3">
+                  <View
+                    style={{
+                      width: `${progressValue}%`,
+                      height: "100%",
+                      backgroundColor: theme.color,
+                    }}
+                  />
+                </View>
 
-          <Text className="mt-1 text-xs text-light-gray5 dark:text-dark-gray5">
-            {freeSpots > 0
-              ? t("spotsLeft", { count: freeSpots })
-              : t("eventIsFull")}
-          </Text>
-        </View>
-      </Pressable>
+                <Text className="mt-1 text-xs text-light-gray5 dark:text-dark-gray5">
+                  {freeSpots > 0
+                    ? t("spotsLeft", { count: freeSpots })
+                    : t("eventIsFull")}
+                </Text>
+              </>
+            )}
+          </View>
+        </Pressable>
+      )}
     </ScrollView>
   );
 }
