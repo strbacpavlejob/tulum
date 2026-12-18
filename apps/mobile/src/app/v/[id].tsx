@@ -1,6 +1,6 @@
 import LoadingIndicator from "@/components/loading-indicator";
 import { fetchVenueEvents } from "@/lib/api";
-import { savePendingVenue, VENUE_FOCUS_DAYS } from "@/lib/pending-venue";
+import { savePendingVenue } from "@/lib/pending-venue";
 import { EventSummary } from "@/types/event";
 import { useLocalSearchParams, useRouter } from "expo-router";
 import { useEffect } from "react";
@@ -16,6 +16,13 @@ import { View } from "react-native";
 
 /** Matches opens this long before the start, as on the event page. */
 const OPEN_BEFORE_START_MS = 5 * 60 * 1000;
+/**
+ * Today and tomorrow, the map's usual range: the event that is on is in it,
+ * also one starting just after midnight. The map loads the venue's month
+ * itself (hooks/use-venue-focus); asking for the city's month here kept the
+ * guest waiting on the loading logo.
+ */
+const ON_NOW_DAYS = 1;
 
 /** The venue's event that is on now, the one that started last; the feed
  * has only events that haven't ended. */
@@ -47,7 +54,7 @@ export default function VenueStickerScreen() {
       router.replace("/");
     };
     // Without them the map still gets the venue, and loads its events.
-    fetchVenueEvents(id, VENUE_FOCUS_DAYS).then(go, () => go([]));
+    fetchVenueEvents(id, ON_NOW_DAYS).then(go, () => go([]));
     return () => {
       cancelled = true;
     };

@@ -5,10 +5,12 @@
  */
 import { describe, expect, it } from '@jest/globals';
 import type { SupabaseClient } from '@supabase/supabase-js';
+import { IN_CHUNK_SIZE } from './in-chunks';
 import { countTicketsByEvent } from './ticket-counts';
 
 type Row = { id: string; event_id: string };
-type Request = { head: boolean; counted: boolean; rows: number };
+/** One request: a head-only count or a page, and how many ids it filtered on. */
+type Request = { head: boolean; counted: boolean; rows: number; ids: number };
 
 // The tickets table behind a fake PostgREST that returns at most `cap` rows a
 // request, as Supabase does with 1,000.
@@ -19,6 +21,7 @@ function fakeDb(tickets: Row[], cap = 1000, failWith?: { code: string }) {
     let head = false;
     let counted = false;
     let range: [number, number] | null = null;
+    let ids = 0;
     const query = {
       select: (
         _columns: string,
@@ -30,10 +33,12 @@ function fakeDb(tickets: Row[], cap = 1000, failWith?: { code: string }) {
       },
       eq: (column: keyof Row, value: string) => {
         filters.push((row) => row[column] === value);
+        ids = 1;
         return query;
       },
       in: (column: keyof Row, values: string[]) => {
         filters.push((row) => values.includes(row[column]));
+        ids = values.length;
         return query;
       },
       order: () => query,
@@ -52,7 +57,7 @@ function fakeDb(tickets: Row[], cap = 1000, failWith?: { code: string }) {
         const page = head
           ? []
           : matching.slice(start, Math.min(end + 1, start + cap));
-        requests.push({ head, counted, rows: page.length });
+        requests.push({ head, counted, rows: page.length, ids });
         return Promise.resolve(
           failWith
             ? { data: null, count: null, error: failWith }
@@ -124,6 +129,26 @@ describe('countTicketsByEvent', () => {
 
     expect(counts.get('event-3')).toBe(1100);
     expect(requests.map((r) => r.rows)).toEqual([400, 400, 300]);
+  });
+
+  it('sends many events in slices of ids, so no request grows too long', async () => {
+    // 410 events, as the feed's two weeks held once New Year's Eve was in them.
+    const events = Array.from({ length: 410 }, (_, i) => `event-${i}`);
+    const { db, requests } = fakeDb([
+      ...ticketsFor('event-0', 3),
+      ...ticketsFor('event-409', 1200),
+    ]);
+
+    const counts = await countTicketsByEvent(db, events);
+
+    expect(counts.get('event-0')).toBe(3);
+    expect(counts.get('event-409')).toBe(1200);
+    expect([...counts.values()].reduce((a, b) => a + b, 0)).toBe(1203);
+    expect(requests.map((r) => r.ids)).toEqual([150, 150, 110, 110]);
+    expect(Math.max(...requests.map((r) => r.ids))).toBeLessThanOrEqual(
+      IN_CHUNK_SIZE,
+    );
+    expect(requests.map((r) => r.rows)).toEqual([3, 0, 1000, 200]);
   });
 
   it('asks nothing for no events', async () => {

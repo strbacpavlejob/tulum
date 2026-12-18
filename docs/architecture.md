@@ -72,7 +72,7 @@ NestJS 11, one module per feature under `src/`:
 | `supabase`        | `SupabaseService` (the client), `ScrapedDataService` (scraper reads and writes), `scraped-rows.ts` (pure row mapping) |
 | `r2`, `redis`     | Storage and cache clients                                              |
 | `seed`            | Development seed data                                                  |
-| `common`          | Guards, decorators, shared rules (`like-limit.ts`, `checkin-radius.ts`, `paging.ts`, time helpers), `in-chunks.ts` (long `.in()` id lists in slices: PostgREST refuses a URL over about 16 KB) |
+| `common`          | Guards, decorators, shared rules (`like-limit.ts`, `checkin-radius.ts`, `paging.ts`, time helpers), `in-chunks.ts` (long `.in()` id lists in slices: PostgREST echoes the URL in a response header, which fails past Node's 16 KB limit) |
 
 Conventions: business rules live in the API (and in Postgres functions for
 atomic ones), not in the clients. Controllers stay thin; a service per
