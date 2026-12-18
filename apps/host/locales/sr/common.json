@@ -1054,10 +1054,14 @@
           "ru": "Ruski"
         },
         "hook": "Poruka",
+        "hooks": "Nalepnice za štampu",
+        "languagesHint": "Svaka nalepnica se štampa na svakom izabranom jeziku, jedna do druge: red po nalepnici na A4 strani.",
+        "editOne": "Da promeniš tekst nalepnice, izaberi jednu nalepnicu i jedan jezik.",
+        "pickOne": "Izaberi bar jednu nalepnicu i jedan jezik.",
         "hookUses": {
           "anywhere": "Bilo gde: kapibara nešto zna",
           "handout": "Kartice na stanicama i kod fakulteta, pre izlaska",
-          "mirror": "Ogledalo u toaletu lokala",
+          "mirror": "Ogledala u toaletima lokala: po dva, za muški i ženski",
           "door": "Ulazna vrata lokala"
         },
         "headline": "Naslov",
@@ -1081,7 +1085,7 @@
         "description": "Odštampaj odmah ili u dijalogu za štampu sačuvaj PDF.",
         "layout": "Raspored",
         "layouts": {
-          "sheet": "A4 strana: 12 nalepnica za sečenje",
+          "sheet": "A4 strana: 12 nalepnica za sečenje, izabrani komplet se ponavlja koliko puta stane",
           "shop": "Štamparija: jedna nalepnica po strani, 3 mm napusta",
           "a4": "A4 plakat",
           "a3": "A3 plakat, za kopirnicu"
@@ -1095,6 +1099,7 @@
       "preview": {
         "title": "Pregled",
         "description": "60 × 68 mm, kao odštampana.",
+        "sheetDescription": "Red po nalepnici, po jedna na svakom jeziku, umanjeno.",
         "empty": "Izaberi lokal ili upiši kod da vidiš nalepnicu.",
         "posterDescription": "A4, umanjeno. A3 je isti plakat, samo veći.",
         "posterEmpty": "Upiši kod da vidiš plakat, npr. etf-tabla."

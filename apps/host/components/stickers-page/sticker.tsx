@@ -69,6 +69,9 @@ export function Sticker({
     <div
       className={cn(
         nunito.className,
+        // Chrome rounds each letter to whole pixels at small sizes, which
+        // printed the 7 pt lines with gaps ("s ebe"); this places them exactly.
+        "[text-rendering:geometricPrecision]",
         "relative overflow-hidden bg-[linear-gradient(160deg,#140a30_0%,#2a1170_52%,#6747f7_100%)] text-white [print-color-adjust:exact]",
         className,
       )}

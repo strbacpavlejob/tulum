@@ -2,11 +2,12 @@
 
 import { useSyncExternalStore, type ReactNode } from "react";
 import { createPortal } from "react-dom";
+import { cn } from "@/lib/utils";
 import { Poster, type PosterContent } from "./poster";
 import { Sticker, type StickerContent } from "./sticker";
 
 /**
- * What a print holds: an A4 page of 12 stickers to cut out, or a page per
+ * What a print holds: A4 pages of 12 stickers to cut out, or a page per
  * sticker with background to spare around it, for a print shop.
  */
 export type StickerLayout = "sheet" | "shop";
@@ -52,27 +53,54 @@ function PrintCopy({ page, children }: { page: string; children: ReactNode }) {
   );
 }
 
-/** The stickers as the browser prints them. */
+/**
+ * The stickers as the browser prints them, in order. With three languages
+ * each sticker gets a row of its own: Serbian, Russian, English. Sheets
+ * repeat the whole set as often as it fits in their 12 places, so the
+ * copies keep their ratio (two mirrors to a door), and leave the rest
+ * blank; more stickers take more sheets. A print shop's PDF has each once.
+ */
 export function StickerPrint({
-  content,
+  stickers,
   layout,
 }: {
-  content: StickerContent;
+  stickers: StickerContent[];
   layout: StickerLayout;
 }) {
   const page =
     layout === "sheet" ? "A4" : `${60 + 2 * BLEED}mm ${68 + 2 * BLEED}mm`;
+  const sheets = Math.ceil(stickers.length / PER_SHEET);
+  const sets = Math.floor((sheets * PER_SHEET) / stickers.length);
+  const printed = Array.from(
+    { length: sets * stickers.length },
+    (_, index) => stickers[index % stickers.length],
+  );
   return (
     <PrintCopy page={page}>
-      {layout === "sheet" ? (
-        <div className="grid w-[210mm] auto-rows-[68mm] grid-cols-[repeat(3,60mm)] content-start justify-center gap-[2mm] pt-[9.5mm]">
-          {Array.from({ length: PER_SHEET }, (_, index) => (
-            <Sticker key={index} {...content} className="rounded-[3mm]" />
+      {layout === "sheet"
+        ? Array.from({ length: sheets }, (_, sheet) => (
+            <div
+              key={sheet}
+              className={cn(
+                "grid w-[210mm] auto-rows-[68mm] grid-cols-[repeat(3,60mm)] content-start justify-center gap-[2mm] pt-[9.5mm]",
+                sheet > 0 && "break-before-page",
+              )}
+            >
+              {printed
+                .slice(sheet * PER_SHEET, (sheet + 1) * PER_SHEET)
+                .map((sticker, place) => (
+                  <Sticker key={place} {...sticker} className="rounded-[3mm]" />
+                ))}
+            </div>
+          ))
+        : stickers.map((sticker, index) => (
+            <Sticker
+              key={index}
+              {...sticker}
+              bleed={BLEED}
+              className={index > 0 ? "break-before-page" : undefined}
+            />
           ))}
-        </div>
-      ) : (
-        <Sticker {...content} bleed={BLEED} />
-      )}
     </PrintCopy>
   );
 }
