@@ -33,6 +33,12 @@ pictures the run saved are stored in R2 ([below](#pictures-from-sources)).
    the source links it. A venue already stored keeps its position unless it
    has none (0,0): sources' positions can be far off, and corrected ones
    (`data-fixes/20261218_venue_coordinates.sql`) must not be written back.
+   A new venue takes reservations if it is a club, restaurant or tavern
+   (`venueTypeTakesReservations`); a stored one keeps its setting, which a
+   host may have changed. Venues imported before 18 December 2026 all take
+   them (the column's default is true):
+   `data-fixes/20261218_venue_reservations.sql` switches imported bars, cafés
+   and event venues off. It has not been applied yet.
 5. Past events without matches are deleted, and their pictures in R2.
 6. `ExternalPicturesService` stores the saved pictures in R2 and points the
    rows at them.

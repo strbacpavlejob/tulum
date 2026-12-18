@@ -1,4 +1,5 @@
 import { ScrapedEvent, ScrapedVenue } from '../scrape/domain/scraper.interface';
+import { VenueTypeEnum } from '../scrape/domain/scraper-venue.interfaces';
 
 /*
  * Pure helpers that turn scraped venues and events into database rows and
@@ -41,6 +42,19 @@ export function mapScrapedVenueToDbRow(
   };
   return Object.fromEntries(
     Object.entries(row).filter(([, v]) => v !== undefined),
+  );
+}
+
+/**
+ * Whether a new imported venue takes reservations (venues.requires_
+ * reservation): clubs, restaurants and taverns do, and the app then offers
+ * their contacts once a guest attends. Hosts change it on the dashboard.
+ */
+export function venueTypeTakesReservations(venueType: unknown): boolean {
+  return (
+    venueType === VenueTypeEnum.CLUB ||
+    venueType === VenueTypeEnum.RESTAURANT ||
+    venueType === VenueTypeEnum.TAVERN
   );
 }
 

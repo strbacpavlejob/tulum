@@ -24,11 +24,11 @@ import { Alert, View, Share } from "react-native";
 import LoadingIndicator from "@/components/loading-indicator";
 import { AuthGuard } from "@/components/auth-guard";
 import { ReservationModal } from "@/components/event-details/reservation-modal";
+import { ReservationRow } from "@/components/event-details/reservation-row";
+import { useVenueContactMethods } from "@/components/event-details/venue-contact-methods";
 import { useEventDetailsData } from "@/components/event-details/use-event-details-data";
 import { EventDetailsContent } from "@/components/event-details/event-details-content";
 import { EventHero } from "@/components/event-details/event-hero";
-
-// ─── Helpers for deep-linking to contact apps ────────────────────────────
 
 /**
  * Your own row on the guest list: the "You" placeholder added when you
@@ -53,6 +53,10 @@ const EventDetailsScreen = () => {
   const { event, loadingEvent, attendeesData, setAttendeesData } =
     useEventDetailsData(id);
   const isAttending = Boolean(tickets?.some((t) => t.event_id === event?.id));
+  // How to reach a venue that takes reservations: offered once you're going.
+  const reservationMethods = useVenueContactMethods(
+    event?.requiresReservation ? (event.venueContact ?? null) : null,
+  );
 
   const handleAttend = async () => {
     if (!userId || !event?.id) {
@@ -113,26 +117,11 @@ const EventDetailsScreen = () => {
       return;
     }
 
-    // Show reservation/contact modal before attending
-    if (event.venueContact && event.requiresReservation) {
-      setShowReservationModal(true);
-      return;
-    }
-
-    await confirmAttend();
+    await attend(token);
   };
 
-  const confirmAttend = async () => {
-    if (!userId || !event?.id) {
-      toast.error("Unable to attend this event right now.");
-      return;
-    }
-    const token = await getToken();
-    if (!token) {
-      toast.error("Sign in again to continue.");
-      return;
-    }
-    setShowReservationModal(false);
+  const attend = async (token: string) => {
+    if (!event) return;
     // Optimistically add a minimal ticket so UI updates immediately.
     const tempTicket: Ticket = {
       id: `temp-${event.id}`,
@@ -175,6 +164,9 @@ const EventDetailsScreen = () => {
         ),
         location: event.location,
       });
+      // Saved before the venue's contacts come up, so a guest who leaves for
+      // Instagram and never comes back is still going.
+      if (reservationMethods.length > 0) setShowReservationModal(true);
       // Going now, you get the guest list: the API shows it only to guests
       // going. Skip the answer if you have cancelled in the meantime.
       fetchEventAttendees(event.id, token)
@@ -325,8 +317,11 @@ const EventDetailsScreen = () => {
           freeSpots={freeSpots}
         />
 
-        {/* Bottom CTA */}
-        <View className="px-5 pb-5">
+        {/* Bottom CTA, under the venue's contacts while you're going */}
+        <View className="px-5 pb-5 gap-3">
+          {isAttending && reservationMethods.length > 0 ? (
+            <ReservationRow methods={reservationMethods} />
+          ) : null}
           <AttendButton isAttending={isAttending} onPress={handleAttend} />
         </View>
 
@@ -347,13 +342,13 @@ const EventDetailsScreen = () => {
           onLoadMoreGuests={loadMoreGuests}
         />
 
-        {/* Reservation modal — shown when attending requires reservation */}
-        {event.venueContact && event.requiresReservation && (
+        {/* Reservation sheet: shown once you attend */}
+        {reservationMethods.length > 0 && (
           <ReservationModal
             visible={showReservationModal}
-            contact={event.venueContact}
+            venueName={event.venueName}
+            methods={reservationMethods}
             onClose={() => setShowReservationModal(false)}
-            onConfirm={confirmAttend}
           />
         )}
       </View>
