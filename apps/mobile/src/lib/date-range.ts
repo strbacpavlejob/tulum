@@ -8,10 +8,10 @@ export interface DateRangeBounds {
   to: Date | null;
 }
 
-/** The filter's default range: today and the next 7 days. */
+/** The filter's default range: today and tomorrow. */
 export function createDefaultDateRange(): DateRange {
   const today = new Date();
-  return { start: today, end: addDays(today, 7) };
+  return { start: today, end: addDays(today, 1) };
 }
 
 /**
