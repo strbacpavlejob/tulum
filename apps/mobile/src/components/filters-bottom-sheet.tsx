@@ -3,6 +3,7 @@
 import { Text } from "@/components/ui/text";
 import { VENUE_TYPES } from "@/constants/options";
 import { useAppTheme } from "@/hooks/use-app-theme";
+import { useCapacityDisabled } from "@/hooks/use-capacity-disabled";
 import useStore from "@/store/use-store";
 import { Filter, VenueType } from "@/types/filter";
 import {
@@ -64,6 +65,8 @@ export const FiltersBottomSheet = forwardRef<FiltersBottomSheetRef, Props>(
 
     const getFilterFromStore = useStore((s) => s.getFilter);
     const setFilterInStore = useStore((s) => s.setFilter);
+    // The API's Disable Capacity flag: while it is on, there is no slider.
+    const capacityDisabled = useCapacityDisabled();
 
     const [filters, setFilters] = useState<Filter>(() => ({
       ...defaultFilters,
@@ -361,84 +364,86 @@ export const FiltersBottomSheet = forwardRef<FiltersBottomSheetRef, Props>(
               </View>
 
               {/* Capacity Range */}
-              <View className="gap-3 rounded-xl bg-light-backgroundStrong p-4 dark:bg-dark-backgroundStrong">
-                <View className="flex-row justify-between items-center">
-                  <Text className="font-semibold text-light-gray11 dark:text-dark-gray11">
-                    {t("capacity")}
-                  </Text>
-                  <Text className="text-xs text-light-gray10 dark:text-dark-gray10">
-                    {capacityMin} - {capacityMax}
-                  </Text>
-                </View>
-                <View className="gap-2">
-                  <View className="flex-row justify-between">
-                    <Text className="text-xs text-light-gray9 dark:text-dark-gray9">
-                      {t("min")}
+              {capacityDisabled ? null : (
+                <View className="gap-3 rounded-xl bg-light-backgroundStrong p-4 dark:bg-dark-backgroundStrong">
+                  <View className="flex-row justify-between items-center">
+                    <Text className="font-semibold text-light-gray11 dark:text-dark-gray11">
+                      {t("capacity")}
                     </Text>
-                    <Text className="text-xs text-light-gray9 dark:text-dark-gray9">
-                      {t("max")}
+                    <Text className="text-xs text-light-gray10 dark:text-dark-gray10">
+                      {capacityMin} - {capacityMax}
                     </Text>
                   </View>
-                  <View
-                    className="h-10 justify-center"
-                    onLayout={(event) =>
-                      setCapacityTrackWidth(event.nativeEvent.layout.width)
-                    }
-                  >
+                  <View className="gap-2">
+                    <View className="flex-row justify-between">
+                      <Text className="text-xs text-light-gray9 dark:text-dark-gray9">
+                        {t("min")}
+                      </Text>
+                      <Text className="text-xs text-light-gray9 dark:text-dark-gray9">
+                        {t("max")}
+                      </Text>
+                    </View>
                     <View
-                      style={{
-                        height: 4,
-                        borderRadius: 999,
-                        backgroundColor: theme.gray3,
-                      }}
-                    />
-                    <View
-                      className="absolute"
-                      style={{
-                        left: `${capacityLeft}%`,
-                        right: `${capacityRight}%`,
-                        height: 4,
-                        borderRadius: 999,
-                        backgroundColor: theme.color,
-                      }}
-                    />
-                    <View
-                      {...minThumbPanResponder.panHandlers}
-                      style={{
-                        position: "absolute",
-                        left: capacityMinThumbLeft,
-                        width: CAPACITY_THUMB_SIZE,
-                        height: CAPACITY_THUMB_SIZE,
-                        borderRadius: CAPACITY_THUMB_SIZE / 2,
-                        backgroundColor: theme.color,
-                        borderWidth: 2,
-                        borderColor: theme.background,
-                        transform: [
-                          { translateX: -CAPACITY_THUMB_SIZE / 2 },
-                          { translateY: -CAPACITY_THUMB_SIZE / 2 + 2 },
-                        ],
-                      }}
-                    />
-                    <View
-                      {...maxThumbPanResponder.panHandlers}
-                      style={{
-                        position: "absolute",
-                        left: capacityMaxThumbLeft,
-                        width: CAPACITY_THUMB_SIZE,
-                        height: CAPACITY_THUMB_SIZE,
-                        borderRadius: CAPACITY_THUMB_SIZE / 2,
-                        backgroundColor: theme.color,
-                        borderWidth: 2,
-                        borderColor: theme.background,
-                        transform: [
-                          { translateX: -CAPACITY_THUMB_SIZE / 2 },
-                          { translateY: -CAPACITY_THUMB_SIZE / 2 + 2 },
-                        ],
-                      }}
-                    />
+                      className="h-10 justify-center"
+                      onLayout={(event) =>
+                        setCapacityTrackWidth(event.nativeEvent.layout.width)
+                      }
+                    >
+                      <View
+                        style={{
+                          height: 4,
+                          borderRadius: 999,
+                          backgroundColor: theme.gray3,
+                        }}
+                      />
+                      <View
+                        className="absolute"
+                        style={{
+                          left: `${capacityLeft}%`,
+                          right: `${capacityRight}%`,
+                          height: 4,
+                          borderRadius: 999,
+                          backgroundColor: theme.color,
+                        }}
+                      />
+                      <View
+                        {...minThumbPanResponder.panHandlers}
+                        style={{
+                          position: "absolute",
+                          left: capacityMinThumbLeft,
+                          width: CAPACITY_THUMB_SIZE,
+                          height: CAPACITY_THUMB_SIZE,
+                          borderRadius: CAPACITY_THUMB_SIZE / 2,
+                          backgroundColor: theme.color,
+                          borderWidth: 2,
+                          borderColor: theme.background,
+                          transform: [
+                            { translateX: -CAPACITY_THUMB_SIZE / 2 },
+                            { translateY: -CAPACITY_THUMB_SIZE / 2 + 2 },
+                          ],
+                        }}
+                      />
+                      <View
+                        {...maxThumbPanResponder.panHandlers}
+                        style={{
+                          position: "absolute",
+                          left: capacityMaxThumbLeft,
+                          width: CAPACITY_THUMB_SIZE,
+                          height: CAPACITY_THUMB_SIZE,
+                          borderRadius: CAPACITY_THUMB_SIZE / 2,
+                          backgroundColor: theme.color,
+                          borderWidth: 2,
+                          borderColor: theme.background,
+                          transform: [
+                            { translateX: -CAPACITY_THUMB_SIZE / 2 },
+                            { translateY: -CAPACITY_THUMB_SIZE / 2 + 2 },
+                          ],
+                        }}
+                      />
+                    </View>
                   </View>
                 </View>
-              </View>
+              )}
 
               {/* Date Range */}
               <View className="rounded-xl bg-light-backgroundStrong p-4 dark:bg-dark-backgroundStrong">

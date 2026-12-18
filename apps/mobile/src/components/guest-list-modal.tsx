@@ -1,6 +1,7 @@
 import AttendButton from "@/components/attend-button";
 import { Text } from "@/components/ui/text";
 import { useAppTheme } from "@/hooks/use-app-theme";
+import { useCapacityDisabled } from "@/hooks/use-capacity-disabled";
 import { EventGuests } from "@/types/event";
 import {
   BottomSheetBackdrop,
@@ -72,6 +73,9 @@ const GuestListModal = forwardRef<BottomSheetModal, GuestListModalProps>(
   ) => {
     const theme = useAppTheme();
     const { t } = useTranslation();
+    // The API's Disable Capacity flag: while it is on, the capacity card is
+    // left out; the numbers by gender, the average age and the list stay.
+    const capacityDisabled = useCapacityDisabled();
     const snapPoints = useMemo(() => ["85%"], []);
 
     const goingCount = goingCountProp ?? guestList.length + hiddenCount;
@@ -182,33 +186,35 @@ const GuestListModal = forwardRef<BottomSheetModal, GuestListModalProps>(
           ListHeaderComponent={
             <View style={{ gap: 16 }}>
               {/* Capacity card */}
-              <View className="rounded-2xl border border-light-gray3 bg-light-backgroundStrong p-4 dark:border-dark-gray3 dark:bg-dark-backgroundStrong">
-                <View className="flex-row items-center justify-between mb-2">
-                  <Text className="text-sm font-semibold text-light-gray12 dark:text-dark-gray12">
-                    {t("freeSpaces")}
-                  </Text>
-                  <Text className="text-sm text-light-gray6 dark:text-dark-gray6">
-                    {goingCount}/{maxSpots}
+              {capacityDisabled ? null : (
+                <View className="rounded-2xl border border-light-gray3 bg-light-backgroundStrong p-4 dark:border-dark-gray3 dark:bg-dark-backgroundStrong">
+                  <View className="flex-row items-center justify-between mb-2">
+                    <Text className="text-sm font-semibold text-light-gray12 dark:text-dark-gray12">
+                      {t("freeSpaces")}
+                    </Text>
+                    <Text className="text-sm text-light-gray6 dark:text-dark-gray6">
+                      {goingCount}/{maxSpots}
+                    </Text>
+                  </View>
+
+                  {/* Progress bar */}
+                  <View className="h-2 w-full overflow-hidden rounded-full bg-light-gray3 dark:bg-dark-gray3">
+                    <View
+                      style={{
+                        width: `${progressValue}%`,
+                        height: "100%",
+                        backgroundColor: theme.color,
+                      }}
+                    />
+                  </View>
+
+                  <Text className="mt-2 text-xs text-light-gray5 dark:text-dark-gray5">
+                    {freeSpots > 0
+                      ? t("spotsLeft", { count: freeSpots })
+                      : t("eventIsFull")}
                   </Text>
                 </View>
-
-                {/* Progress bar */}
-                <View className="h-2 w-full overflow-hidden rounded-full bg-light-gray3 dark:bg-dark-gray3">
-                  <View
-                    style={{
-                      width: `${progressValue}%`,
-                      height: "100%",
-                      backgroundColor: theme.color,
-                    }}
-                  />
-                </View>
-
-                <Text className="mt-2 text-xs text-light-gray5 dark:text-dark-gray5">
-                  {freeSpots > 0
-                    ? t("spotsLeft", { count: freeSpots })
-                    : t("eventIsFull")}
-                </Text>
-              </View>
+              )}
 
               {/* Gender stats */}
               <View className="flex-row items-center justify-between rounded-xl border border-light-gray3 bg-light-backgroundStrong px-4 py-2.5 dark:border-dark-gray3 dark:bg-dark-backgroundStrong">

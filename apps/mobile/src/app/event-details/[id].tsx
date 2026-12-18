@@ -5,6 +5,7 @@ import { Text } from "@/components/ui/text";
 import {
   AttendConflictError,
   EventAttendee,
+  EventFullError,
   attendEvent,
   fetchEventAttendees,
   unattendEvent,
@@ -195,11 +196,14 @@ const EventDetailsScreen = () => {
         guestList: prev.guestList.filter((g) => g.uri !== "__local_you__"),
       }));
       // An overlap comes with the server's reason, which names the event you
-      // already attend; any other failure gets the generic message.
+      // already attend; a full venue (only while capacity is on) says so; any
+      // other failure gets the generic message.
       const message =
         err instanceof AttendConflictError
           ? err.message
-          : "Something went wrong. Please try again.";
+          : err instanceof EventFullError
+            ? t("eventIsFull")
+            : "Something went wrong. Please try again.";
       Alert.alert("Can't attend", message);
       toast.error(message);
     }

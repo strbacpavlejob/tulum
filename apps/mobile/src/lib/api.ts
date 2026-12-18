@@ -166,6 +166,22 @@ function mapActiveEventDetailToEvent(item: ActiveEventDetailResponse): Event {
   };
 }
 
+/**
+ * GET /config: the settings the API gives the app at launch, so they change
+ * without a new build. capacityDisabled is the Disable Capacity flag: while
+ * it is on, capacity isn't shown and full events still take guests.
+ */
+export async function fetchAppConfig(): Promise<{
+  capacityDisabled: boolean;
+}> {
+  const response = await fetch(`${TULUM_API_URL}/config`);
+  if (!response.ok) {
+    throw new Error(`Failed to load the app config: ${response.status}`);
+  }
+  const body: { capacity_disabled?: boolean } = await response.json();
+  return { capacityDisabled: body.capacity_disabled !== false };
+}
+
 export interface FetchActiveEventsParams {
   filter?: Partial<Filter>;
   token?: string;
@@ -983,6 +999,14 @@ export class AttendConflictError extends Error {
   name = "AttendConflictError";
 }
 
+/**
+ * POST /tickets/attend refused: the venue is full. Only while capacity is on
+ * (the API's Disable Capacity flag is off).
+ */
+export class EventFullError extends Error {
+  name = "EventFullError";
+}
+
 /** src is the QR poster that brought the guest, e.g. p07 from ?src=p07. */
 export async function attendEvent(
   token: string,
@@ -1001,6 +1025,9 @@ export async function attendEvent(
       body?.message ?? `Failed to attend event: ${response.status}`;
     // A 409's message is meant for the guest: it names the overlapping event.
     if (response.status === 409) throw new AttendConflictError(message);
+    if (response.status === 403 && body?.reason === "event_full") {
+      throw new EventFullError(message);
+    }
     throw new Error(message);
   }
   return response.json();

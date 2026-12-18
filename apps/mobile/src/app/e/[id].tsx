@@ -4,6 +4,7 @@ import { Text } from "@/components/ui/text";
 import { useAppTheme } from "@/hooks/use-app-theme";
 import {
   AttendConflictError,
+  EventFullError,
   EventNotFoundError,
   attendEvent,
   fetchEventDetails,
@@ -54,7 +55,14 @@ function conflictTitle(message: string): string | null {
   return message.match(/"(.+)"/)?.[1] ?? null;
 }
 
-type JoinStatus = "idle" | "joining" | "joined" | "conflict" | "failed";
+type JoinStatus =
+  | "idle"
+  | "joining"
+  | "joined"
+  | "conflict"
+  // The venue is full: only while capacity is on (the API's flag).
+  | "full"
+  | "failed";
 
 interface Conflict {
   title: string;
@@ -178,7 +186,7 @@ export default function EventJoinScreen() {
           setJoinStatus("conflict");
           return;
         }
-        setJoinStatus("failed");
+        setJoinStatus(err instanceof EventFullError ? "full" : "failed");
       }
     },
     [findConflict, addTicket, updateEventAttendance, src], // eslint-disable-line react-hooks/exhaustive-deps
@@ -370,7 +378,8 @@ export default function EventJoinScreen() {
   }[primaryAction];
   const primaryDisabled =
     primaryAction === "joining" ||
-    (primaryAction === "join" && joinStatus === "conflict");
+    (primaryAction === "join" &&
+      (joinStatus === "conflict" || joinStatus === "full"));
 
   const onPrimaryPress = () => {
     if (primaryAction === "seeWhatsOn") router.replace("/");
@@ -479,6 +488,10 @@ export default function EventJoinScreen() {
                 </Button>
               </View>
             </View>
+          ) : joinStatus === "full" ? (
+            <Text className="mt-2 text-sm text-light-gray10 dark:text-dark-gray10">
+              {t("eventIsFull")}
+            </Text>
           ) : joinStatus === "failed" ? (
             <Text
               className="mt-2 text-sm"
