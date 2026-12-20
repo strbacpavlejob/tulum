@@ -52,6 +52,14 @@ review and check before merging.
   editor. AI agents never apply them (Supabase is read-only for agents).
   Apply a migration before deploying code that needs it, or make the code
   tolerate its absence (several do: they answer 503 or fall back).
+- **Venue capacity**: apply `migrations/20261220081430_venue_capacity_classification.sql`
+  (venue size columns and the `feature_flags` table; the filter starts off),
+  then research data fixes such as
+  `data-fixes/20261220_venue_capacity_pilot.sql`. The API before the
+  migration reads the filter as off, and the dashboard's Capacity page says
+  the migration is missing. Turn the filter on from that page (or by SQL, see
+  the migration) only once enough venues are classified: venues still
+  UNKNOWN drop out unless "include unknown" is on.
 - **Edge functions** `create-user` and `delete-user` (Clerk webhooks) live in
   `apps/host/supabase/functions` and are deployed by a maintainer with the
   Supabase CLI (`pnpm exec supabase functions deploy <name>`, the CLI is a root

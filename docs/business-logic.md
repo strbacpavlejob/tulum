@@ -39,7 +39,8 @@ one.
   range, with map pins per venue. What is the same for every caller is cached
   in Redis for 45 seconds; favorites, "seen" and attending are read per request
   (`EventsFeedService`). Opening event details as a signed-in guest records a
-  "seen" engagement.
+  "seen" engagement. The venue capacity filter (below) decides which venues'
+  events it lists; `venue_id` asks for one venue's events whatever the filter.
 - **Joining** an event creates a ticket (free). When the venue takes
   reservations (`venues.requires_reservation`) and has contacts, the guest is
   going first: once the ticket is saved, a sheet offers the venue's contacts
@@ -65,6 +66,29 @@ one.
   going reach the venue's capacity: a 403 with the reason `event_full`. A
   venue without a capacity never fills. The guests are counted without a
   lock, so two guests taking the last spot at once can both get in.
+- **Venue size and discovery.** Every venue has a size category
+  (`venues.capacity_category`): XS under 50 people, S 50–149, M 150–299,
+  L 300–599, XL 600–999, XXL 1,000 and more, or UNKNOWN, where every venue
+  starts. The API compares categories in that order
+  (`venue-capacity/venue-capacity.ts`), never alphabetically. The venue
+  capacity filter, a feature flag (`feature_flags.venue_capacity_filter`)
+  that Tulum admins set on the dashboard's Capacity page (`/capacity`), can
+  leave the smaller venues' events out of discovery: at L, the feed and its
+  map pins and counts list only L, XL and XXL venues' events, and UNKNOWN
+  venues' only with "include unknown" on. Everything guests discover goes
+  through the feed (the app's list, map, search, tag chips and nearby
+  prompt, the guest site's map), so the filter is applied once, in the
+  feed's venue query. It is off until an admin turns it on; the API reads it
+  per request (cached for 30 seconds, cleared when saved), so a change needs
+  no app build. It never takes an event from someone who reaches it another
+  way: event details (a link, a QR poster), a venue sticker's QR code
+  (`venue_id`), tickets, check-in, matches, chats and the dashboard ignore
+  it, and no event is changed. Research and admins classify venues, never
+  hosts (the venue routes drop those fields); see
+  [scrapers.md](scrapers.md#venue-capacity). An admin's classification is
+  marked manual, and research never changes it. `venues.capacity` (spots
+  left) is another number. The Instagram posts, stories and reels don't
+  follow the filter.
 - **QR posters** link to `https://mobile.tulum-app.com/e/{eventId}?src=pNN`.
   The page joins the event after sign-in, and the poster code is kept as the
   guest's first source (attribution, recorded once).
@@ -98,8 +122,8 @@ one.
   Tulum admins). Pick a venue and it writes a first Instagram message, a
   follow-up and an email in Serbian, English or Russian: what Tulum is, that
   it's free for venues, and that guests see who's going and match. It fills in
-  the venue's name and, from the public events feed, how many events it has on
-  Tulum in the next 30 days and the next one; a venue without any gets an
+  the venue's name and how many events it has on Tulum in the next 30 days
+  and the next one (every venue's, also those the capacity filter hides); a venue without any gets an
   invitation to add theirs instead. It links to the venue's Instagram profile
   and messages (`ig.me/m/{username}`, from the venue's contact). Instagram
   takes no message text in a link, so the message is copied and pasted.

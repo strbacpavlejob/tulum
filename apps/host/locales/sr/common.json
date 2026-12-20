@@ -607,7 +607,8 @@
       "guestReports": "Prijave gostiju",
       "videos": "Video snimci",
       "stickers": "Nalepnice",
-      "outreach": "Poruke lokalima"
+      "outreach": "Poruke lokalima",
+      "capacity": "Kapacitet"
     },
     "userMenu": {
       "account": "Nalog",
@@ -1163,6 +1164,113 @@
       "copy": "Kopiraj",
       "copied": "Kopirano",
       "notCopied": "Kopiranje nije uspelo. Označi tekst i kopiraj ga."
+    },
+    "capacityPage": {
+      "description": "Čije događaje gosti otkrivaju. Kad je filter uključen, feed i mapa u aplikaciji i sajt za goste prikazuju samo lokale izabrane veličine i veće; svaki događaj ostaje dostupan preko linka, QR koda lokala, karata, mečeva i četova. Ovu stranicu vide samo administratori Tuluma.",
+      "adminOnlyTitle": "Samo za administratore",
+      "adminOnlyDescription": "Filter po kapacitetu određuje šta vide svi gosti, pa ga koriste samo administratori Tuluma.",
+      "notMigratedTitle": "Baza još ne zna veličine lokala",
+      "notMigratedDescription": "Primeni migraciju 20261220081430_venue_capacity_classification.sql u Supabase SQL editoru, pa osveži stranicu.",
+      "errorTitle": "Veličine lokala se nisu učitale",
+      "errorDescription": "Proveri vezu i pokušaj ponovo.",
+      "categories": {
+        "XS": "Intimni",
+        "S": "Mali",
+        "M": "Srednji",
+        "L": "Veliki",
+        "XL": "Vrlo veliki",
+        "XXL": "Ogromni",
+        "UNKNOWN": "Nepoznato"
+      },
+      "people": {
+        "XS": "manje od 50",
+        "S": "50–149",
+        "M": "150–299",
+        "L": "300–599",
+        "XL": "600–999",
+        "XXL": "1.000+",
+        "UNKNOWN": "nema dovoljno dokaza"
+      },
+      "confidences": {
+        "HIGH": "Visoka",
+        "MEDIUM": "Srednja",
+        "LOW": "Niska",
+        "UNKNOWN": "Nepoznata"
+      },
+      "statuses": {
+        "unresearched": "Nije istraženo",
+        "estimated": "Istraženo",
+        "needs_review": "Treba proveriti",
+        "manual": "Postavio administrator"
+      },
+      "filter": {
+        "title": "Filter otkrivanja",
+        "description": "Gosti vide promenu kad osveže aplikaciju, bez nove verzije.",
+        "enabled": "Prikaži samo lokale ove veličine i veće",
+        "minimum": "Najmanja prikazana veličina",
+        "includeUnknown": "Prikaži i lokale nepoznate veličine",
+        "includeUnknownHint": "Lokali koji još nisu istraženi računaju se kao nepoznati.",
+        "unknownWarning_one": "{{count}} lokal sa predstojećim događajima još nema veličinu, pa će njegovi događaji biti sakriveni.",
+        "unknownWarning_few": "{{count}} lokala sa predstojećim događajima još nemaju veličinu, pa će njihovi događaji biti sakriveni.",
+        "unknownWarning_other": "{{count}} lokala sa predstojećim događajima još nema veličinu, pa će njihovi događaji biti sakriveni.",
+        "result": "Sa ovim podešavanjima gosti mogu da otkriju predstojeće događaje. Događaja: {{events}}, lokala: {{venues}}.",
+        "save": "Sačuvaj",
+        "saving": "Čuvam…",
+        "reset": "Poništi izmene",
+        "saved": "Sačuvano. Gosti vide promenu kad osveže aplikaciju.",
+        "saveFailed": "Filter nije sačuvan.",
+        "preview": {
+          "minimum": "Najmanja veličina",
+          "withoutUnknown": "Samo poznate veličine",
+          "withUnknown": "Sa nepoznatim veličinama",
+          "off": "Filter isključen",
+          "cell": "događaja: {{events}} · lokala: {{venues}}"
+        }
+      },
+      "table": {
+        "title": "Lokali",
+        "description": "Istraživanje razvrstava lokale, a administrator ih ispravlja; istraživanje nikad ne menja lokal koji je postavio administrator.",
+        "search": "Pretraži lokale",
+        "allStatuses": "Svi statusi",
+        "allCategories": "Sve veličine",
+        "showing": "Prikazano: {{shown}} od {{total}}",
+        "empty": "Nijedan lokal ne odgovara.",
+        "venue": "Lokal",
+        "size": "Veličina",
+        "estimate": "Procena",
+        "confidence": "Pouzdanost",
+        "status": "Status",
+        "researched": "Razvrstano",
+        "edit": "Izmeni",
+        "never": "Nikad",
+        "events_one": "{{count}} predstojeći događaj",
+        "events_few": "{{count}} predstojeća događaja",
+        "events_other": "{{count}} predstojećih događaja",
+        "verified_one": "potvrđeno: {{count}} osoba",
+        "verified_few": "potvrđeno: {{count}} osobe",
+        "verified_other": "potvrđeno: {{count}} osoba"
+      },
+      "dialog": {
+        "title": "Veličina: {{name}}",
+        "description": "Čuva se kao podešavanje administratora: istraživanje ga neće menjati.",
+        "category": "Veličina",
+        "confidence": "Pouzdanost",
+        "min": "Procenjeni minimum",
+        "max": "Procenjeni maksimum",
+        "verified": "Potvrđen kapacitet",
+        "notes": "Zašto",
+        "notesPlaceholder": "Na čemu se veličina zasniva: sajt lokala, oglas, fotografije…",
+        "sources": "Izvori",
+        "sourcesHint": "Jedan link po redu.",
+        "evidence": "Dokazi",
+        "noEvidence": "Još nema dokaza.",
+        "save": "Sačuvaj",
+        "release": "Vrati istraživanju",
+        "invalidNumber": "Unesi cele brojeve veće od 0.",
+        "invalidRange": "Maksimum ne može biti manji od minimuma.",
+        "invalidSource": "Svaki izvor mora biti link koji počinje sa http.",
+        "saveFailed": "Nije sačuvano. Pokušaj ponovo."
+      }
     }
   },
   "venueDialog": {

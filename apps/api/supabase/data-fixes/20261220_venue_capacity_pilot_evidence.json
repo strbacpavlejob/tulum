@@ -1,0 +1,298 @@
+{
+  "about": "Curated evidence for the venue capacity pilot (20 Dec 2026): sources checked by hand and estimates from photos, merged by the research script with what it finds itself. See docs/scrapers.md#venue-capacity.",
+  "venues": {
+    "7d514c9d-2759-46b5-a8d6-9f9179dd821c": {
+      "name": "Ben Akiba",
+      "evidence": [
+        {
+          "source": "listing",
+          "kind": "capacity",
+          "min": 450,
+          "max": 450,
+          "url": "https://tic.rs/en/belgrade/places/12/ben-akiba-2",
+          "summary": "Belgrade venue listing (tic.rs): Ben Akiba can accommodate up to 450 people, on two levels."
+        },
+        {
+          "source": "visual",
+          "kind": "estimate",
+          "min": 300,
+          "max": 450,
+          "url": "https://www.google.com/maps/search/?api=1&query=Ben%20Akiba&query_place_id=ChIJJwbZV1JlWkcR08pm13Ftd2s",
+          "summary": "Estimate from Google Maps and Instagram photos: a ground-floor club and comedy room with a stage and bar tables, plus the upstairs White Lounge."
+        }
+      ],
+      "notes": "Up to 450 people over two levels by a Belgrade venue listing (tic.rs); the photos agree (ground-floor club room and the upstairs White Lounge). Large, 300-450."
+    },
+    "74d6f9b3-d0fb-448c-a3cc-6b01311815f8": {
+      "name": "Zappa Baza",
+      "evidence": [
+        {
+          "source": "visual",
+          "kind": "estimate",
+          "min": 300,
+          "max": 600,
+          "url": "https://www.google.com/maps/search/?api=1&query=Zappa%20Baza&query_place_id=ChIJkYgjnbhlWkcRq3duzJI-8jQ",
+          "summary": "Estimate from Google Maps and Instagram photos: a warehouse concert hall at Beton Hala with a mezzanine gallery, a full stage and dense concert crowds."
+        }
+      ],
+      "notes": "No published capacity. Photos show a warehouse concert hall with a mezzanine gallery; reviews disagree (\"big dancing floor, gallery\" vs \"small venue\") and one says organizers overfill it. Visual estimate 300-600.",
+      "reviewReasons": [
+        "capacity rests on photos only; ask the venue or a promoter for the licensed number"
+      ]
+    },
+    "2b065518-05cf-4369-8116-e5da54f05a98": {
+      "name": "Zappa Barka",
+      "evidence": [
+        {
+          "source": "listing",
+          "kind": "capacity",
+          "min": 900,
+          "max": 900,
+          "url": "https://karlobag.eu/lokacije/nocni-klub/srbija/beograd/zappa-barka-zlfsu/",
+          "summary": "Venue directory (karlobag.eu): \"Kapacitet: 900\"."
+        },
+        {
+          "source": "visual",
+          "kind": "estimate",
+          "min": 500,
+          "max": 900,
+          "url": "https://www.google.com/maps/search/?api=1&query=Zappa%20Barka&query_place_id=ChIJC1KQkVFlWkcRHTHazrn4PgQ",
+          "summary": "Estimate from Google Maps and Instagram photos: a two-deck concert barge; an aerial photo shows a packed main deck."
+        }
+      ],
+      "notes": "Directory listing gives 900 (karlobag.eu); a second listing's 1,700 could not be read and is not used. Photos show a large two-deck barge with a packed deck. Large by the lowest supported figure, 500-900."
+    },
+    "e007c5e3-c1bd-4863-967c-c945fe69840c": {
+      "name": "Hype",
+      "evidence": [
+        {
+          "source": "listing",
+          "kind": "capacity",
+          "min": 700,
+          "max": 700,
+          "url": "https://freestylerclub.com/vip-tables-in-belgrade/",
+          "summary": "VIP table booking site's card for Hype: \"Capacity ~700\"."
+        },
+        {
+          "source": "visual",
+          "kind": "estimate",
+          "min": 500,
+          "max": 900,
+          "url": "https://www.google.com/maps/search/?api=1&query=Hype%20Belgrade%20Night%20Club&query_place_id=ChIJwbHK_FJlWkcRqOz2pMeNxCE",
+          "summary": "Estimate from Google Maps and Instagram photos: a large club hall with an LED stage, a central dance floor ringed by booths, and dense crowds."
+        }
+      ],
+      "notes": "About 700 by a VIP table booking site; photos show a large hall with a central dance floor and booths. Large by the lowest supported figure, 500-900. Shares Karađorđeva 46 with Remiks (separate Google places, not a duplicate)."
+    },
+    "2675d7ba-ab52-466a-a7aa-21f53f0481e7": {
+      "name": "Remiks Night Club",
+      "evidence": [
+        {
+          "source": "visual",
+          "kind": "estimate",
+          "min": 150,
+          "max": 300,
+          "url": "https://www.google.com/maps/search/?api=1&query=REMIKS&query_place_id=ChIJc1N35FJlWkcRKCFL_5qFRz8",
+          "summary": "Estimate from Google Maps and Instagram photos: a gastro bar and club with a mezzanine, mostly tables; reviews say there is no dance floor."
+        }
+      ],
+      "notes": "No published capacity. Photos show a gastro bar and club with a mezzanine, mostly table seating; reviews: no dance floor, crowded. Visual estimate 150-300. Next door to Hype at Karađorđeva 46."
+    },
+    "33e6a75e-1786-446c-82af-d789b69d4904": {
+      "name": "Freestyler",
+      "evidence": [],
+      "notes": "Unknown. From October to April Freestyler runs as Freestyler Winter Stage at Beton Hala (Bulevar vojvode Bojovića 30, ws.freestylerclub.com/about); in summer on a splav at Zemunski kej. No capacity is published for the Winter Stage. A VIP table booking site gives the brand ~1,000 (freestylerclub.com/vip-tables-in-belgrade); the old splav, which sank on New Year's Eve 2022/23, was licensed for 220 (Novosti, 18 Jan 2023). Neither describes today's venue.",
+      "reviewReasons": [
+        "seasonal venue: Winter Stage at Beton Hala (Oct-Apr), splav at Zemunski kej (May-Sep); no documented capacity for either",
+        "stored address (Bulevar vojvode Mišića BB) and position match neither location"
+      ]
+    },
+    "7582f9e7-23cc-43d7-bfd5-ddf4d578edae": {
+      "name": "Klub Studenata Tehnike KST",
+      "evidence": [
+        {
+          "source": "visual",
+          "kind": "estimate",
+          "min": 500,
+          "max": 1000,
+          "url": "https://www.google.com/maps/search/?api=1&query=Klub%20studenata%20tehnike&query_place_id=ChIJ2Zy_4aF6WkcRBKwCpaYTh8s",
+          "summary": "Estimate from Google Maps and Instagram photos: a long basement hall under the Technical Faculties with a trussed stage and packed rock concerts; summer parties move to the open-air atrium."
+        }
+      ],
+      "notes": "No published capacity (kst.org.rs did not load). Photos show a long basement hall with a trussed stage and packed concerts. Visual estimate 500-1,000 for the club; the annual Maskenbal uses the whole building, so its crowds don't measure the club. venues.capacity (5000) was entered by hand and isn't evidence."
+    },
+    "213f82a9-0638-4cfc-be5b-a021b3efc1d2": {
+      "name": "Pakao Klub",
+      "reject": [
+        "a-cb82405f591c"
+      ],
+      "evidence": [
+        {
+          "source": "official",
+          "kind": "capacity",
+          "strength": "implied",
+          "min": 300,
+          "max": 300,
+          "url": "https://www.instagram.com/p/DgPv6WVxtNQ/",
+          "summary": "Venue's New Year's Eve post: \"Kapacitet je ograničen na 300 karata\" (and \"only 300 tickets available\"). Čistilište, at the same address, posted the same cap, so it may cover both rooms."
+        },
+        {
+          "source": "visual",
+          "kind": "estimate",
+          "min": 150,
+          "max": 250,
+          "url": "https://www.google.com/maps/search/?api=1&query=Pakao%20bar&query_place_id=ChIJob-YFABlWkcRvGhxhKbLTkU",
+          "summary": "Estimate from Google Maps and Instagram photos: one lounge room with sofas, chandeliers and a DJ booth."
+        }
+      ],
+      "notes": "New Year's Eve tickets were capped at 300, but Čistilište at the same address (Kraljevića Marka 7) posted the same cap, so it may cover both rooms. Photos show one lounge room (150-250). Medium until the venue confirms.",
+      "reviewReasons": [
+        "the 300-ticket cap may cover Pakao and Čistilište together"
+      ]
+    },
+    "470801f7-0d89-4ffe-839b-739ff46e264e": {
+      "name": "Ruke",
+      "evidence": [
+        {
+          "source": "visual",
+          "kind": "estimate",
+          "min": 150,
+          "max": 300,
+          "url": "https://www.google.com/maps/search/?api=1&query=Ruke&query_place_id=ChIJ3dvKr-F7WkcRR07VyIb9CA4",
+          "summary": "Estimate from Google Maps and Instagram photos: a bar hall in a converted industrial building with DJ nights and a long outdoor terrace."
+        }
+      ],
+      "notes": "No published capacity. Photos show a bar hall in a converted industrial building with DJ nights, plus a long outdoor terrace (summer). Visual estimate 150-300 indoors."
+    },
+    "10ecb7b6-ed15-46b5-b92b-21a33f02e0d5": {
+      "name": "Tavan Nightclub Belgrade",
+      "evidence": [
+        {
+          "source": "visual",
+          "kind": "estimate",
+          "min": 80,
+          "max": 150,
+          "url": "https://www.google.com/maps/search/?api=1&query=Tavan%20Belgrade%20Nightclub&query_place_id=ChIJZb5qJgBlWkcRPLBDBwrvbWE",
+          "summary": "Estimate from Google Maps and Instagram photos: an attic room with a low beamed ceiling and the DJ among the crowd."
+        }
+      ],
+      "notes": "No published capacity. Photos show a small attic room (80-150). Posters say \"dva sprata\" with Klub Vinyl at the same address, Braće Krsmanović 8 (Vinyl's stored position is 0,0)."
+    },
+    "deef361b-ea65-476a-b9c7-14f89a83364d": {
+      "name": "Vibe",
+      "evidence": [
+        {
+          "source": "visual",
+          "kind": "estimate",
+          "min": 200,
+          "max": 400,
+          "url": "https://www.google.com/maps/search/?api=1&query=Vibe%20%2F%20After&query_place_id=ChIJrZdvigN7WkcR75h2mrR5yCw",
+          "summary": "Estimate from Google Maps and Instagram photos: a table-service club with a DJ and a packed room at night; reviews disagree on its size."
+        }
+      ],
+      "notes": "No published capacity. Google lists it as Vibe / After and reviews call it Backstage. Photos show a table-service club with a DJ, packed at night; reviews disagree (\"quite small\" vs \"spacious\"). Visual estimate 200-400."
+    },
+    "50045298-5f27-4445-9dba-2c69fef7af87": {
+      "name": "Fabrika Alternativne Kulturne Scene",
+      "evidence": [],
+      "notes": "Unknown. Only exterior and poster images; one review calls it a dilapidated space suitable for larger gatherings. No published capacity.",
+      "reviewReasons": [
+        "no interior photos or published capacity"
+      ]
+    },
+    "ea1aace8-0276-4888-bf00-323bfca2cb9f": {
+      "name": "Sava Centar",
+      "evidence": [],
+      "notes": "Official (savacentar.rs): Plava dvorana 4,050, the largest hall; also the main congress hall 1,200 and the exhibition space 3,500. Tulum's events there may use the smaller halls."
+    },
+    "4cb74c1c-8f83-4a98-8caf-812fa53bf420": {
+      "name": "Bife Ipče",
+      "evidence": [
+        {
+          "source": "visual",
+          "kind": "estimate",
+          "min": 60,
+          "max": 120,
+          "url": "https://www.google.com/maps/search/?api=1&query=Bife%20Ip%C4%8De&query_place_id=ChIJGfRPdX9lWkcRIp5xd1A9jTY",
+          "summary": "Estimate from Google Maps and Instagram photos: a one-room kafana with tables and folk nights."
+        }
+      ],
+      "notes": "No published capacity. Photos show a one-room kafana with tables and live folk nights. Visual estimate 60-120."
+    },
+    "83d21f5f-8c9f-4cc0-a5c1-df436bba0cbe": {
+      "name": "Mts Dvorana",
+      "evidence": [
+        {
+          "source": "article",
+          "kind": "seated",
+          "min": 1300,
+          "max": 1600,
+          "url": "https://en.wikipedia.org/wiki/Dom_Sindikata",
+          "summary": "Wikipedia (Dom Sindikata): the Great Hall opened with 1,600 seats; the 2017-2018 reconstruction plan reduced it to 1,300."
+        }
+      ],
+      "notes": "The Great Hall of Dom Sindikata (mts Dvorana) had 1,600 seats and was to have 1,300 after the 2017-2018 reconstruction (Wikipedia); the current number isn't published. Massive either way."
+    },
+    "c565be85-1a2c-4dbd-99e4-0c962a152488": {
+      "name": "program.belgrade",
+      "evidence": [],
+      "notes": "Official website: \"Kapacitet 180 osoba\". Medium."
+    },
+    "fb6a4080-a918-4d6c-8d8f-433debed4d53": {
+      "name": "Tramvaj Pub",
+      "evidence": [
+        {
+          "source": "visual",
+          "kind": "estimate",
+          "min": 80,
+          "max": 150,
+          "url": "https://www.google.com/maps/search/?api=1&query=Tram%20Pub&query_place_id=ChIJzyGwLZ96WkcR7V2cBGtwldE",
+          "summary": "Estimate from Google Maps and Instagram photos: a corner pub with table seating and live bands."
+        }
+      ],
+      "notes": "Its own post offers company parties \"do 100 mesta\"; photos show a corner pub with table seating and live bands. Small, 100-150."
+    },
+    "3461227e-ec54-4a9e-98b2-14a4c52a8f37": {
+      "name": "Bluz I Pivo",
+      "evidence": [
+        {
+          "source": "visual",
+          "kind": "estimate",
+          "min": 80,
+          "max": 180,
+          "url": "https://www.google.com/maps/search/?api=1&query=Bluz%20i%20Pivo&query_place_id=ChIJhc_2Ve97WkcR-lijoZK6jro",
+          "summary": "Estimate from Google Maps and Instagram photos: a bar with a small stage and a dense standing crowd on band nights."
+        }
+      ],
+      "notes": "No published capacity. Photos show a bar with a small stage, packed on band nights (Cetinjska 15). Visual estimate 80-180."
+    },
+    "8595b8b6-3db0-46ca-b5af-97110d029e33": {
+      "name": "Bar44",
+      "evidence": [
+        {
+          "source": "visual",
+          "kind": "estimate",
+          "min": 50,
+          "max": 100,
+          "url": "https://www.google.com/maps/search/?api=1&query=Bar44&query_place_id=ChIJ9c4snlxlWkcRjBnDCMz87XM",
+          "summary": "Estimate from Google Maps and Instagram photos: a narrow cocktail bar with a DJ."
+        }
+      ],
+      "notes": "No published capacity. Photos show a narrow cocktail bar with a DJ. Visual estimate 50-100."
+    },
+    "6c5b9103-f031-49ac-a120-f4eebd0e8a0f": {
+      "name": "Kaldrma Bar",
+      "evidence": [
+        {
+          "source": "visual",
+          "kind": "estimate",
+          "min": 40,
+          "max": 80,
+          "url": "https://www.google.com/maps/search/?api=1&query=%D0%9A%D0%B0%D0%BB%D0%B4%D1%80%D0%BC%D0%B0%20%D0%B1%D0%B0%D1%80&query_place_id=ChIJ-4LQsrZ6WkcRDsMJfnVwsGg",
+          "summary": "Estimate from Google Maps and Instagram photos: a small gastro bar in Skadarlija with a street terrace."
+        }
+      ],
+      "notes": "No published capacity. Photos show a small gastro bar on Skadarska with a terrace on the cobbles. Visual estimate 40-80."
+    }
+  }
+}

@@ -278,7 +278,10 @@ export async function deleteEvent(eventId: string): Promise<void> {
   if (!response.ok) throw new Error("Failed to delete event");
 }
 
-/** An event in the public feed, every venue's (GET /events/active). */
+/**
+ * An upcoming event at any venue: from the admins' list
+ * (GET /venue-capacity/upcoming-events) or the public feed.
+ */
 export interface FeedEvent {
   id: string;
   title: string;
@@ -289,6 +292,12 @@ export interface FeedEvent {
 
 /** Every venue's active events from now until `days` from now. */
 export async function getUpcomingEvents(days: number): Promise<FeedEvent[]> {
+  // Admins read every venue's, also those the venue capacity filter keeps
+  // out of the public feed; the feed is the fallback until the API has the
+  // route.
+  const all = await fetch(`/api/venue-capacity/upcoming-events?days=${days}`);
+  if (all.ok) return (await all.json()) as FeedEvent[];
+
   // The range bounds are UTC without an offset, as the API takes them.
   const bound = (ms: number) => new Date(ms).toISOString().slice(0, 19);
   const now = Date.now();
@@ -656,4 +665,148 @@ export function actOnSocialVideo(
     `/${id}/${action}${query ? `?${query}` : ""}`,
     "POST",
   );
+}
+
+// ============================================
+// VENUE CAPACITY (Tulum admins only)
+// ============================================
+
+/** Smallest first: the filter compares categories in this order. */
+export const VENUE_CAPACITY_ORDER = ["XS", "S", "M", "L", "XL", "XXL"] as const;
+
+export type VenueCapacityCategory = (typeof VENUE_CAPACITY_ORDER)[number];
+
+export type VenueCapacity = VenueCapacityCategory | "UNKNOWN";
+
+export const CAPACITY_CONFIDENCES = [
+  "HIGH",
+  "MEDIUM",
+  "LOW",
+  "UNKNOWN",
+] as const;
+
+export type CapacityConfidence = (typeof CAPACITY_CONFIDENCES)[number];
+
+export type CapacityStatus =
+  | "unresearched"
+  | "estimated"
+  | "needs_review"
+  | "manual";
+
+export interface VenueCapacityFilter {
+  enabled: boolean;
+  minimumCapacity: VenueCapacityCategory;
+  includeUnknownCapacity: boolean;
+}
+
+/** One piece of a venue's evidence (venues.capacity_evidence). */
+export interface CapacityEvidenceItem {
+  source?: string;
+  kind?: string;
+  min?: number;
+  max?: number;
+  url?: string | null;
+  summary?: string;
+  /** manual_override or released, for an admin's change. */
+  type?: string;
+  at?: string;
+}
+
+export interface VenueCapacityRow {
+  id: string;
+  name: string;
+  venue_type: string;
+  address: string;
+  scraper: string | null;
+  capacity_category: VenueCapacity;
+  capacity_estimate_min: number | null;
+  capacity_estimate_max: number | null;
+  capacity_verified: number | null;
+  capacity_confidence: CapacityConfidence;
+  capacity_status: CapacityStatus;
+  capacity_evidence: CapacityEvidenceItem[];
+  capacity_sources: string[];
+  capacity_notes: string | null;
+  capacity_analyzed_at: string | null;
+  instagram_handle: string | null;
+  upcoming_events: number;
+}
+
+/** Venues with upcoming events, and their events, a minimum would show. */
+export interface CapacityVisibility {
+  venues: number;
+  events: number;
+}
+
+export interface VenueCapacitySummary {
+  filter: VenueCapacityFilter;
+  shownNow: CapacityVisibility;
+  totals: {
+    venues: number;
+    venuesWithUpcomingEvents: number;
+    upcomingEvents: number;
+  };
+  categories: Record<VenueCapacity, number>;
+  categoriesWithUpcomingEvents: Record<VenueCapacity, number>;
+  statuses: Record<CapacityStatus, number>;
+  thresholds: {
+    minimumCapacity: VenueCapacityCategory;
+    withoutUnknown: CapacityVisibility;
+    withUnknown: CapacityVisibility;
+  }[];
+}
+
+export interface VenueCapacityUpdate {
+  capacity_category: VenueCapacity;
+  capacity_confidence: CapacityConfidence;
+  capacity_estimate_min: number | null;
+  capacity_estimate_max: number | null;
+  capacity_verified: number | null;
+  capacity_notes: string | null;
+  capacity_sources: string[];
+  /** manual keeps research away; needs_review hands the venue back. */
+  capacity_status: "manual" | "needs_review";
+}
+
+/**
+ * Why the capacity routes refused: not an admin (403), or the API's
+ * database lacks the venue capacity migration (503).
+ */
+export class VenueCapacityError extends Error {
+  constructor(readonly status: number) {
+    super(`Venue capacity request failed: ${status}`);
+  }
+}
+
+async function venueCapacityRequest<T>(
+  path: string,
+  init?: RequestInit,
+): Promise<T> {
+  const response = await fetch(`/api/venue-capacity${path}`, init);
+  if (!response.ok) throw new VenueCapacityError(response.status);
+  return response.json() as Promise<T>;
+}
+
+export function getVenueCapacitySummary() {
+  return venueCapacityRequest<VenueCapacitySummary>("/summary");
+}
+
+export function getVenueCapacities() {
+  return venueCapacityRequest<VenueCapacityRow[]>("/venues");
+}
+
+export function saveVenueCapacityFilter(filter: VenueCapacityFilter) {
+  return venueCapacityRequest<VenueCapacityFilter>("/filter", {
+    method: "PUT",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(filter),
+  });
+}
+
+export function overrideVenueCapacity(id: string, update: VenueCapacityUpdate) {
+  return venueCapacityRequest<Partial<VenueCapacityRow>>(`/venues/${id}`, {
+    method: "PATCH",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(update),
+  });
 }

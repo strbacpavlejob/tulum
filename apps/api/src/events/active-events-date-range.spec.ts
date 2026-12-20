@@ -8,6 +8,7 @@ import { afterAll, beforeAll, describe, expect, it, jest } from '@jest/globals';
 import { FavoritesService } from '../favorites/favorites.service';
 import { RedisService } from '../redis/redis.service';
 import { SupabaseService } from '../supabase/supabase.service';
+import { VenueCapacityFilterService } from '../venue-capacity/venue-capacity-filter.service';
 import { GetActiveEventsDto } from './dto/get-active-events.dto';
 import { EventsFeedService } from './events-feed.service';
 
@@ -104,6 +105,10 @@ const service = new EventsFeedService(
     remember: (_key: string, _ttl: number, load: () => Promise<unknown>) =>
       load(),
   } as unknown as RedisService,
+  // The venue capacity filter is off.
+  {
+    visibleCapacities: () => Promise.resolve(null),
+  } as unknown as VenueCapacityFilterService,
 );
 
 const listedTitles = async (filters: GetActiveEventsDto) => {

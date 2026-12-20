@@ -9,6 +9,8 @@ import { countTicketsByEvent } from '../common/ticket-counts';
 import { FavoritesService } from '../favorites/favorites.service';
 import { RedisService } from '../redis/redis.service';
 import { SupabaseService } from '../supabase/supabase.service';
+import type { VenueCapacity } from '../venue-capacity/venue-capacity';
+import { VenueCapacityFilterService } from '../venue-capacity/venue-capacity-filter.service';
 import { GetActiveEventsDto } from './dto/get-active-events.dto';
 
 const EVENTS_TABLE = 'events';
@@ -105,6 +107,8 @@ function parseRangeBound(value: string, name: string): number {
  * The public event feed and event details (GET /events/active and
  * /events/active/:id). What is the same for every caller is cached in Redis;
  * the caller's favorites, seen and attending are read for each request.
+ * The venue capacity filter decides which venues' events the feed lists;
+ * event details, like tickets, matches and chats, show any event.
  */
 @Injectable()
 export class EventsFeedService {
@@ -112,6 +116,7 @@ export class EventsFeedService {
     private readonly supabaseService: SupabaseService,
     private readonly favoritesService: FavoritesService,
     private readonly redis: RedisService,
+    private readonly venueCapacityFilter: VenueCapacityFilterService,
   ) {}
 
   private get db() {
@@ -143,13 +148,21 @@ export class EventsFeedService {
       filters.capacity_min !== undefined ? Number(filters.capacity_min) : null;
     const capacityMax =
       filters.capacity_max !== undefined ? Number(filters.capacity_max) : null;
+    const venueId = filters.venue_id ?? null;
+    // A venue's own events (its QR code) show whatever its capacity: the
+    // filter decides what guests discover, not what they can reach.
+    const capacities = venueId
+      ? null
+      : await this.venueCapacityFilter.visibleCapacities();
 
-    const sharedKey = `events:active:v1:${JSON.stringify([
+    const sharedKey = `events:active:v2:${JSON.stringify([
       venueTypes,
       capacityMin,
       capacityMax,
       rangeStart,
       rangeEnd,
+      venueId,
+      capacities,
     ])}`;
     const [shared, savedEventIds] = await Promise.all([
       this.redis.remember(sharedKey, ACTIVE_EVENTS_CACHE_SECONDS, () =>
@@ -159,6 +172,8 @@ export class EventsFeedService {
           capacityMax,
           rangeStart,
           rangeEnd,
+          venueId,
+          capacities,
         ),
       ),
       userId ? this.savedEventIds(userId) : new Set<string>(),
@@ -192,13 +207,18 @@ export class EventsFeedService {
     return new Set((data ?? []).map((e) => e.event_id as string));
   }
 
-  /** The feed as every caller sees it, favorites aside. */
+  /**
+   * The feed as every caller sees it, favorites aside. capacities are the
+   * venue capacity categories it lists, or null for all of them.
+   */
   private async loadSharedFeed(
     venueTypes: string[],
     capacityMin: number | null,
     capacityMax: number | null,
     rangeStart: number | null,
     rangeEnd: number | null,
+    venueId: string | null,
+    capacities: VenueCapacity[] | null,
   ): Promise<SharedFeed> {
     const nowMs = Date.now();
     const now = new Date(nowMs).toISOString();
@@ -213,6 +233,7 @@ export class EventsFeedService {
       )
       .eq('status', 'active')
       .gte('end_date_time', now);
+    if (venueId) eventsQuery = eventsQuery.eq('venue_id', venueId);
 
     // Date range filter: events that start within the range. Once the range
     // has begun, events that started before it and are still on are kept,
@@ -266,16 +287,26 @@ export class EventsFeedService {
         if (capacityMax !== null) {
           venuesQuery = venuesQuery.lte('capacity', capacityMax);
         }
+        // Venue capacity filter: the events of venues it leaves out go
+        // before the pins, counts and lists are made from them.
+        if (capacities) {
+          venuesQuery = venuesQuery.in('capacity_category', capacities);
+        }
         return venuesQuery;
       },
     );
     if (venuesError) throw venuesError;
 
-    // Guests going per event
     const eventIds = events.map((e) => e.id as string);
-    const guestCountMap = await countTicketsByEvent(this.db, eventIds);
-
     const venueMap = new Map(venues?.map((v) => [v.id as string, v]) ?? []);
+
+    // Guests going per listed event
+    const guestCountMap = await countTicketsByEvent(
+      this.db,
+      events
+        .filter((e) => venueMap.has(e.venue_id as string))
+        .map((e) => e.id as string),
+    );
     const listedVenues: Record<string, FeedVenue> = {};
 
     const listing = events.flatMap((event): FeedEvent[] => {

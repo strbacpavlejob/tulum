@@ -226,6 +226,96 @@ The older manual refreshes (`POST /instagram/refresh-logos/:scraper` and a
 host's `POST /venues/:id/refresh-instagram-picture`) read profiles through
 storiesig.info in Puppeteer instead, and replace the picture a venue has.
 
+## Venue capacity
+
+Every venue has a size category that the discovery filter uses (rules in
+[business-logic.md](business-logic.md)). Research classifies venues; admins
+correct them on the dashboard's Capacity page, and research never changes a
+venue an admin classified (`capacity_status` manual). The research runs as a
+script, never against production writes: it reads Supabase and writes files,
+and a person applies its data fix in the SQL editor.
+
+```
+pnpm --dir apps/api venue-capacity:research --dry-run
+pnpm --dir apps/api venue-capacity:research --batch 20 --max-charge 0.5 \
+  --maps-dataset <file or Apify dataset id> --instagram-dataset <…> \
+  --evidence supabase/data-fixes/20261220_venue_capacity_pilot_evidence.json \
+  --sql supabase/data-fixes/<date>_venue_capacity.sql
+```
+
+What it does, per run (`src/venue-capacity/research/`):
+
+1. Picks the batch: imported venues with upcoming events, clubs first, then
+   event venues, bars, taverns, restaurants and cafés, the most events first
+   (`--types`, `--all-venues`, `--include-host-venues`, or `--venues <ids>`).
+   It skips venues classified by hand, venues researched in the last 180 days
+   (`--refresh-days`) and venues whose last run failed (`--retry-failed`).
+2. Reuses what earlier Apify runs found: their datasets are read free, by id
+   or from a file (`--maps-dataset`, `--instagram-dataset`), and each run's
+   own dataset is kept in `out/venue-capacity/datasets/`. A venue is looked up
+   on Google Maps once; the 18 Dec 2026 coordinates run gives most venues
+   their place id, so the lookup reads that place instead of searching.
+3. Looks the rest up in one Apify run of `compass/crawler-google-places`
+   (place details, 10 most relevant reviews without reviewers' data, 8
+   photos), capped with `--max-charge`, after checking the account's usage
+   for the billing cycle (free). `--dry-run` shows the batch and the cost and
+   does nothing else; `--no-apify` uses only what is on disk.
+4. Matches the venue to its place with the venue pictures job's rules (its
+   name within 300 m), comparing Cyrillic names in Latin letters, and takes
+   its own search's result within 60 m whatever Google calls it ("Tram Pub").
+   A result for its name farther away is reported for review (Freestyler's is
+   2.9 km off: its stored position is neither of its seasonal locations), and
+   two venues on one Google place are flagged as a possible duplicate.
+5. Reads the venue's own website politely (robots.txt, 10 s timeout, the home
+   page and three related pages), its Instagram bio and posts, the Google
+   description, details and reviews, and its events' descriptions, and finds
+   capacity statements in Serbian, English and Russian
+   (`capacity-mentions.ts`): "kapacitet 1.200 ljudi" is a capacity, "300
+   sedećih mesta" a seated one, "proslave za 100 ljudi" only a lower bound,
+   and "bilo je 500 ljudi" attendance. Tables, booths, parking spaces, ages,
+   prices, times and minimum groups are left out.
+6. Adds the evidence file a researcher writes (`--evidence`): checked sources
+   the script can't read (listings, articles), estimates from photos, the
+   ids of automatic evidence to reject, notes and review reasons.
+7. Classifies (`capacity-assessment.ts`): an official stated capacity is the
+   verified one, HIGH (the largest hall when there are several); otherwise
+   stated figures and estimates give a range classified by its lowest
+   supported category, MEDIUM when two independent sources (source and site)
+   agree and LOW otherwise; otherwise lower bounds give LOW; otherwise
+   UNKNOWN. Sources two categories apart, a lower bound above the estimate,
+   UNKNOWN with upcoming events and LOW next to the L threshold go to review
+   (`needs_review`).
+8. Writes `out/venue-capacity/results.json` (every venue researched so far,
+   with its evidence and photos), `results.csv`, `log.jsonl` (each run's
+   outcome per venue: success, uncertain or failed) and `data-fix.sql`, which
+   never changes a venue classified by hand or renamed since, and is safe to
+   run twice.
+
+Follower counts, review counts and Google's popular times are never used as
+a size.
+
+**Pilot, 20 Dec 2026.** 20 venues with 147 of the 398 upcoming events (11
+clubs, 5 event venues, 4 bars). Apify charged $0.294 (20 places with details,
+197 reviews, 150 photos: $0.0147 a venue); the earlier datasets were reused
+free. The script alone classified 3, from official sites and posts; with
+checked listings and estimates from photos: XS 1, S 5, M 5, L 5, XXL 2,
+UNKNOWN 2 (2 HIGH, 3 MEDIUM, 13 LOW, 2 UNKNOWN), 8 left for review.
+`data-fixes/20261220_venue_capacity_pilot.sql` and its evidence file hold
+them; neither is applied.
+
+**Costs of a full run.** Apify, at the pilot's settings: about $1.95 for the
+131 other venues with upcoming events and $9 for all 610 remaining imported
+venues; dropping reviews makes it about $0.01 a venue. The free plan's $5 a
+month is shared with the venue pictures job (which stops at $3.50) and the
+Instagram posts scrape, so a big run waits for a new billing cycle or a paid
+plan. The pilot's checking that the script can't do (web searches, reading
+listings, looking at photos) was done by an AI agent in a Claude Code session.
+Done through the Claude API, it would take an estimated 25k input and 2.5k
+output tokens, two web searches and one contact sheet of photos (about 3,150
+image tokens) a venue: about $0.10 a venue on Claude Sonnet 5.5 ($2/$10 per
+million tokens, plus $10 per 1,000 searches), $0.02 on Claude Haiku 5.5 and
+$0.17 on Claude Opus 5.5 (prices of 20 Dec 2026).
+
 ## Adding a source
 
 1. Add the source to `ScraperSource` and `SCRAPER_CONFIGS` with a new id.

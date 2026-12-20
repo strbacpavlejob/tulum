@@ -62,6 +62,9 @@ import { ExternalPicturesController } from './external-pictures/external-picture
 import { ExternalPicturesService } from './external-pictures/external-pictures.service';
 import { VenuesController } from './venues/venues.controller';
 import { VenuesService } from './venues/venues.service';
+import { VenueCapacityController } from './venue-capacity/venue-capacity.controller';
+import { VenueCapacityFilterService } from './venue-capacity/venue-capacity-filter.service';
+import { VenueCapacityService } from './venue-capacity/venue-capacity.service';
 
 const CALLER = 'user_caller';
 const OTHER = 'user_other';
@@ -164,6 +167,16 @@ const venuePicturesService = {
   previewMissingPictures: resolved({}),
   fillMissingPictures: resolved({}),
 };
+const venueCapacityFilterService = {
+  getFilter: resolved({}),
+  setFilter: resolved({}),
+};
+const venueCapacityService = {
+  summary: resolved({}),
+  listVenues: resolved([]),
+  overrideVenue: resolved({}),
+  upcomingEvents: resolved([]),
+};
 const externalPicturesService = {
   previewExternalPictures: resolved({}),
   storeExternalPictures: resolved({}),
@@ -232,6 +245,7 @@ describe('Route authorization (BUG-004)', () => {
         InstagramScraperController,
         VenuesController,
         VenuePicturesController,
+        VenueCapacityController,
         ExternalPicturesController,
         InstagramPostsController,
         InstagramStoriesController,
@@ -261,6 +275,11 @@ describe('Route authorization (BUG-004)', () => {
         },
         { provide: VenuesService, useValue: venuesService },
         { provide: VenuePicturesService, useValue: venuePicturesService },
+        {
+          provide: VenueCapacityFilterService,
+          useValue: venueCapacityFilterService,
+        },
+        { provide: VenueCapacityService, useValue: venueCapacityService },
         {
           provide: ExternalPicturesService,
           useValue: externalPicturesService,
@@ -648,6 +667,11 @@ describe('Route authorization (BUG-004)', () => {
       ['post', '/venues/refresh-instagram-picture'],
       ['get', '/venue-pictures/missing'],
       ['post', '/venue-pictures/fill?dryRun=true'],
+      // What guests discover, and every venue's capacity research
+      ['get', '/venue-capacity/filter'],
+      ['get', '/venue-capacity/summary'],
+      ['get', '/venue-capacity/venues'],
+      ['get', '/venue-capacity/upcoming-events?days=30'],
       ['get', '/external-pictures/pending'],
       ['post', '/external-pictures/store?dryRun=true'],
       // Posts on Tulum's Instagram account
