@@ -4,6 +4,7 @@ import { FavoritesService } from '../favorites/favorites.service';
 import { R2Service } from '../r2/r2.service';
 import { RedisService } from '../redis/redis.service';
 import { SupabaseService } from '../supabase/supabase.service';
+import { VenueCapacityFilterService } from '../venue-capacity/venue-capacity-filter.service';
 import { EventsCrudService } from './events-crud.service';
 import { EventsFeedService } from './events-feed.service';
 
@@ -96,6 +97,10 @@ const feed = new EventsFeedService(
     remember: (_key: string, _ttl: number, load: () => Promise<unknown>) =>
       load(),
   } as unknown as RedisService,
+  // The venue capacity filter is off.
+  {
+    visibleCapacities: () => Promise.resolve(null),
+  } as unknown as VenueCapacityFilterService,
 );
 
 describe('EventsFeedService start times (BUG-009)', () => {

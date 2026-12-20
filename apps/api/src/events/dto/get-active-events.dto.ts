@@ -4,6 +4,7 @@ import {
   IsNumberString,
   IsOptional,
   IsString,
+  IsUUID,
 } from 'class-validator';
 import type { VenueType } from '../../scrape/interfaces/venue.interface';
 import { VenueTypeEnum } from '../../scrape/domain/scraper-venue.interfaces';
@@ -39,6 +40,15 @@ export class GetActiveEventsDto {
   @IsOptional()
   @IsISO8601()
   date_end?: string;
+
+  @ApiPropertyOptional({
+    description:
+      "Only this venue's events: a venue's QR code reaches its events whatever its capacity, so the venue capacity filter doesn't apply.",
+    format: 'uuid',
+  })
+  @IsOptional()
+  @IsUUID()
+  venue_id?: string;
 
   // There is deliberately no user_id parameter: the caller comes from the
   // Bearer token, so nobody can read another user's favorites.

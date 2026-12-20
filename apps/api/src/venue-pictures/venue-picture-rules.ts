@@ -155,7 +155,25 @@ export function findVenueInstagramHandle(
   venue: VenueLocation,
   places: GoogleMapsPlace[],
 ): string | null {
-  const nearby = places
+  for (const { place } of placesMatchingVenue(venue, places)) {
+    const handle = placeInstagramHandle(venue.name, place);
+    if (handle) return handle;
+  }
+
+  return null;
+}
+
+/**
+ * The open Google Maps places that are the venue, closest first: within
+ * MAX_PLACE_DISTANCE_METERS and with its name (isSamePlaceName).
+ */
+export function placesMatchingVenue<
+  T extends Pick<
+    GoogleMapsPlace,
+    'title' | 'latitude' | 'longitude' | 'permanentlyClosed'
+  >,
+>(venue: VenueLocation, places: T[]): { place: T; distance: number }[] {
+  return places
     .filter((place) => !place.permanentlyClosed)
     .map((place) => ({
       place,
@@ -167,19 +185,12 @@ export function findVenueInstagramHandle(
       ),
     }))
     .filter(
-      (candidate): candidate is { place: GoogleMapsPlace; distance: number } =>
+      (candidate): candidate is { place: T; distance: number } =>
         candidate.distance !== null &&
         candidate.distance <= MAX_PLACE_DISTANCE_METERS &&
         isSamePlaceName(venue.name, candidate.place.title, candidate.distance),
     )
     .sort((first, second) => first.distance - second.distance);
-
-  for (const { place } of nearby) {
-    const handle = placeInstagramHandle(venue.name, place);
-    if (handle) return handle;
-  }
-
-  return null;
 }
 
 /*

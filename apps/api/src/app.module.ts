@@ -20,6 +20,7 @@ import { TicketsModule } from './tickets/tickets.module';
 import { UsersModule } from './users/users.module';
 import { VenuesModule } from './venues/venues.module';
 import { VenuePicturesModule } from './venue-pictures/venue-pictures.module';
+import { VenueCapacityModule } from './venue-capacity/venue-capacity.module';
 import { ExternalPicturesModule } from './external-pictures/external-pictures.module';
 import { InstagramPostsModule } from './instagram-posts/instagram-posts.module';
 import { SocialVideosModule } from './social-videos/social-videos.module';
@@ -50,6 +51,7 @@ import { RetentionModule } from './retention/retention.module';
     UsersModule,
     VenuesModule,
     VenuePicturesModule,
+    VenueCapacityModule,
     ExternalPicturesModule,
     InstagramPostsModule,
     SocialVideosModule,

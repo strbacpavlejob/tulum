@@ -3,6 +3,7 @@ import { createDefaultDateRange } from "@/lib/date-range";
 import useStore from "@/store/use-store";
 import { EventSummary } from "@/types/event";
 import { Filter } from "@/types/filter";
+import { useAuth } from "@clerk/expo";
 import { MapPin, X } from "lucide-react-native";
 import { useTranslation } from "react-i18next";
 import { Pressable, Text } from "react-native";
@@ -14,6 +15,7 @@ import { Pressable, Text } from "react-native";
 export function VenueFocusChip() {
   const theme = useAppTheme();
   const { t } = useTranslation();
+  const { getToken } = useAuth();
   const { filter, events } = useStore();
   const venue: Filter["venue"] = filter.venue;
   if (!venue) return null;
@@ -24,9 +26,15 @@ export function VenueFocusChip() {
       ?.venueName ??
     t("venueFocusThisVenue");
   const clear = () => {
-    const { filter, setFilter, applyEventsFilter } = useStore.getState();
+    const { filter, setFilter, applyEventsFilter, refreshEvents } =
+      useStore.getState();
     setFilter({ ...filter, venue: null, dateRange: createDefaultDateRange() });
     applyEventsFilter();
+    // The list holds only the venue's events (the API sends a venue's
+    // events whatever the capacity filter); this brings the city's back.
+    getToken()
+      .then((token) => refreshEvents(token ?? undefined))
+      .catch(() => {});
   };
 
   return (

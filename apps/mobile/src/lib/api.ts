@@ -209,6 +209,9 @@ export async function fetchActiveEvents(
   if (filter?.isOnlyFavorite && token) {
     query.set("only_favorites", "true");
   }
+  // A venue sticker's venue (app/v/[id]): the API sends all its events,
+  // also when the venue capacity filter keeps them out of the feed.
+  if (filter?.venue) query.set("venue_id", filter.venue.id);
 
   const qs = query.toString();
   const url = `${TULUM_API_URL}/events/active${qs ? `?${qs}` : ""}`;
@@ -252,7 +255,10 @@ export async function fetchVenueEvents(
 ): Promise<EventSummary[]> {
   const today = new Date();
   const { events } = await fetchActiveEvents({
-    filter: { dateRange: { start: today, end: addDays(today, days) } },
+    filter: {
+      venue: { id: venueId, name: null },
+      dateRange: { start: today, end: addDays(today, days) },
+    },
   });
   return events
     .filter((event) => event.venueId === venueId)

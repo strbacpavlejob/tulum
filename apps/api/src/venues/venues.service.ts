@@ -7,9 +7,23 @@ import { assertStoredPictureUrl } from '../common/stored-picture-url';
 import { InstagramVenueScraperService } from '../instagram/instagram-venue-scraper.service';
 import { R2Service } from '../r2/r2.service';
 import { SupabaseService } from '../supabase/supabase.service';
+import { CAPACITY_CLASSIFICATION_COLUMNS } from '../venue-capacity/venue-capacity';
 
 const VENUES_TABLE = 'venues';
 const MAX_FILE_SIZE = 5 * 1024 * 1024;
+
+/**
+ * A host's venue fields without the capacity classification, which only
+ * admins set (PATCH /venue-capacity/venues/:id): it decides whether guests
+ * discover the venue's events.
+ */
+function withoutCapacityClassification(
+  fields: Record<string, unknown>,
+): Record<string, unknown> {
+  const kept = { ...fields };
+  for (const column of CAPACITY_CLASSIFICATION_COLUMNS) delete kept[column];
+  return kept;
+}
 
 @Injectable()
 export class VenuesService {
@@ -60,7 +74,11 @@ export class VenuesService {
 
     const { data, error } = await this.db
       .from(VENUES_TABLE)
-      .insert({ ...venueData, host_id: userId, picture_url: pictureUrl })
+      .insert({
+        ...withoutCapacityClassification(venueData),
+        host_id: userId,
+        picture_url: pictureUrl,
+      })
       .select()
       .single();
     if (error) throw error;
@@ -74,6 +92,7 @@ export class VenuesService {
     imageFile?: Express.Multer.File,
   ) {
     const venue = await this.assertOwnership(venueId, userId);
+    const changes = withoutCapacityClassification(updates);
 
     if (imageFile) {
       if (venue.picture_url) {
@@ -83,7 +102,7 @@ export class VenuesService {
         if (oldKey) await this.r2Service.deleteObject(oldKey).catch(() => null);
       }
       const key = this.buildImageKey(userId, venueId, imageFile.originalname);
-      updates.picture_url = await this.r2Service.uploadAndProcessImage(
+      changes.picture_url = await this.r2Service.uploadAndProcessImage(
         imageFile.buffer,
         key,
         200,
@@ -92,14 +111,14 @@ export class VenuesService {
     } else {
       assertStoredPictureUrl(
         this.r2Service,
-        updates.picture_url,
+        changes.picture_url,
         venue.picture_url,
       );
     }
 
     const { data, error } = await this.db
       .from(VENUES_TABLE)
-      .update(updates)
+      .update(changes)
       .eq('id', venueId)
       .select()
       .single();

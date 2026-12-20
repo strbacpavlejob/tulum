@@ -605,7 +605,8 @@
       "guestReports": "Guest reports",
       "videos": "Videos",
       "stickers": "Stickers",
-      "outreach": "Outreach"
+      "outreach": "Outreach",
+      "capacity": "Capacity"
     },
     "userMenu": {
       "account": "Account",
@@ -1160,6 +1161,110 @@
       "copy": "Copy",
       "copied": "Copied",
       "notCopied": "Couldn't copy. Select the text and copy it."
+    },
+    "capacityPage": {
+      "description": "Which venues' events guests discover. With the filter on, the app's feed and map and the guest site show only venues of the chosen size and up; every event stays reachable by its link, a venue's QR code, tickets, matches and chats. Only Tulum admins see this page.",
+      "adminOnlyTitle": "Admins only",
+      "adminOnlyDescription": "The capacity filter decides what every guest sees, so only Tulum admins use it.",
+      "notMigratedTitle": "The database doesn't know venue sizes yet",
+      "notMigratedDescription": "Apply migration 20261220081430_venue_capacity_classification.sql in Supabase's SQL editor, then refresh.",
+      "errorTitle": "Venue sizes didn't load",
+      "errorDescription": "Check your connection and try again.",
+      "categories": {
+        "XS": "Intimate",
+        "S": "Small",
+        "M": "Medium",
+        "L": "Large",
+        "XL": "Extra large",
+        "XXL": "Massive",
+        "UNKNOWN": "Unknown"
+      },
+      "people": {
+        "XS": "under 50",
+        "S": "50–149",
+        "M": "150–299",
+        "L": "300–599",
+        "XL": "600–999",
+        "XXL": "1,000+",
+        "UNKNOWN": "not enough evidence"
+      },
+      "confidences": {
+        "HIGH": "High",
+        "MEDIUM": "Medium",
+        "LOW": "Low",
+        "UNKNOWN": "Unknown"
+      },
+      "statuses": {
+        "unresearched": "Not researched",
+        "estimated": "Researched",
+        "needs_review": "Needs review",
+        "manual": "Set by an admin"
+      },
+      "filter": {
+        "title": "Discovery filter",
+        "description": "Guests see a change on their next refresh, with no app update.",
+        "enabled": "Show only venues of this size and up",
+        "minimum": "Smallest size shown",
+        "includeUnknown": "Also show venues of unknown size",
+        "includeUnknownHint": "Venues not researched yet count as unknown.",
+        "unknownWarning_one": "{{count}} venue with upcoming events has no size yet, so its events will be hidden.",
+        "unknownWarning_other": "{{count}} venues with upcoming events have no size yet, so their events will be hidden.",
+        "result": "With these settings guests can discover {{events}} upcoming events at {{venues}} venues.",
+        "save": "Save",
+        "saving": "Saving…",
+        "reset": "Undo changes",
+        "saved": "Saved. Guests see it on their next refresh.",
+        "saveFailed": "Couldn't save the filter.",
+        "preview": {
+          "minimum": "Smallest size",
+          "withoutUnknown": "Known sizes only",
+          "withUnknown": "With unknown sizes",
+          "off": "Filter off",
+          "cell": "{{events}} events · {{venues}} venues"
+        }
+      },
+      "table": {
+        "title": "Venues",
+        "description": "Research classifies venues and an admin corrects them; research never changes a venue an admin set.",
+        "search": "Search venues",
+        "allStatuses": "Every status",
+        "allCategories": "Every size",
+        "showing": "{{shown}} of {{total}} venues",
+        "empty": "No venue matches.",
+        "venue": "Venue",
+        "size": "Size",
+        "estimate": "Estimate",
+        "confidence": "Confidence",
+        "status": "Status",
+        "researched": "Classified",
+        "edit": "Edit",
+        "never": "Never",
+        "events_one": "{{count}} upcoming event",
+        "events_other": "{{count}} upcoming events",
+        "verified_one": "verified: {{count}} person",
+        "verified_other": "verified: {{count}} people"
+      },
+      "dialog": {
+        "title": "Size of {{name}}",
+        "description": "Saved as set by an admin: research won't change it.",
+        "category": "Size",
+        "confidence": "Confidence",
+        "min": "Estimated minimum",
+        "max": "Estimated maximum",
+        "verified": "Verified capacity",
+        "notes": "Why",
+        "notesPlaceholder": "What the size rests on: the venue's site, a listing, photos…",
+        "sources": "Sources",
+        "sourcesHint": "One link per line.",
+        "evidence": "Evidence",
+        "noEvidence": "No evidence yet.",
+        "save": "Save",
+        "release": "Hand back to research",
+        "invalidNumber": "Use whole numbers above 0.",
+        "invalidRange": "The maximum can't be below the minimum.",
+        "invalidSource": "Each source must be a link starting with http.",
+        "saveFailed": "Couldn't save. Try again."
+      }
     }
   },
   "venueDialog": {

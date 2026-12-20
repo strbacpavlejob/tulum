@@ -65,6 +65,7 @@ NestJS 11, one module per feature under `src/`:
 | `venues`, `favorites`, `settings`, `statistics` | What their names say                     |
 | `cleanup`         | Archiving expired matches, deleting past events and their pictures (admin and after scrapes) |
 | `scrape`, `instagram`, `duplicate-checker`, `geocoder` | Imports, see [scrapers.md](scrapers.md) |
+| `venue-capacity`  | Venue size categories, the discovery filter (a feature flag the feed reads), admins' overrides, and the research script (`research/`), see [business-logic.md](business-logic.md) and [scrapers.md](scrapers.md#venue-capacity) |
 | `venue-pictures`  | The hourly job that gives imported venues their Instagram profile picture within an Apify budget, see [scrapers.md](scrapers.md#venue-pictures) |
 | `external-pictures` | Stores in R2 the event and venue pictures scrapers link from other sites, after each scrape and hourly, see [scrapers.md](scrapers.md#pictures-from-sources) |
 | `instagram-posts` | Posts the week's events on Tulum's Instagram as carousels, Monday to Friday evenings, and the next 48 hours' events as Stories three times a day; an event is promoted once, through a history in `social_media_publications`. See [instagram-posts.md](instagram-posts.md) |
@@ -115,12 +116,12 @@ i18next (`locales/{en,sr,ru}`), MapLibre maps.
   and the locale files.
 - Dashboard (`app/(protected)/`): dashboard, events, venues, map, and for
   Tulum admins reports, videos ([social-videos.md](social-videos.md#dashboard-page)),
-  QR stickers and venue outreach ([business-logic.md](business-logic.md)).
+  QR stickers, venue outreach and venue capacity ([business-logic.md](business-logic.md)).
   `proxy.ts` puts these behind Clerk sign-in.
 - `components/<feature>/` holds a dashboard feature's pieces:
   `venue-dialog/`, `event-dialog/`, `events-table/`, `event-stats/`,
   `events-map/`, `venues-page/`, `reports-page/`, `social-videos-page/`,
-  `stickers-page/`, `outreach-page/`.
+  `stickers-page/`, `outreach-page/`, `capacity-page/`.
   `components/common/` holds shared form pieces (`image-upload`,
   `location-picker`, `use-image-file`, `venue-picker`). `components/ui/` is the shadcn kit;
   keep it.

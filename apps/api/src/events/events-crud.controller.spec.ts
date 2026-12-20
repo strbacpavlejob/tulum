@@ -23,6 +23,7 @@ import { FavoritesService } from '../favorites/favorites.service';
 import { R2Service } from '../r2/r2.service';
 import { RedisService } from '../redis/redis.service';
 import { SupabaseService } from '../supabase/supabase.service';
+import { VenueCapacityFilterService } from '../venue-capacity/venue-capacity-filter.service';
 import { EventsCrudController } from './events-crud.controller';
 import { EventsCrudService } from './events-crud.service';
 import { EventsFeedService } from './events-feed.service';
@@ -218,6 +219,11 @@ describe('Favorites on the active events routes (BUG-008)', () => {
         { provide: SupabaseService, useValue: { getClient: () => ({ from }) } },
         { provide: R2Service, useValue: {} },
         { provide: RedisService, useValue: redis },
+        // The venue capacity filter is off.
+        {
+          provide: VenueCapacityFilterService,
+          useValue: { visibleCapacities: () => Promise.resolve(null) },
+        },
       ],
     }).compile();
 
