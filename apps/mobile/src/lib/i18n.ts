@@ -720,10 +720,11 @@ const resources = {
       welcomeFindChipNearYou: "U blizini",
       welcomeSwipeTitle: "Svajpuj one koji su tu",
       welcomeSwipeBody:
-        "Na događaju si? Svajpuj ljude koji su takođe tu. Bez nasumičnih profila.",
+        "Na događaju si? Svajpuj ljude koji su takođe tu.",
       welcomeSwipeChipHere: "Tu si",
-      welcomeMatchTitle: "Meč, pa uživo",
-      welcomeMatchBody: "Imaš meč? Javi se i nađite se. Ćaskanje traje 6 sati.",
+      welcomeMatchTitle: "Meč",
+      welcomeMatchBody:
+        "Imaš meč? Razmenite par poruka i nastavite priču uživo.",
       welcomeMatchChipSayHi: "Javi se",
 
       // Onboarding
