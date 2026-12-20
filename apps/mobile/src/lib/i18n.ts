@@ -122,11 +122,11 @@ const resources = {
       welcomeFindChipNearYou: "Near you",
       welcomeSwipeTitle: "Swipe on who's there",
       welcomeSwipeBody:
-        "At the event? Swipe on the people who are there too. No randoms.",
+        "At the event? Swipe on the people who are there too.",
       welcomeSwipeChipHere: "You're here",
-      welcomeMatchTitle: "Match & meet IRL",
+      welcomeMatchTitle: "Match",
       welcomeMatchBody:
-        "Matched? Say hi and find each other. The chat lasts 6 hours.",
+        "Got a match? Exchange a few messages and continue the conversation in person.",
       welcomeMatchChipSayHi: "Say hi",
 
       // Onboarding
@@ -1322,11 +1322,11 @@ const resources = {
       welcomeFindChipNearYou: "Рядом",
       welcomeSwipeTitle: "Свайпайте тех, кто здесь",
       welcomeSwipeBody:
-        "Вы на событии? Свайпайте людей, которые тоже здесь. Никаких случайных анкет.",
+        "Вы на событии? Свайпайте людей, которые тоже здесь.",
       welcomeSwipeChipHere: "Вы здесь",
-      welcomeMatchTitle: "Матч и встреча вживую",
+      welcomeMatchTitle: "Матч",
       welcomeMatchBody:
-        "Есть матч? Напишите и найдите друг друга. Чат живёт 6 часов.",
+        "Есть матч? Обменяйтесь парой сообщений и продолжите общение вживую.",
       welcomeMatchChipSayHi: "Напишите",
 
       // Onboarding
