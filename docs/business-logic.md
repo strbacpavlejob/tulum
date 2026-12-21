@@ -129,7 +129,8 @@ one.
   Serbian and Russian (every venue's, also those the capacity filter hides); a
   venue without any gets an invitation to list theirs instead. The link opens
   the venue's public sticker page, `https://tulum-app.com/venue-stickers/{venueId}`
-  (`?lang=en|ru` for those messages): its door and mirror stickers in the
+  (`?lang=en|ru` for those messages; a switch at the top changes the page's
+  and the stickers' language and keeps it in the address): its door and mirror stickers in the
   small size, in any of the three languages, close up or at their real size
   on photos of a bar's glass entrance door and its bathroom mirror
   (`public/images/venue-stickers/`; the mirror's in perspective), where a

@@ -43,6 +43,8 @@ interface VenueStickersCopy {
   lead: string;
   placeLabel: string;
   places: Record<VenueStickerPlace, { label: string; note: string }>;
+  /** The page's language switch, for screen readers. */
+  pageLanguageLabel: string;
   stickerLanguage: string;
   /** Each language in its own words, as language pickers name them. */
   languages: Record<StickerLanguage, string>;
@@ -80,6 +82,7 @@ export const VENUE_STICKERS_COPY: Record<StickerLanguage, VenueStickersCopy> = {
         note: "Dve nalepnice, za muški i ženski toalet.",
       },
     },
+    pageLanguageLabel: "Jezik stranice",
     stickerLanguage: "Jezik nalepnice",
     languages: LANGUAGE_NAMES,
     closeUp: "Izbliza",
@@ -111,6 +114,7 @@ export const VENUE_STICKERS_COPY: Record<StickerLanguage, VenueStickersCopy> = {
         note: "Two stickers, for the men's and the women's bathroom.",
       },
     },
+    pageLanguageLabel: "Page language",
     stickerLanguage: "Sticker language",
     languages: LANGUAGE_NAMES,
     closeUp: "Close-up",
@@ -142,6 +146,7 @@ export const VENUE_STICKERS_COPY: Record<StickerLanguage, VenueStickersCopy> = {
         note: "Два стикера: для мужского и для женского туалета.",
       },
     },
+    pageLanguageLabel: "Язык страницы",
     stickerLanguage: "Язык стикера",
     languages: LANGUAGE_NAMES,
     closeUp: "Крупно",
