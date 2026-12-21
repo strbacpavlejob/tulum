@@ -56,6 +56,19 @@ export class VenuesService {
     return data;
   }
 
+  /** What anyone may see of a venue: its name and type, as the public
+   * events feed shows them. */
+  async getPublicVenue(venueId: string) {
+    const { data, error } = await this.db
+      .from(VENUES_TABLE)
+      .select('id, name, venue_type')
+      .eq('id', venueId)
+      .maybeSingle();
+    if (error) throw error;
+    if (!data) throw new NotFoundException('Venue not found');
+    return data;
+  }
+
   async createVenue(
     userId: string,
     venueData: Record<string, unknown>,

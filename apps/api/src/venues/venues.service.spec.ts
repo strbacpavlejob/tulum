@@ -4,6 +4,7 @@
  * it (PATCH /venue-capacity/venues/:id).
  */
 import { beforeEach, describe, expect, it } from '@jest/globals';
+import { NotFoundException } from '@nestjs/common';
 import { InstagramVenueScraperService } from '../instagram/instagram-venue-scraper.service';
 import { R2Service } from '../r2/r2.service';
 import { SupabaseService } from '../supabase/supabase.service';
@@ -16,10 +17,16 @@ const HOST = 'user_host';
 const VENUE_ID = '7d514c9d-2759-46b5-a8d6-9f9179dd821c';
 
 let written: { kind: 'insert' | 'update'; values: Row }[] = [];
+let selected: string[] = [];
+/** What a lookup by id finds; null when no venue has the id. */
+let found: Row | null = null;
 
 function from() {
   const query = {
-    select: () => query,
+    select: (columns?: string) => {
+      if (columns) selected.push(columns);
+      return query;
+    },
     eq: () => query,
     insert: (values: Row) => {
       written.push({ kind: 'insert', values });
@@ -34,6 +41,7 @@ function from() {
         data: { id: VENUE_ID, host_id: HOST, picture_url: null },
         error: null,
       }),
+    maybeSingle: () => Promise.resolve({ data: found, error: null }),
   };
   return query;
 }
@@ -93,5 +101,24 @@ describe("VenuesService: a host's venue fields", () => {
     const [{ kind, values }] = written;
     expect(kind).toBe('update');
     expect(values).toEqual({ name: 'Bar Mali 2', capacity: 60 });
+  });
+});
+
+describe('VenuesService: what anyone may see of a venue', () => {
+  beforeEach(() => {
+    selected = [];
+    found = null;
+  });
+
+  it('reads only its id, name and type', async () => {
+    found = { id: VENUE_ID, name: 'Ben Akiba', venue_type: 'bar' };
+    await expect(service.getPublicVenue(VENUE_ID)).resolves.toEqual(found);
+    expect(selected).toEqual(['id, name, venue_type']);
+  });
+
+  it('answers 404 for an unknown venue', async () => {
+    await expect(service.getPublicVenue(VENUE_ID)).rejects.toThrow(
+      NotFoundException,
+    );
   });
 });

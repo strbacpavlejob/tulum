@@ -113,7 +113,10 @@ i18next (`locales/{en,sr,ru}`), MapLibre maps.
 
 - Public pages: `/` and `/guest`, `/host`, `/support`, privacy, terms,
   `/delete-account`, `/child-safety`. Copy lives in `lib/public-pages-copy.ts`
-  and the locale files.
+  and the locale files. A venue's sticker page, `/venue-stickers/{venueId}`
+  (`components/venue-stickers-page/`, its own copy in three languages), is
+  public too and renders on the server from the API's public
+  `GET /venues/:id/public`.
 - Dashboard (`app/(protected)/`): dashboard, events, venues, map, and for
   Tulum admins reports, videos ([social-videos.md](social-videos.md#dashboard-page)),
   QR stickers, venue outreach and venue capacity ([business-logic.md](business-logic.md)).
@@ -121,7 +124,8 @@ i18next (`locales/{en,sr,ru}`), MapLibre maps.
 - `components/<feature>/` holds a dashboard feature's pieces:
   `venue-dialog/`, `event-dialog/`, `events-table/`, `event-stats/`,
   `events-map/`, `venues-page/`, `reports-page/`, `social-videos-page/`,
-  `stickers-page/`, `outreach-page/`, `capacity-page/`.
+  `stickers-page/`, `outreach-page/`, `capacity-page/`,
+  `venue-stickers-page/` (the public sticker page).
   `components/common/` holds shared form pieces (`image-upload`,
   `location-picker`, `use-image-file`, `venue-picker`). `components/ui/` is the shadcn kit;
   keep it.

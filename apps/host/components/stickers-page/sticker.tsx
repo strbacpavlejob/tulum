@@ -26,6 +26,8 @@ export interface StickerContent {
 interface StickerProps extends StickerContent {
   /** Background around the sticker, in mm, for a print shop to cut into. */
   bleed?: number;
+  /** The QR code's src tag instead of s-<code>, for a preview. */
+  source?: string;
   size?: StickerSize;
   className?: string;
 }
@@ -71,11 +73,12 @@ export function Sticker({
   code,
   venueId,
   bleed = 0,
+  source,
   size = "big",
   className,
 }: StickerProps) {
   const { width, height } = STICKER_SIZES[size];
-  const url = stickerUrl(code, venueId);
+  const url = stickerUrl(code, venueId, source);
   const qr = qrCode(url.href);
 
   return (

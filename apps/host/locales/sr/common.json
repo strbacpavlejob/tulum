@@ -1117,7 +1117,7 @@
       "more": "Još {{count}}: suzi listu pretragom"
     },
     "outreachPage": {
-      "description": "Poruke za lokale na Instagramu ili mejlom: šta je Tulum, da je za njih besplatan i da gosti vide ko dolazi i mečuju se. Izaberi lokal i poruke same upišu njegovo ime i sledeće događaje na Tulumu. Ovu stranicu vide samo administratori Tuluma.",
+      "description": "Poruke za lokale na Instagramu ili mejlom: šta je Tulum, da je besplatan za lokale i goste, šta gosti rade na njemu i besplatne nalepnice sa QR kodom. Izaberi lokal i poruke same upišu njegovo ime, broj njegovih događaja na Tulumu i link do stranice sa njegovim nalepnicama. Ovu stranicu vide samo administratori Tuluma.",
       "adminOnlyTitle": "Samo za administratore",
       "adminOnlyDescription": "Ovde su svi lokali na Tulumu, pa je koriste samo administratori Tuluma.",
       "errorTitle": "Lokali nisu učitani",
@@ -1141,9 +1141,10 @@
         },
         "sender": "Tvoje ime",
         "facts": "Događaji na Tulumu u narednih mesec dana: {{count}}. Sledeći: {{event}} ({{date}}).",
-        "noEvents": "Nema događaja na Tulumu u narednih mesec dana, pa poruke traže da dodaju svoje.",
+        "noEvents": "Nema događaja na Tulumu u narednih mesec dana, pa poruke nude da objavljujemo njihove.",
         "pickVenue": "Izaberi lokal da dobiješ njegove poruke.",
         "openDm": "Otvori poruke",
+        "openStickers": "Stranica s nalepnicama",
         "noInstagram": "Za ovaj lokal nije sačuvan Instagram nalog.",
         "loadingInstagram": "Tražim njegov Instagram…"
       },
