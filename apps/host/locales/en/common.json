@@ -1115,7 +1115,7 @@
       "more": "{{count}} more: search to narrow the list"
     },
     "outreachPage": {
-      "description": "Messages for reaching venues on Instagram or by email: what Tulum is, that it's free for them, and that guests see who's going and match. Pick a venue and the messages fill in its name and its next events on Tulum. Only Tulum admins see this page.",
+      "description": "Messages for reaching venues on Instagram or by email: what Tulum is, that it's free for venues and guests, what guests do on it, and the venue's free QR stickers. Pick a venue and the messages fill in its name, how many events it has on Tulum and a link to a page with its stickers. Only Tulum admins see this page.",
       "adminOnlyTitle": "Admins only",
       "adminOnlyDescription": "Outreach lists every venue on Tulum, so only Tulum admins use it.",
       "errorTitle": "The venues didn't load",
@@ -1138,9 +1138,10 @@
         },
         "sender": "Your name",
         "facts": "Events on Tulum in the next month: {{count}}. Next: {{event}} ({{date}}).",
-        "noEvents": "No events on Tulum in the next month, so the messages ask to add theirs.",
+        "noEvents": "No events on Tulum in the next month, so the messages offer to list theirs.",
         "pickVenue": "Pick a venue to get its messages.",
         "openDm": "Open DM",
+        "openStickers": "Sticker page",
         "noInstagram": "No Instagram account is saved for this venue.",
         "loadingInstagram": "Looking up its Instagram…"
       },

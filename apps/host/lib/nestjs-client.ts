@@ -1,7 +1,9 @@
 import { auth } from "@clerk/nextjs/server";
 import { NextRequest, NextResponse } from "next/server";
 
-const TULUM_API_URL = process.env.TULUM_API_URL ?? "http://localhost:3001";
+/** The Tulum API, for server-side calls. */
+export const TULUM_API_URL =
+  process.env.TULUM_API_URL ?? "http://localhost:3001";
 
 interface ProxyOptions {
   /** Forward the request's search params to the upstream URL */

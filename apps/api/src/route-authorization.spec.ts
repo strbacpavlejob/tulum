@@ -160,6 +160,7 @@ const instagramVenueScraperService = {
   refreshVenueLogosByScraper: resolved({}),
 };
 const venuesService = {
+  getPublicVenue: resolved({}),
   refreshAllGoOutInstagramPictures: resolved({}),
   refreshInstagramPicture: resolved({}),
 };
@@ -398,6 +399,12 @@ describe('Route authorization (BUG-004)', () => {
     it('GET /config answers without a token', async () => {
       const res = await http().get('/config').expect(200);
       expect(res.body).toHaveProperty('capacity_disabled');
+    });
+
+    it('GET /venues/:id/public answers without a token; GET /venues/:id needs one', async () => {
+      await http().get(`/venues/${EVENT_ID}/public`).expect(200);
+      expect(venuesService.getPublicVenue).toHaveBeenCalledWith(EVENT_ID);
+      await http().get(`/venues/${EVENT_ID}`).expect(401);
     });
 
     it('public event routes still answer with an invalid token', async () => {

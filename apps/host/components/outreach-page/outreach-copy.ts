@@ -10,8 +10,10 @@ export const OUTREACH_DAYS = 30;
 export interface OutreachFacts {
   venue: string;
   sender: string;
-  /** The venue's events on Tulum in the next month; null when it has none. */
-  events: { count: number; next: string; date: string } | null;
+  /** How many events the venue has on Tulum in the next month. */
+  events: number;
+  /** The public page with the venue's stickers (venueStickersUrl). */
+  stickersUrl: string;
 }
 
 export interface OutreachMessages {
@@ -89,11 +91,22 @@ export function shortTitle(title: string) {
   return clean.length > 60 ? `${clean.slice(0, 57).trimEnd()}…` : clean;
 }
 
+/* Serbian and Russian nouns after a number: one (1, 21), few (2-4, 22-24)
+ * or many (0, 5-20, 25). */
+function pluralForm(count: number): "one" | "few" | "many" {
+  const [tens, units] = [count % 100, count % 10];
+  if (units === 1 && tens !== 11) return "one";
+  if (units >= 2 && units <= 4 && (tens < 12 || tens > 14)) return "few";
+  return "many";
+}
+
 /**
- * Cold messages to a venue: what Tulum is, that it costs the venue nothing,
- * and that guests see who's going and match. When the venue has events on
- * Tulum they open with those, which shows it isn't a mass message, and they
- * end on one easy question.
+ * Cold messages to a venue: what Tulum is, what the venue's guests can do on
+ * it (find its events, see who's coming, match with the people there while
+ * an event is on), that it is free for venues and guests, and the venue's
+ * QR stickers with a link to see them. When the venue has events on Tulum
+ * they say how many, which shows it isn't a mass message, and they end on
+ * one easy question: may we bring the stickers.
  */
 export function outreachMessages(
   language: OutreachLanguage,
@@ -106,90 +119,155 @@ const WRITERS: Record<
   OutreachLanguage,
   (facts: OutreachFacts) => OutreachMessages
 > = {
-  sr: ({ venue, sender, events }) => {
+  sr: ({ venue, sender, events, stickersUrl }) => {
+    const upcoming =
+      events === 1
+        ? "trenutno je jedan najavljen"
+        : `trenutno ih imamo ${events} ${{ one: "najavljen", few: "najavljena", many: "najavljenih" }[pluralForm(events)]}`;
     const listed = events
-      ? `Vaši događaji su već na Tulumu: ${events.count} u narednih mesec dana, a sledeći je ${events.next} (${events.date}).`
-      : "Rado bismo i vaše događaje stavili na Tulum.";
+      ? `Vaše događaje već objavljujemo na Tulumu, a ${upcoming} za narednih mesec dana. 🔥`
+      : "Rado bismo i vaše događaje objavljivali na Tulumu.";
+    const stickers = `Pripremili smo vam i nalepnice „Tulum × ${venue}“ sa QR kodom. Kad ga skeniraju, gosti vide šta se kod vas dešava i mogu da se povežu sa ljudima koji su trenutno u lokalu. Pogledajte kako izgledaju: ${stickersUrl}`;
+    const guests = [
+      "pronađu sve vaše događaje na jednom mestu",
+      "vide ko još planira da dođe",
+      "mečuju se sa ljudima koji su takođe u lokalu tokom događaja",
+    ];
+    const free =
+      "Tulum je potpuno besplatan, i za lokale i za goste, a vaše događaje promovišemo i na našem Instagram profilu.";
+    const ask = "Da li bi vam odgovaralo da ovih dana svratimo i donesemo ih?";
+    const ideas =
+      "Ako imate predloge ili ideje za saradnju, rado ćemo ih čuti!";
     return {
       dm: [
-        `Ćao, ekipa iz ${venue}! 👋`,
-        `Ja sam ${sender} iz Tuluma, besplatne aplikacije za izlaske u Beogradu. ${listed}`,
-        "Gosti na Tulumu vide ko još dolazi i mečuju se pre žurke, pa lakše odluče da dođu.",
-        `Za vas je sve besplatno: promovišemo vaše događaje na našem Instagramu, a možemo da napravimo i nalepnice „tulum × ${venue}” sa QR kodom za vaš lokal. Da vam pošaljem kako to izgleda?`,
-      ].join("\n"),
-      followUp:
-        "Samo da podignem poruku 🙂 Ako vam odgovara, pošaljem vam nalepnice i link do besplatnog naloga na tulum-app.com/host, gde sami dodajete događaje i pratite njihovu statistiku.",
-      emailSubject: `${venue} × Tulum: besplatna promocija vaših događaja`,
-      emailBody: [
-        `Zdravo, ekipa iz ${venue},`,
-        `ja sam ${sender} iz Tuluma (tulum-app.com), besplatne aplikacije za izlaske u Beogradu. ${listed}`,
+        `Pozdrav, ${venue}! 👋`,
+        `Ja sam ${sender} iz Tuluma, aplikacije za izlaske i upoznavanje novih ljudi u Beogradu.`,
+        listed,
         [
-          "Šta Tulum radi za vas, besplatno:",
-          "- Gosti vide ko još dolazi na vaš događaj i mečuju se pre izlaska, pa dolaze sa planom, a ne sami.",
-          "- Vaše događaje stavljamo u Tulumove objave i priče na Instagramu.",
-          `- Nalepnice „tulum × ${venue}” sa QR kodom za vaš lokal, a svakog meseca vam javljamo koliko gostiju vas je našlo preko njih.`,
-          "- Ako želite sami da dodajete i menjate događaje, imate besplatan nalog na tulum-app.com/host.",
+          "Preko Tuluma vaši gosti mogu da:",
+          `📍 ${guests[0]}`,
+          `👀 ${guests[1]}`,
+          `🫂 ${guests[2]}`,
         ].join("\n"),
-        "Da li možemo ove nedelje da podesimo vaš lokal? Dovoljno je da odgovorite sa kontaktom osobe zadužene za događaje, ostalo radimo mi.",
-        `Pozdrav,\n${sender}\nTulum · tulum-app.com`,
+        free,
+        stickers,
+        `${ask} 😊`,
+        ideas,
+        `Veliki pozdrav,\n${sender} iz Tuluma 💜\nhttps://tulum-app.com`,
+      ].join("\n\n"),
+      followUp: `Samo da podignem poruku 🙂 Ako vam odgovara, ovih dana svratimo i donesemo vam nalepnice „Tulum × ${venue}“. Ovde možete da vidite kako izgledaju:\n${stickersUrl}`,
+      emailSubject: `${venue} × Tulum: besplatna promocija i nalepnice za vaš lokal`,
+      emailBody: [
+        `Pozdrav, ${venue}!`,
+        `Ja sam ${sender} iz Tuluma (tulum-app.com), aplikacije za izlaske i upoznavanje novih ljudi u Beogradu. ${listed}`,
+        [
+          "Preko Tuluma vaši gosti mogu da:",
+          ...guests.map((line) => `- ${line}`),
+        ].join("\n"),
+        free,
+        stickers,
+        `${ask} Ako želite sami da dodajete i menjate događaje, imate besplatan nalog na tulum-app.com/host.`,
+        ideas,
+        `Veliki pozdrav,\n${sender}\nTulum · tulum-app.com`,
       ].join("\n\n"),
     };
   },
-  en: ({ venue, sender, events }) => {
+  en: ({ venue, sender, events, stickersUrl }) => {
     const listed = events
-      ? `Your events are already on it: ${events.count} in the next month, and the next one is ${events.next} on ${events.date}.`
-      : "We'd love to have your events on it too.";
+      ? `We already list your events on Tulum, and right now ${events === 1 ? "there's 1" : `there are ${events}`} coming up in the next month. 🔥`
+      : "We'd love to list your events on Tulum too.";
+    const stickers = `We've also made you “Tulum × ${venue}” stickers with a QR code. When guests scan it, they see what's on at your place and can connect with the people who are there right now. Here's how they look: ${stickersUrl}`;
+    const guests = [
+      "find all your events in one place",
+      "see who else is planning to come",
+      "match with people who are also at your place during the event",
+    ];
+    const free =
+      "Tulum is completely free, for venues and guests alike, and we also promote your events on our Instagram.";
+    const ask =
+      "Would it suit you if we stopped by in the next few days to bring them?";
+    const ideas =
+      "If you have any suggestions or ideas for working together, we'd love to hear them!";
     return {
       dm: [
-        `Hi ${venue} team! 👋`,
-        `I'm ${sender} from Tulum, a free app for going out in Belgrade. ${listed}`,
-        "On Tulum, guests see who else is going and match before the party, so they're more likely to come.",
-        `It's all free for you: we feature your events on our Instagram, and we can make "tulum × ${venue}" QR stickers for your place. Want me to send you what it looks like?`,
-      ].join("\n"),
-      followUp:
-        "Just bumping this up 🙂 If you're interested, I'll send the stickers and a link to a free account at tulum-app.com/host, where you can add your own events and see their stats.",
-      emailSubject: `${venue} × Tulum: free promotion for your events`,
-      emailBody: [
-        `Hi ${venue} team,`,
-        `I'm ${sender} from Tulum (tulum-app.com), a free app for going out in Belgrade. ${listed}`,
+        `Hi ${venue}! 👋`,
+        `I'm ${sender} from Tulum, an app for going out and meeting new people in Belgrade.`,
+        listed,
         [
-          "What Tulum does for you, free of charge:",
-          "- Guests see who else is going to your event and match before the night, so they come with plans instead of alone.",
-          "- We feature your events in Tulum's Instagram posts and stories.",
-          `- "tulum × ${venue}" stickers with a QR code for your place, and every month we tell you how many guests found you through them.`,
-          "- If you'd like to add or edit events yourself, there's a free dashboard at tulum-app.com/host.",
+          "With Tulum, your guests can:",
+          `📍 ${guests[0]}`,
+          `👀 ${guests[1]}`,
+          `🫂 ${guests[2]}`,
         ].join("\n"),
-        "Could we set your venue up this week? Just reply with the best contact for events and we'll do the rest.",
+        free,
+        stickers,
+        `${ask} 😊`,
+        ideas,
+        `Best,\n${sender} from Tulum 💜\nhttps://tulum-app.com`,
+      ].join("\n\n"),
+      followUp: `Just bumping this up 🙂 If it suits you, we'll stop by in the next few days with your “Tulum × ${venue}” stickers. Here's how they look:\n${stickersUrl}`,
+      emailSubject: `${venue} × Tulum: free promotion and stickers for your venue`,
+      emailBody: [
+        `Hi ${venue},`,
+        `I'm ${sender} from Tulum (tulum-app.com), an app for going out and meeting new people in Belgrade. ${listed}`,
+        [
+          "With Tulum, your guests can:",
+          ...guests.map((line) => `- ${line}`),
+        ].join("\n"),
+        free,
+        stickers,
+        `${ask} If you'd like to add or edit events yourself, there's a free dashboard at tulum-app.com/host.`,
+        ideas,
         `Best,\n${sender}\nTulum · tulum-app.com`,
       ].join("\n\n"),
     };
   },
-  ru: ({ venue, sender, events }) => {
+  ru: ({ venue, sender, events, stickersUrl }) => {
     const listed = events
-      ? `Ваши события уже в Tulum: ${events.count} в ближайший месяц, следующее — ${events.next} (${events.date}).`
-      : "Будем рады добавить и ваши события.";
+      ? `Мы уже публикуем ваши события в Tulum: на ближайший месяц анонсировано ${events} ${{ one: "событие", few: "события", many: "событий" }[pluralForm(events)]}. 🔥`
+      : "Будем рады публиковать в Tulum и ваши события.";
+    const stickers = `Мы подготовили для вас стикеры «Tulum × ${venue}» с QR-кодом. Отсканировав его, гости видят, что у вас происходит, и могут познакомиться с теми, кто сейчас в заведении. Вот как они выглядят: ${stickersUrl}`;
+    const guests = [
+      "найти все ваши события в одном месте",
+      "увидеть, кто ещё собирается прийти",
+      "мэтчиться с теми, кто тоже у вас во время события",
+    ];
+    const free =
+      "Tulum полностью бесплатный — и для заведений, и для гостей, а ваши события мы ещё и продвигаем в нашем Instagram.";
+    const ask = "Вам будет удобно, если мы на днях заглянем и принесём их?";
+    const ideas =
+      "Если у вас есть предложения или идеи для сотрудничества, будем рады их услышать!";
     return {
       dm: [
-        `Привет, команда ${venue}! 👋`,
-        `Я ${sender} из Tulum — бесплатного приложения, где в Белграде ищут, куда сходить. ${listed}`,
-        "В Tulum гости видят, кто ещё идёт, и знакомятся до вечеринки, поэтому им проще решиться прийти.",
-        `Для вас всё бесплатно: продвигаем ваши события в нашем Instagram и можем сделать для вашего заведения стикеры «tulum × ${venue}» с QR-кодом. Прислать, как это выглядит?`,
-      ].join("\n"),
-      followUp:
-        "Поднимаю сообщение 🙂 Если интересно, пришлю стикеры и ссылку на бесплатный аккаунт на tulum-app.com/host, где можно самим добавлять события и смотреть их статистику.",
-      emailSubject: `${venue} × Tulum: бесплатное продвижение ваших событий`,
-      emailBody: [
-        `Здравствуйте, команда ${venue}!`,
-        `Я ${sender} из Tulum (tulum-app.com) — бесплатного приложения, где в Белграде ищут, куда сходить. ${listed}`,
+        `Здравствуйте, ${venue}! 👋`,
+        `Я ${sender} из Tulum — приложения для выходов в город и новых знакомств в Белграде.`,
+        listed,
         [
-          "Что Tulum бесплатно делает для вас:",
-          "- Гости видят, кто ещё идёт на ваше событие, и знакомятся заранее, поэтому приходят с планами, а не в одиночку.",
-          "- Мы добавляем ваши события в публикации и сторис Tulum в Instagram.",
-          `- Стикеры «tulum × ${venue}» с QR-кодом для вашего заведения, и каждый месяц мы сообщаем, сколько гостей нашли вас через них.`,
-          "- Если хотите сами добавлять и менять события, есть бесплатный кабинет на tulum-app.com/host.",
+          "С Tulum ваши гости могут:",
+          `📍 ${guests[0]}`,
+          `👀 ${guests[1]}`,
+          `🫂 ${guests[2]}`,
         ].join("\n"),
-        "Можем ли мы настроить ваше заведение на этой неделе? Просто ответьте контактом человека, который отвечает за события, остальное сделаем мы.",
-        `С уважением,\n${sender}\nTulum · tulum-app.com`,
+        free,
+        stickers,
+        `${ask} 😊`,
+        ideas,
+        `С наилучшими пожеланиями,\n${sender} из Tulum 💜\nhttps://tulum-app.com`,
+      ].join("\n\n"),
+      followUp: `Поднимаю сообщение 🙂 Если вам удобно, на днях заглянем и принесём ваши стикеры «Tulum × ${venue}». Вот как они выглядят:\n${stickersUrl}`,
+      emailSubject: `${venue} × Tulum: бесплатное продвижение и стикеры для вашего заведения`,
+      emailBody: [
+        `Здравствуйте, ${venue}!`,
+        `Я ${sender} из Tulum (tulum-app.com) — приложения для выходов в город и новых знакомств в Белграде. ${listed}`,
+        [
+          "С Tulum ваши гости могут:",
+          ...guests.map((line) => `- ${line}`),
+        ].join("\n"),
+        free,
+        stickers,
+        `${ask} Если хотите сами добавлять и менять события, есть бесплатный кабинет на tulum-app.com/host.`,
+        ideas,
+        `С наилучшими пожеланиями,\n${sender}\nTulum · tulum-app.com`,
       ].join("\n\n"),
     };
   },

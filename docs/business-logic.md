@@ -120,11 +120,24 @@ one.
   from guests where first_source like 's-%' group by 1 order by 2 desc;`.
 - **Venue outreach** starts on the dashboard's Outreach page (`/outreach`,
   Tulum admins). Pick a venue and it writes a first Instagram message, a
-  follow-up and an email in Serbian, English or Russian: what Tulum is, that
-  it's free for venues, and that guests see who's going and match. It fills in
-  the venue's name and how many events it has on Tulum in the next 30 days
-  and the next one (every venue's, also those the capacity filter hides); a venue without any gets an
-  invitation to add theirs instead. It links to the venue's Instagram profile
+  follow-up and an email in Serbian, English or Russian: what Tulum is, what
+  the venue's guests do on it (find its events, see who's coming, match with
+  the people there while an event is on), that it's free for venues and
+  guests, and the venue's free door and mirror stickers, with a link to see
+  them and the ask to bring them. It fills in the venue's name and how many
+  events it has on Tulum in the next 30 days, with the number's noun form in
+  Serbian and Russian (every venue's, also those the capacity filter hides); a
+  venue without any gets an invitation to list theirs instead. The link opens
+  the venue's public sticker page, `https://tulum-app.com/venue-stickers/{venueId}`
+  (`?lang=en|ru` for those messages): its door and mirror stickers in the
+  small size, in any of the three languages, close up or at their real size
+  on photos of a bar's glass entrance door and its bathroom mirror
+  (`public/images/venue-stickers/`; the mirror's in perspective), where a
+  magnifier shows the small sticker closer. The page's QR codes open the venue's link with
+  `src=sticker-preview` instead of `s-{code}`, so a venue trying them isn't
+  counted as a sticker's sign-up. Anyone with the link sees the venue's name
+  and type (`GET /venues/:id/public`, which returns only those); search
+  engines are told not to index it. It links to the venue's Instagram profile
   and messages (`ig.me/m/{username}`, from the venue's contact). Instagram
   takes no message text in a link, so the message is copied and pasted.
 - **At the event without the link** (QR-8): on the feed, the app compares the

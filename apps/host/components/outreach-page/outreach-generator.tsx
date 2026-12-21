@@ -5,10 +5,12 @@ import {
   IconBrandInstagram,
   IconMail,
   IconMessageCircle,
+  IconSticker,
 } from "@tabler/icons-react";
 import { useUser } from "@clerk/nextjs";
 import { useTranslation } from "react-i18next";
 import { VenuePicker } from "@/components/common/venue-picker";
+import { displayName } from "@/components/stickers-page/sticker-copy";
 import { Button } from "@/components/ui/button";
 import {
   Card,
@@ -21,6 +23,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Switch } from "@/components/ui/switch";
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
+import { venueStickersUrl } from "@/components/venue-stickers-page/venue-stickers-copy";
 import { getVenueContact } from "@/lib/api-client";
 import type { Venue } from "@/lib/types/database";
 import { MessageBox } from "./message-box";
@@ -43,8 +46,9 @@ interface OutreachGeneratorProps {
 
 /**
  * Writes a venue's first Instagram message, a follow-up and an email, in
- * Serbian, English or Russian, with the venue's name and its next event on
- * Tulum, and links to the venue's Instagram profile and messages.
+ * Serbian, English or Russian, with the venue's name, how many events it has
+ * on Tulum and the link to its stickers' page, and links to the venue's
+ * Instagram profile and messages.
  */
 export function OutreachGenerator({
   venues,
@@ -95,13 +99,16 @@ export function OutreachGenerator({
         date: eventDate(stats.next.start_date_time, language),
       }
     : null;
-  const messages = venue
-    ? outreachMessages(language, {
-        venue: venue.name.trim(),
-        sender: senderName.trim() || SENDER_PLACEHOLDER[language],
-        events: nextEvent,
-      })
-    : null;
+  const stickersUrl = venue?.id ? venueStickersUrl(venue.id, language) : null;
+  const messages =
+    venue && stickersUrl
+      ? outreachMessages(language, {
+          venue: displayName(venue.name),
+          sender: senderName.trim() || SENDER_PLACEHOLDER[language],
+          events: stats?.count ?? 0,
+          stickersUrl,
+        })
+      : null;
   const username = venue?.id ? usernames[venue.id] : undefined;
 
   return (
@@ -188,6 +195,18 @@ export function OutreachGenerator({
                     : t(copy("message.noEvents"))}
                 </p>
                 <div className="flex flex-wrap items-center gap-2">
+                  {stickersUrl ? (
+                    <Button variant="outline" size="sm" asChild>
+                      <a
+                        href={stickersUrl}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                      >
+                        <IconSticker />
+                        {t(copy("message.openStickers"))}
+                      </a>
+                    </Button>
+                  ) : null}
                   {username === undefined ? (
                     <span className="text-muted-foreground">
                       {t(copy("message.loadingInstagram"))}

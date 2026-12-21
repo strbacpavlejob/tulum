@@ -233,9 +233,13 @@ export const STICKER_MASCOTS: Record<VenueType, string> = {
  * is on, or else shows the venue's events on the map (apps/mobile
  * app/v/[id]). A spot's sticker opens the web app's start, to sign up.
  */
-export function stickerUrl(code: string, venueId?: string | null): URL {
+export function stickerUrl(
+  code: string,
+  venueId?: string | null,
+  source = `s-${code}`,
+): URL {
   const url = new URL(venueId ? `/v/${venueId}` : "/", WEB_APP_URL);
-  url.searchParams.set("src", `s-${code}`);
+  url.searchParams.set("src", source);
   return url;
 }
 

@@ -15,7 +15,8 @@ import {
   UseInterceptors,
 } from '@nestjs/common';
 import { FileInterceptor } from '@nestjs/platform-express';
-import { ApiConsumes, ApiTags } from '@nestjs/swagger';
+import { ApiConsumes, ApiSecurity, ApiTags } from '@nestjs/swagger';
+import { Public } from '../common/decorators/public.decorator';
 import { UserId } from '../common/decorators/user-id.decorator';
 import { AdminGuard } from '../common/guards/admin.guard';
 import { VenuesService } from './venues.service';
@@ -65,6 +66,15 @@ export class VenuesController {
   @Get(':id')
   async getVenue(@Param('id', ParseUUIDPipe) id: string) {
     return this.venuesService.getVenueById(id);
+  }
+
+  /** Public: a venue's name and type, for the page that shows a venue its
+   * stickers before they are printed (tulum-app.com/venue-stickers/<id>). */
+  @Get(':id/public')
+  @Public()
+  @ApiSecurity({})
+  async getPublicVenue(@Param('id', ParseUUIDPipe) id: string) {
+    return this.venuesService.getPublicVenue(id);
   }
 
   @Patch(':id')
