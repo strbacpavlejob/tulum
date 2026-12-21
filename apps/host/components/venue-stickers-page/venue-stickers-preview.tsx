@@ -41,7 +41,7 @@ type View = "closeUp" | "inPlace";
 
 interface VenueStickersPreviewProps {
   venue: { id: string; name: string; type: VenueType | null };
-  /** The page's language; the stickers start in it. */
+  /** The page's language from ?lang; the stickers start in it. */
   language: StickerLanguage;
 }
 
@@ -69,12 +69,13 @@ function useWidth<T extends HTMLElement>() {
  */
 export function VenueStickersPreview({
   venue,
-  language,
+  language: initialLanguage,
 }: VenueStickersPreviewProps) {
+  const [language, setLanguage] = useState(initialLanguage);
   const copy = VENUE_STICKERS_COPY[language];
   const [place, setPlace] = useState<VenueStickerPlace>("door");
   const [stickerLanguage, setStickerLanguage] =
-    useState<StickerLanguage>(language);
+    useState<StickerLanguage>(initialLanguage);
   const [view, setView] = useState<View>("closeUp");
   const [stageRef, measured] = useWidth<HTMLDivElement>();
   const stageWidth = measured ?? FIRST_STAGE_WIDTH;
@@ -93,6 +94,17 @@ export function VenueStickersPreview({
       size="small"
     />
   );
+  // The page and its stickers switch together, and the address keeps the
+  // language (Serbian without ?lang), so a shared link opens in it.
+  const switchLanguage = (next: StickerLanguage) => {
+    setLanguage(next);
+    setStickerLanguage(next);
+    const url = new URL(window.location.href);
+    if (next === "sr") url.searchParams.delete("lang");
+    else url.searchParams.set("lang", next);
+    window.history.replaceState(window.history.state, "", url);
+    document.title = `tulum × ${venue.name} · ${VENUE_STICKERS_COPY[next].title}`;
+  };
   const closeUpZoom = Math.min(
     Math.max((stageWidth * 0.8) / STICKER_WIDTH_PX, 0.8),
     1.7,
@@ -115,23 +127,35 @@ export function VenueStickersPreview({
       />
       <main className="relative mx-auto grid max-w-xl gap-6 px-4 pt-5 pb-12 [grid-template-areas:'header'_'places'_'stage'_'language'_'info'] sm:px-6 lg:max-w-5xl lg:grid-cols-[minmax(0,27rem)_minmax(0,1fr)] lg:grid-rows-[auto_auto_auto_1fr] lg:gap-x-14 lg:gap-y-7 lg:pt-12 lg:[grid-template-areas:'stage_header'_'stage_places'_'stage_language'_'stage_info']">
         <header className="flex min-w-0 flex-col gap-3 [grid-area:header]">
-          <a
-            href="/guest"
-            className="flex items-center gap-2 self-start text-lg font-black"
-          >
-            <span
-              className="h-[22px] w-[26px]"
-              style={
-                {
-                  "--primary": "#a78bfa",
-                  "--background": "#0d0820",
-                } as React.CSSProperties
-              }
+          <div className="flex items-center justify-between gap-3">
+            <a
+              href="/guest"
+              className="flex items-center gap-2 text-lg font-black"
             >
-              <Logo className="size-full" />
-            </span>
-            tulum
-          </a>
+              <span
+                className="h-[22px] w-[26px]"
+                style={
+                  {
+                    "--primary": "#a78bfa",
+                    "--background": "#0d0820",
+                  } as React.CSSProperties
+                }
+              >
+                <Logo className="size-full" />
+              </span>
+              tulum
+            </a>
+            <Choice
+              label={copy.pageLanguageLabel}
+              options={STICKER_LANGUAGES.map((item) => ({
+                value: item,
+                label: item.toUpperCase(),
+              }))}
+              value={language}
+              onChange={switchLanguage}
+              compact
+            />
+          </div>
           <p className="mt-3 text-sm font-extrabold tracking-wide text-[#c4b5fd] uppercase">
             {copy.eyebrow}
           </p>
