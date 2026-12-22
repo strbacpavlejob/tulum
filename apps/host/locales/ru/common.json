@@ -1089,7 +1089,8 @@
         "size": "Размер",
         "sizes": {
           "big": "Большой: {{width}} × {{height}} мм, {{perSheet}} на A4, для дверей и стен",
-          "small": "Маленький: {{width}} × {{height}} мм, {{perSheet}} на A4, для зеркал"
+          "small": "Маленький: {{width}} × {{height}} мм, {{perSheet}} на A4, для зеркал",
+          "standard": "Стандартный: {{width}} × {{height}} мм, {{perSheet}} на A4, для дверей и зеркал"
         },
         "layout": "Макет",
         "layouts": {

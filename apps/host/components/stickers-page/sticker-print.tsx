@@ -20,13 +20,19 @@ export type StickerLayout = "sheet" | "shop";
 /** A poster prints on A4, or on A3 as the same poster, larger. */
 export type PosterLayout = "a4" | "a3";
 
-/** How an A4 sheet holds each size: in rows of 3 or one under another,
- * with the top margin that centres them on the page, and the corners. */
+/** How an A4 sheet holds each size: in rows of 3 or 2 or one under
+ * another, with the top margin that centres them on the page, and the
+ * corners. */
 const SHEETS = {
   small: {
     perSheet: 12,
     className: "auto-rows-[68mm] grid-cols-[repeat(3,60mm)] pt-[9.5mm]",
     rounded: "rounded-[3mm]",
+  },
+  standard: {
+    perSheet: 4,
+    className: "auto-rows-[110mm] grid-cols-[repeat(2,90mm)] pt-[37.5mm]",
+    rounded: "rounded-[4.5mm]",
   },
   big: {
     perSheet: 2,
@@ -37,6 +43,8 @@ const SHEETS = {
 
 /** How many stickers of a size fit on an A4 sheet. */
 export const perSheet = (size: StickerSize) => SHEETS[size].perSheet;
+/** The corners a sticker of a size is cut with. */
+export const roundedCorners = (size: StickerSize) => SHEETS[size].rounded;
 /** The print shop's bleed, in mm on every side. */
 const BLEED = 3;
 /** A3 is A4 enlarged by √2; this keeps it to A3's 420 mm. */
@@ -77,10 +85,10 @@ function PrintCopy({ page, children }: { page: string; children: ReactNode }) {
 /**
  * The stickers as the browser prints them, in order. With three languages
  * each sticker gets a row of its own: Serbian, Russian, English. Sheets
- * repeat the whole set as often as it fits in their places (12 small or
- * 2 big), so the copies keep their ratio (two mirrors to a door), and
- * leave the rest
- * blank; more stickers take more sheets. A print shop's PDF has each once.
+ * repeat the whole set as often as it fits in their places (12 small,
+ * 4 standard or 2 big), so the copies keep their ratio (two mirrors to a
+ * door), and leave the rest blank; more stickers take more sheets. A print
+ * shop's PDF has each once.
  */
 export function StickerPrint({
   stickers,

@@ -50,10 +50,14 @@ function brandPoints(venueName: string | null): number {
 }
 
 /** The sizes a sticker prints at, in mm: the design (60 × 68 mm) for
- * mirrors and tight spots, or drawn twice as big for doors and walls, seen
- * from across a bar and scanned from about 60 cm. */
+ * mirrors and tight spots, the standard 90 × 110 mm (the default) for doors
+ * and mirrors, or twice the design for doors and walls, seen from across a
+ * bar and scanned from about 60 cm. The design is drawn to each size's
+ * width; the standard one is taller, and the extra height goes above the QR
+ * code. */
 export const STICKER_SIZES = {
   small: { width: 60, height: 68 },
+  standard: { width: 90, height: 110 },
   big: { width: 120, height: 136 },
 } as const;
 
@@ -74,10 +78,11 @@ export function Sticker({
   venueId,
   bleed = 0,
   source,
-  size = "big",
+  size = "standard",
   className,
 }: StickerProps) {
   const { width, height } = STICKER_SIZES[size];
+  const zoom = width / STICKER_SIZES.small.width;
   const url = stickerUrl(code, venueId, source);
   const qr = qrCode(url.href);
 
@@ -97,10 +102,11 @@ export function Sticker({
         padding: `${bleed}mm`,
       }}
     >
-      {/* The design is drawn in its own mm, scaled to the size. */}
+      {/* The design is drawn in its own mm, scaled to the size's width, and
+          as tall as the size's shape. */}
       <div
-        className="relative flex h-[68mm] w-[60mm] flex-col p-[3.5mm]"
-        style={{ zoom: width / STICKER_SIZES.small.width }}
+        className="relative flex w-[60mm] flex-col p-[3.5mm]"
+        style={{ zoom, height: `${height / zoom}mm` }}
       >
         <div className="absolute top-[3mm] -right-[9mm] size-[38mm] bg-[radial-gradient(circle,rgba(139,92,246,0.85)_0%,rgba(0,0,0,0)_70%)]" />
         {/* A plain img loads while the printed copy is hidden on screen. */}
