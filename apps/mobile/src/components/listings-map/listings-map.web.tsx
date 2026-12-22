@@ -31,7 +31,10 @@ import {
   unmountDiv,
   setMarkerIcon,
   loadLeaflet,
-  TILE_URLS,
+  loadMapLibre,
+  baseMapLayer,
+  mapBackground,
+  MAP_MAX_ZOOM,
   INITIAL_REGION,
   ACTIVE_PIN_ZOOM,
   getMarkerIconSize,
@@ -111,7 +114,7 @@ const ListingsMap = memo(() => {
   const mapContainerRef = useRef<HTMLDivElement>(null);
   const mapInstanceRef = useRef<any>(null);
   const markersRef = useRef<any[]>([]);
-  const tileLayerRef = useRef<any>(null);
+  const baseMapRef = useRef<any>(null);
 
   // Store callbacks in refs so Leaflet click handlers see latest values
   const listingsRef = useRef(listings);
@@ -226,6 +229,7 @@ const ListingsMap = memo(() => {
       map = L.map(mapContainerRef.current, {
         zoomControl: false,
         attributionControl: false,
+        maxZoom: MAP_MAX_ZOOM,
       }).setView([INITIAL_REGION.latitude, INITIAL_REGION.longitude], 13);
 
       mapInstanceRef.current = map;
@@ -236,26 +240,27 @@ const ListingsMap = memo(() => {
       if (map) {
         map.remove();
         mapInstanceRef.current = null;
-        tileLayerRef.current = null;
+        baseMapRef.current = null;
         setMapReady(false);
       }
     };
   }, []);
 
-  /* ── Apply / swap tile layer when map is ready or theme changes ── */
+  /* ── Apply / swap the basemap when map is ready or theme changes ── */
   useEffect(() => {
-    if (!mapReady) return;
-    const L = (window as any).L;
     const map = mapInstanceRef.current;
-    if (!L || !map) return;
+    if (!mapReady || !map) return;
+    map.getContainer().style.background = mapBackground(isDark);
 
-    if (tileLayerRef.current) {
-      tileLayerRef.current.remove();
-    }
-    tileLayerRef.current = L.tileLayer(
-      isDark ? TILE_URLS.dark : TILE_URLS.light,
-      { maxZoom: 19 },
-    ).addTo(map);
+    let cancelled = false;
+    loadMapLibre().then((loaded) => {
+      if (cancelled || !loaded || mapInstanceRef.current !== map) return;
+      baseMapRef.current?.remove();
+      baseMapRef.current = baseMapLayer(isDark).addTo(map);
+    });
+    return () => {
+      cancelled = true;
+    };
   }, [isDark, mapReady]);
 
   /* ── Sync markers with listings (clustered) ──────── */

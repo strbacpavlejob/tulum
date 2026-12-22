@@ -1,7 +1,14 @@
 import React, { useEffect, useRef, useState } from "react";
 import { useColorScheme, View } from "react-native";
 import useStore from "@/store/use-store";
-import { renderToDiv, unmountDiv } from "@/components/listings-map/leaflet-web";
+import {
+  baseMapLayer,
+  loadMapLibre,
+  mapBackground,
+  MAP_MAX_ZOOM,
+  renderToDiv,
+  unmountDiv,
+} from "@/components/listings-map/leaflet-web";
 import MapMarkerIcon from "./map-marker-icon";
 
 interface MatchLocationMapProps {
@@ -10,13 +17,6 @@ interface MatchLocationMapProps {
   userLat?: number;
   userLng?: number;
 }
-
-const maptilerKey = process.env.EXPO_PUBLIC_MAPTILER_KEY ?? "";
-
-const TILE_URLS = {
-  dark: `https://api.maptiler.com/maps/dataviz-dark/{z}/{x}/{y}.png?key=${maptilerKey}`,
-  light: `https://api.maptiler.com/maps/dataviz/{z}/{x}/{y}.png?key=${maptilerKey}`,
-};
 
 let leafletReady: Promise<void> | null = null;
 
@@ -53,7 +53,7 @@ export const MatchLocationMap = ({
 
   const mapContainerRef = useRef<HTMLDivElement>(null);
   const mapInstanceRef = useRef<any>(null);
-  const tileLayerRef = useRef<any>(null);
+  const baseMapRef = useRef<any>(null);
   const [mapReady, setMapReady] = useState(false);
 
   // Rebuild map when coordinates change
@@ -74,6 +74,7 @@ export const MatchLocationMap = ({
         touchZoom: false,
         boxZoom: false,
         keyboard: false,
+        maxZoom: MAP_MAX_ZOOM,
       }).setView([venueLat, venueLng], 14);
 
       // Venue marker
@@ -130,25 +131,28 @@ export const MatchLocationMap = ({
       if (map) {
         map.remove();
         mapInstanceRef.current = null;
-        tileLayerRef.current = null;
+        baseMapRef.current = null;
         setMapReady(false);
       }
       icons.forEach((el) => unmountDiv(el));
     };
   }, [venueLat, venueLng, userLat, userLng]);
 
-  // Swap tile layer on theme change
+  // Swap the basemap on theme change
   useEffect(() => {
-    if (!mapReady) return;
-    const L = (window as any).L;
     const map = mapInstanceRef.current;
-    if (!L || !map) return;
+    if (!mapReady || !map) return;
+    map.getContainer().style.background = mapBackground(isDark);
 
-    if (tileLayerRef.current) tileLayerRef.current.remove();
-    tileLayerRef.current = L.tileLayer(
-      isDark ? TILE_URLS.dark : TILE_URLS.light,
-      { maxZoom: 19 },
-    ).addTo(map);
+    let cancelled = false;
+    loadMapLibre().then((loaded) => {
+      if (cancelled || !loaded || mapInstanceRef.current !== map) return;
+      baseMapRef.current?.remove();
+      baseMapRef.current = baseMapLayer(isDark).addTo(map);
+    });
+    return () => {
+      cancelled = true;
+    };
   }, [isDark, mapReady]);
 
   return (

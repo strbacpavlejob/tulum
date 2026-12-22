@@ -98,7 +98,12 @@ root ([conventions.md](conventions.md#folder-structure)).
   shared UI kit (react-native-reusables); keep it, even where a component is
   unused.
 - `src/components/map/`: native maps are Leaflet pages in WebViews;
-  `*.web.tsx` / `*.native.tsx` files are picked by platform.
+  `*.web.tsx` / `*.native.tsx` files are picked by platform. The web maps draw
+  their basemap with MapLibre GL in a Leaflet layer
+  (`listings-map/leaflet-web.ts`) from OpenFreeMap's OpenStreetMap tiles,
+  which need no key; `map/styles/{light,dark}.json` are Tulum's styles (from
+  OpenFreeMap's Positron and Dark, recolored to MapTiler Dataviz). The native
+  maps still load MapTiler raster tiles (`EXPO_PUBLIC_MAPTILER_KEY`).
 - `src/lib/api.ts`: the API client (all fetches). `src/lib/geo.ts`: distance
   helper. `src/lib/current-position.ts`: every position read goes through it
   (on the web, expo-location alone returns the first position again).
@@ -109,7 +114,9 @@ root ([conventions.md](conventions.md#folder-structure)).
 ## apps/host
 
 Next.js 16 (App Router), Tailwind 4, shadcn/ui, Clerk (`@clerk/nextjs`),
-i18next (`locales/{en,sr,ru}`), MapLibre maps.
+i18next (`locales/{en,sr,ru}`), MapLibre maps (CARTO's Positron and Dark
+Matter styles with water, land and road tints from OpenFreeMap's tiles,
+`lib/map-styles/`).
 
 - Public pages: `/` and `/guest`, `/host`, `/support`, privacy, terms,
   `/delete-account`, `/child-safety`. Copy lives in `lib/public-pages-copy.ts`
