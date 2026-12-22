@@ -1,4 +1,4 @@
-import { fetchActiveEvents } from "@/lib/api";
+import { fetchActiveEvents, type FetchActiveEventsParams } from "@/lib/api";
 import {
   createDefaultDateRange,
   getDateRangeBounds,
@@ -56,8 +56,6 @@ interface MyStore {
   setSettings: (settings: Settings) => void;
   setInboxUnreadCount: (count: number) => void;
   bumpInboxVersion: () => void;
-  setEvents: (events: EventSummary[]) => void;
-  setPins: (pins: EventPin[]) => void;
   setTickets: (tickets: Ticket[]) => void;
   setSelectedEventId: (id: string | null) => void;
   setSwipeableCandidatesForEvent: (
@@ -73,6 +71,11 @@ interface MyStore {
   getFilter: () => Filter;
   applyEventsFilter: () => void;
   resetEventsFilter: () => void;
+  /**
+   * Loads the events list: the city's feed, or with a filter the list it
+   * asks for. An answer that comes after a newer load's is dropped.
+   */
+  loadEvents: (params?: FetchActiveEventsParams) => Promise<void>;
   refreshEvents: (token?: string) => Promise<void>;
   updateEventFavorite: (eventId: string, isFavorite: boolean) => void;
   updateEventAttendance: (eventId: string, isAttending: boolean) => void;
@@ -80,6 +83,14 @@ interface MyStore {
   removeTicketByEventId: (eventId: string) => void;
   setCapacityDisabled: (capacityDisabled: boolean) => void;
 }
+
+// The events list's loads, numbered as they start, and the newest one whose
+// answer the list shows. An older load that answers later is dropped: when a
+// guest signed in after scanning a venue's sticker, the city's feed
+// (hooks/use-store-setup) could answer after the venue's month
+// (hooks/use-venue-focus), asked for after it, and replace it.
+let eventsLoadsStarted = 0;
+let eventsLoadShown = 0;
 
 // 3) Create the Zustand store
 const useStore = create<MyStore>((set) => ({
@@ -130,8 +141,6 @@ const useStore = create<MyStore>((set) => ({
     set({ inboxUnreadCount: Math.max(0, count) }),
   bumpInboxVersion: () =>
     set((state) => ({ inboxVersion: state.inboxVersion + 1 })),
-  setEvents: (events: EventSummary[]) => set({ events }),
-  setPins: (pins: EventPin[]) => set({ pins }),
   setTickets: (tickets: Ticket[]) => set({ tickets }),
   setSelectedEventId: (id: string | null) => set({ selectedEventId: id }),
   setSwipeableCandidatesForEvent: (
@@ -271,13 +280,20 @@ const useStore = create<MyStore>((set) => ({
     set({ filteredEvents: events, filteredPins: pins });
   },
 
-  async refreshEvents(token?: string) {
-    const { filter } = useStore.getState();
-    const fresh = await fetchActiveEvents({ filter, token });
+  async loadEvents(params?: FetchActiveEventsParams) {
+    const load = ++eventsLoadsStarted;
+    const fresh = await fetchActiveEvents(params);
+    if (load < eventsLoadShown) return;
+    eventsLoadShown = load;
     set({ events: fresh.events, pins: fresh.pins });
     // The API applies the sheet's filters but not the search text or the tag
     // chip, so filter the new list here, with the filter as it is now.
     useStore.getState().applyEventsFilter();
+  },
+
+  async refreshEvents(token?: string) {
+    const { filter, loadEvents } = useStore.getState();
+    await loadEvents({ filter, token });
   },
 
   updateEventFavorite(eventId: string, isFavorite: boolean) {
