@@ -1,8 +1,6 @@
 const lightJSON =
   "https://basemaps.cartocdn.com/gl/positron-gl-style/style.json";
 
-const maptilerKey = process.env.NEXT_PUBLIC_MAPTILER_KEY ?? "";
-
 const customLayers = [
   {
     id: "background",
@@ -70,7 +68,9 @@ export async function getNewLightMapStyle() {
       ...baseStyle.sources,
       openmaptiles: {
         type: "vector",
-        url: `https://api.maptiler.com/tiles/v3/tiles.json?key=${maptilerKey}`,
+        // OpenFreeMap: OpenMapTiles-schema tiles of OpenStreetMap, free and
+        // without a key or request quota.
+        url: "https://tiles.openfreemap.org/planet",
       },
     },
     layers: mergedLayers,

@@ -69,7 +69,7 @@ src/
   app/          routes only: every file here is a screen or a layout
   components/   shared components, plus a folder per screen or feature
     ui/         the react-native-reusables kit (keep it whole)
-    map/        Leaflet WebView maps for native
+    map/        Leaflet WebView maps for native, map styles in styles/
     profile/ matches/ inbox/ event-details/ onboarding/ …
   hooks/        app-wide hooks (use-app-theme.ts, use-chat-socket.ts)
   lib/          plain modules: the API client, i18n, helpers

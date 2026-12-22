@@ -1,4 +1,6 @@
 import { createRoot, type Root } from "react-dom/client";
+import darkStyle from "@/components/map/styles/dark.json";
+import lightStyle from "@/components/map/styles/light.json";
 import { LATITUDE_DELTA, LONGITUDE_DELTA } from "@/constants/map";
 
 const roots = new WeakMap<HTMLElement, Root>();
@@ -124,12 +126,95 @@ export function loadLeaflet(): Promise<void> {
   return leafletReady;
 }
 
-export const maptilerKey = process.env.EXPO_PUBLIC_MAPTILER_KEY ?? "";
+/* ── Basemap ─────────────────────────────────────────
+ * OpenFreeMap's vector tiles of OpenStreetMap (free, no key and no request
+ * quota), drawn by MapLibre GL in a Leaflet layer under the pins, with the
+ * styles in src/components/map/styles. */
 
-export const TILE_URLS = {
-  dark: `https://api.maptiler.com/maps/dataviz-dark/{z}/{x}/{y}.png?key=${maptilerKey}`,
-  light: `https://api.maptiler.com/maps/dataviz/{z}/{x}/{y}.png?key=${maptilerKey}`,
-};
+const MAPLIBRE_GL = "https://unpkg.com/maplibre-gl@5.24.0/dist";
+const MAPLIBRE_GL_LEAFLET =
+  "https://unpkg.com/@maplibre/maplibre-gl-leaflet@0.1.4/leaflet-maplibre-gl.js";
+
+// The highest zoom of the web maps. Set it on the map itself: the basemap
+// layer, unlike a tile layer, sets no zoom limits, and markercluster throws
+// on a map without one.
+export const MAP_MAX_ZOOM = 19;
+
+/**
+ * Whether this browser can give MapLibre a WebGL context. MapLibre throws
+ * while mounting without one, and Leaflet can't remove a layer whose mount
+ * failed, so the maps check first (same check as the host's lib/webgl.ts).
+ */
+function supportsWebGL(): boolean {
+  try {
+    const canvas = document.createElement("canvas");
+    const gl = canvas.getContext("webgl2") ?? canvas.getContext("webgl");
+    if (!gl) return false;
+    // Hand the context back: browsers allow only a few at a time.
+    gl.getExtension("WEBGL_lose_context")?.loseContext();
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+function loadScript(src: string): Promise<void> {
+  return new Promise((resolve, reject) => {
+    const script = document.createElement("script");
+    script.src = src;
+    script.onload = () => resolve();
+    script.onerror = () => reject(new Error(`Couldn't load ${src}`));
+    document.head.appendChild(script);
+  });
+}
+
+let mapLibreReady: Promise<boolean> | null = null;
+
+// Loads MapLibre GL and its Leaflet layer; call it once Leaflet is loaded.
+// Resolves false without WebGL or when a script didn't load: the map then
+// shows its pins on the style's background color.
+export function loadMapLibre(): Promise<boolean> {
+  if (mapLibreReady) return mapLibreReady;
+  mapLibreReady = (async () => {
+    if (!supportsWebGL()) return false;
+    const w = window as any;
+    if (!w.maplibregl) {
+      const link = document.createElement("link");
+      link.rel = "stylesheet";
+      link.href = `${MAPLIBRE_GL}/maplibre-gl.css`;
+      document.head.appendChild(link);
+      await loadScript(`${MAPLIBRE_GL}/maplibre-gl.js`);
+    }
+    // The adapter reads the L and maplibregl globals.
+    if (!w.L.maplibreGL) await loadScript(MAPLIBRE_GL_LEAFLET);
+    return true;
+  })().catch(() => {
+    // Let the next map try again.
+    mapLibreReady = null;
+    return false;
+  });
+  return mapLibreReady;
+}
+
+/** The light or dark style's background color. */
+export function mapBackground(isDark: boolean): string {
+  const style: any = isDark ? darkStyle : lightStyle;
+  return style.layers.find((layer: any) => layer.type === "background").paint[
+    "background-color"
+  ];
+}
+
+// The light or dark basemap as a Leaflet layer; loadMapLibre must have
+// resolved true.
+export function baseMapLayer(isDark: boolean) {
+  const L = (window as any).L;
+  return L.maplibreGL({
+    // A copy: MapLibre may change the object, and several maps share it.
+    style: structuredClone(isDark ? darkStyle : lightStyle),
+    // Phone screens go up to 3x; drawing at 2x keeps the GPU work down.
+    pixelRatio: Math.min(window.devicePixelRatio || 1, 2),
+  });
+}
 
 export const INITIAL_REGION = {
   longitude: 20.4573,
