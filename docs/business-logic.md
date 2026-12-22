@@ -96,7 +96,8 @@ one.
   admins): one code per venue (`v-{name}`, with "tulum × {venue}" and the
   capybara for its type) or per spot (`etf`), a hook in Serbian, English or
   Russian (for anywhere, hand-outs, a venue's bathroom mirror or its entrance
-  door), printed as an A4 sheet of 12 or a print shop PDF with 3 mm bleed. The
+  door), printed 90 × 110 mm by default (or 60 × 68 or 120 × 136 mm) on A4
+  sheets of 4 (12 small, 2 big) or as a print shop PDF with 3 mm bleed. The
   same page makes a notice-board poster for faculties: its own code (such as
   `etf-tabla`, so its sign-ups count apart from the stickers'), a line of its
   own (for a faculty's board, the door sticker's, or a cheeky one for exam
@@ -131,10 +132,10 @@ one.
   the venue's public sticker page, `https://tulum-app.com/venue-stickers/{venueId}`
   (`?lang=en|ru` for those messages; a switch at the top changes the page's
   and the stickers' language and keeps it in the address): its door and mirror stickers in the
-  small size, in any of the three languages, close up or at their real size
+  standard size (90 × 110 mm), in any of the three languages, close up or at their real size
   on photos of a bar's glass entrance door and its bathroom mirror
   (`public/images/venue-stickers/`; the mirror's in perspective), where a
-  magnifier shows the small sticker closer. The page's QR codes open the venue's link with
+  magnifier shows the sticker closer. The page's QR codes open the venue's link with
   `src=sticker-preview` instead of `s-{code}`, so a venue trying them isn't
   counted as a sticker's sign-up. Anyone with the link sees the venue's name
   and type (`GET /venues/:id/public`, which returns only those); search

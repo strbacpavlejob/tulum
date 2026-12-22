@@ -60,11 +60,13 @@ import {
   PosterPrint,
   StickerPrint,
   perSheet,
+  roundedCorners,
   type PosterLayout,
   type StickerLayout,
 } from "./sticker-print";
 
 const VENUE_TYPES = Object.keys(STICKER_MASCOTS) as VenueType[];
+const SIZES = Object.keys(STICKER_SIZES) as StickerSize[];
 
 /** A sticker, or a poster for a notice board. */
 type Kind = "sticker" | "poster";
@@ -122,7 +124,7 @@ export function StickerGenerator({ venues }: { venues: Venue[] }) {
   const [subline, setSubline] = useState(STICKER_HOOKS.sr[0].subline);
   const [mascot, setMascot] = useState<VenueType>("bar");
   const [layout, setLayout] = useState<StickerLayout>("sheet");
-  const [size, setSize] = useState<StickerSize>("big");
+  const [size, setSize] = useState<StickerSize>("standard");
   const [posterLayout, setPosterLayout] = useState<PosterLayout>("a4");
   const [tabs, setTabs] = useState(true);
   const copy = (key: string) => `dashboard.stickersPage.${key}`;
@@ -133,10 +135,10 @@ export function StickerGenerator({ venues }: { venues: Venue[] }) {
     pageHeight: STICKER_SIZES[size].height + 6,
     perSheet: perSheet(size),
   };
-  // The preview stays the same size on screen: a small sticker is drawn
-  // larger than its print.
+  // The preview stays as wide on screen at every size: the smaller ones are
+  // drawn larger than their print.
   const previewZoom = STICKER_SIZES.big.width / STICKER_SIZES[size].width;
-  const previewRounded = size === "big" ? "rounded-[6mm]" : "rounded-[3mm]";
+  const previewRounded = roundedCorners(size);
   const poster = kind === "poster";
 
   const validCode = STICKER_CODE.test(code);
@@ -545,7 +547,7 @@ export function StickerGenerator({ venues }: { venues: Venue[] }) {
                     <SelectValue />
                   </SelectTrigger>
                   <SelectContent>
-                    {(["big", "small"] as const).map((item) => (
+                    {SIZES.map((item) => (
                       <SelectItem key={item} value={item}>
                         {t(copy(`print.sizes.${item}`), {
                           ...STICKER_SIZES[item],
@@ -652,7 +654,7 @@ export function StickerGenerator({ venues }: { venues: Venue[] }) {
             <div
               className={cn(
                 "text-muted-foreground flex max-w-full items-center justify-center rounded-lg border border-dashed p-6 text-center text-sm",
-                poster ? "aspect-[210/297] w-[105mm]" : "h-[102mm] w-[90mm]",
+                poster ? "aspect-[210/297] w-[105mm]" : "h-[110mm] w-[90mm]",
               )}
             >
               {t(

@@ -32,7 +32,7 @@ const INSTAGRAM_DM_URL = "https://ig.me/m/tulum_app";
 
 /** CSS px in a mm, as browsers draw mm. */
 const PX_PER_MM = 96 / 25.4;
-const STICKER_WIDTH_PX = STICKER_SIZES.small.width * PX_PER_MM;
+const STICKER_WIDTH_PX = STICKER_SIZES.standard.width * PX_PER_MM;
 
 /** The stage's width before it is measured: a phone's, less the margins. */
 const FIRST_STAGE_WIDTH = 343;
@@ -62,7 +62,7 @@ function useWidth<T extends HTMLElement>() {
 }
 
 /**
- * A venue's door and mirror stickers as they will print (the small size),
+ * A venue's door and mirror stickers as they will print (the standard size),
  * in any of the three languages, close up with a QR code that scans, or
  * drawn on a door or a mirror. Phone first: Instagram opens it in its own
  * browser.
@@ -91,7 +91,7 @@ export function VenueStickersPreview({
       code={code}
       venueId={venue.id}
       source={PREVIEW_SOURCE}
-      size="small"
+      size="standard"
     />
   );
   // The page and its stickers switch together, and the address keeps the
@@ -106,7 +106,7 @@ export function VenueStickersPreview({
     document.title = `tulum × ${venue.name} · ${VENUE_STICKERS_COPY[next].title}`;
   };
   const closeUpZoom = Math.min(
-    Math.max((stageWidth * 0.8) / STICKER_WIDTH_PX, 0.8),
+    Math.max((stageWidth * 0.8) / STICKER_WIDTH_PX, 0.6),
     1.7,
   );
 

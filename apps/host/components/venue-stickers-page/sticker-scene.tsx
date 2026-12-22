@@ -8,8 +8,8 @@ export const SCENE_SIZE = { width: 864, height: 1152 } as const;
 /** CSS px in a mm, as browsers draw the sticker's mm. */
 const PX_PER_MM = 96 / 25.4;
 const STICKER_PX = {
-  width: STICKER_SIZES.small.width * PX_PER_MM,
-  height: STICKER_SIZES.small.height * PX_PER_MM,
+  width: STICKER_SIZES.standard.width * PX_PER_MM,
+  height: STICKER_SIZES.standard.height * PX_PER_MM,
 };
 
 /** The magnifier's width, as a share of the stage's. */
@@ -46,24 +46,24 @@ const SCENES: Record<VenueStickerPlace, Scene> = {
   door: {
     photo: "/images/venue-stickers/door.webp",
     corners: [
-      [508.6, 453.1],
-      [531.4, 453.1],
-      [531.4, 478.9],
-      [508.6, 478.9],
+      [497.2, 445.1],
+      [531.4, 445.1],
+      [531.4, 486.9],
+      [497.2, 486.9],
     ],
     filter: "brightness(0.74) saturate(0.95)",
-    loupe: { at: [200, 230], look: [537, 468], zoom: 4.8 },
+    loupe: { at: [200, 230], look: [532, 466], zoom: 4 },
   },
   mirror: {
     photo: "/images/venue-stickers/mirror.webp",
     corners: [
       [150.5, 448.9],
-      [194.3, 450.9],
-      [194.4, 506.9],
-      [150.6, 505.9],
+      [215.7, 451.9],
+      [215.8, 541.8],
+      [150.7, 541.1],
     ],
     filter: "brightness(0.58) saturate(0.9)",
-    loupe: { at: [200, 960], look: [165, 478], zoom: 2.8 },
+    loupe: { at: [200, 960], look: [170, 495], zoom: 2.6 },
   },
 };
 
@@ -113,9 +113,9 @@ interface StickerSceneProps {
 
 /**
  * The sticker on a photo of a bar's glass entrance door or of its bathroom
- * mirror, at its real size there. A small sticker is small on a whole door,
- * so a ring marks it and a magnifier shows it closer; the close-up view has
- * the details.
+ * mirror, at its real size there. A sticker is small on a whole door, so a
+ * ring marks it and a magnifier shows it closer; the close-up view has the
+ * details.
  */
 export function StickerScene({ place, sticker, scale }: StickerSceneProps) {
   const scene = SCENES[place];

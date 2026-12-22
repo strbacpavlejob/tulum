@@ -1087,7 +1087,8 @@
         "size": "Veličina",
         "sizes": {
           "big": "Velika: {{width}} × {{height}} mm, {{perSheet}} po A4, za vrata i zidove",
-          "small": "Mala: {{width}} × {{height}} mm, {{perSheet}} po A4, za ogledala"
+          "small": "Mala: {{width}} × {{height}} mm, {{perSheet}} po A4, za ogledala",
+          "standard": "Standardna: {{width}} × {{height}} mm, {{perSheet}} po A4, za vrata i ogledala"
         },
         "layout": "Raspored",
         "layouts": {

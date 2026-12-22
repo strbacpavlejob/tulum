@@ -1085,7 +1085,8 @@
         "size": "Size",
         "sizes": {
           "big": "Big: {{width}} × {{height}} mm, {{perSheet}} per A4, for doors and walls",
-          "small": "Small: {{width}} × {{height}} mm, {{perSheet}} per A4, for mirrors"
+          "small": "Small: {{width}} × {{height}} mm, {{perSheet}} per A4, for mirrors",
+          "standard": "Standard: {{width}} × {{height}} mm, {{perSheet}} per A4, for doors and mirrors"
         },
         "layout": "Layout",
         "layouts": {
