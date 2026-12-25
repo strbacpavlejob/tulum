@@ -1,7 +1,8 @@
-import { describe, expect, it } from '@jest/globals';
+import { afterEach, describe, expect, it } from '@jest/globals';
 import {
   calculateEffectiveLikeLimit,
   calculateRawLikeLimit,
+  likeLimitEnabled,
   MAX_LIKE_PERCENTAGE,
   normalizeLikeFilters,
 } from './like-limit';
@@ -52,5 +53,31 @@ describe('like-limit helpers', () => {
     expect(normalizeLikeFilters({ genderFilter: 'other' }).genderFilter).toBe(
       'other',
     );
+  });
+});
+
+describe('likeLimitEnabled', () => {
+  const flag = process.env.LIKE_LIMIT_ENABLED;
+
+  afterEach(() => {
+    if (flag === undefined) delete process.env.LIKE_LIMIT_ENABLED;
+    else process.env.LIKE_LIMIT_ENABLED = flag;
+  });
+
+  it('is off while LIKE_LIMIT_ENABLED is unset', () => {
+    delete process.env.LIKE_LIMIT_ENABLED;
+    expect(likeLimitEnabled()).toBe(false);
+  });
+
+  it.each([
+    ['true', true],
+    [' TRUE ', true],
+    ['1', true],
+    ['false', false],
+    ['0', false],
+    ['', false],
+  ])('reads LIKE_LIMIT_ENABLED=%p as %p', (value, enabled) => {
+    process.env.LIKE_LIMIT_ENABLED = value;
+    expect(likeLimitEnabled()).toBe(enabled);
   });
 });

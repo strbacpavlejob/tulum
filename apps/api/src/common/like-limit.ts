@@ -1,6 +1,17 @@
 export const MAX_LIKE_PERCENTAGE = 0.2;
 export const MIN_LIKE_LIMIT = 3;
 
+/**
+ * Whether a guest's likes at an event are limited (the like limit flag). It
+ * stays off until LIKE_LIMIT_ENABLED=true (or 1) is set on the API, which
+ * reads it again for every request. While it is off, every like is allowed
+ * and like_limit is null in the deck and in swipe answers.
+ */
+export function likeLimitEnabled(): boolean {
+  const value = process.env.LIKE_LIMIT_ENABLED?.trim().toLowerCase();
+  return value === 'true' || value === '1';
+}
+
 export type LikeGenderFilter = 'male' | 'female' | 'other' | 'everyone';
 
 export interface LikeFilters {

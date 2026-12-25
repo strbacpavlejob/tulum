@@ -32,12 +32,12 @@ import {
   FILTER_RELOAD_DELAY_MS,
   AGE_FILTER_MAX,
   AGE_FILTER_MIN,
-  calculateEffectiveLikeLimit,
   EligibilityState,
   SwipeCandidate,
   LikeStats,
   applyProfileFilters,
   filtersKey,
+  likeLimitFrom,
   toSwipeCandidates,
   withId,
 } from "@/components/matches/matches-model";
@@ -173,10 +173,14 @@ export default function MatchesScreen() {
     [genderFilter, ageRange.min, ageRange.max],
   );
 
-  const likesLeft = Math.max(
-    0,
-    likeStats.likeLimit - likeStats.likesUsed - pendingLikeIds.size,
-  );
+  // Null while there is no like limit.
+  const likesLeft =
+    likeStats.likeLimit === null
+      ? null
+      : Math.max(
+          0,
+          likeStats.likeLimit - likeStats.likesUsed - pendingLikeIds.size,
+        );
   const isLikeDisabled = likesLeft === 0;
 
   const liveEventId = liveTicket?.event_id;
@@ -223,9 +227,10 @@ export default function MatchesScreen() {
           typeof data.eligible_guest_count === "number"
             ? data.eligible_guest_count
             : (fallback?.eligibleGuestCount ?? prev.eligibleGuestCount);
-        const likeLimit = Math.max(
-          calculateEffectiveLikeLimit(eligibleGuestCount, likesUsed),
-          typeof data.like_limit === "number" ? data.like_limit : 0,
+        const likeLimit = likeLimitFrom(
+          data.like_limit,
+          eligibleGuestCount,
+          likesUsed,
         );
         return { likesUsed, likeLimit, eligibleGuestCount };
       });
@@ -557,13 +562,10 @@ export default function MatchesScreen() {
           ? result.eligible_guest_count
           : filteredProfiles.length;
 
-      const calculatedLikeLimit = calculateEffectiveLikeLimit(
+      const nextLikeLimit = likeLimitFrom(
+        result.like_limit,
         eligibleGuestCount,
         likesUsed,
-      );
-      const nextLikeLimit = Math.max(
-        calculatedLikeLimit,
-        typeof result.like_limit === "number" ? result.like_limit : 0,
       );
 
       setLikeStats({
@@ -572,7 +574,8 @@ export default function MatchesScreen() {
         eligibleGuestCount,
       });
 
-      reachedLimitAfterLike = likesUsed >= nextLikeLimit;
+      reachedLimitAfterLike =
+        nextLikeLimit !== null && likesUsed >= nextLikeLimit;
 
       setProfiles((prev) =>
         prev.map((candidate) =>

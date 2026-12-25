@@ -7,10 +7,12 @@ import {
 import { InboxPushService } from '../chats/inbox-push.service';
 import { parseDbTimestampMs } from '../common/db-timestamp';
 import {
+  likeLimitEnabled,
   MAX_LIKE_PERCENTAGE,
   MIN_LIKE_LIMIT,
   normalizeLikeFilters,
 } from '../common/like-limit';
+import { isMissingFunction } from '../common/missing-function';
 import { GuestSafetyService } from '../guest-safety/guest-safety.service';
 import { matchProfileDetails } from '../guests/shared-profile';
 import { SupabaseService } from '../supabase/supabase.service';
@@ -28,7 +30,8 @@ interface SwipeLimitDecision {
   allowed: boolean;
   was_already_liked: boolean;
   likes_used: number;
-  like_limit: number;
+  /** Null while the like limit is off. */
+  like_limit: number | null;
   eligible_guest_count: number;
   limit_reached: boolean;
 }
@@ -38,7 +41,8 @@ interface SwipeDecisionResult {
   match_id: number | null;
   was_already_liked: boolean;
   likes_used: number;
-  like_limit: number;
+  /** Null while the like limit is off. */
+  like_limit: number | null;
   eligible_guest_count: number;
   limit_reached: boolean;
 }
@@ -278,23 +282,36 @@ export class MatchesService {
     });
 
     // Use one DB-side atomic decision to prevent race-condition limit bypasses.
-    const rpcClient = this.db as any;
-    const { data: swipeDecisionData, error: swipeDecisionError } =
-      (await rpcClient.rpc('submit_guest_swipe_with_limit', {
-        p_swiper_user_id: userId,
-        p_swiped_user_id: otherUserId,
-        p_event_id: eventId,
-        p_liked: liked,
-        p_max_like_percentage: MAX_LIKE_PERCENTAGE,
-        p_min_like_limit: MIN_LIKE_LIMIT,
-        p_gender_filter: filters.genderFilter,
-        p_age_min: filters.ageMin,
-        p_age_max: filters.ageMax,
-        p_interest_filters: filters.selectedInterests,
-      })) as {
-        data: SwipeLimitDecision[] | SwipeLimitDecision | null;
-        error: unknown;
-      };
+    type SwipeRpcAnswer = {
+      data: SwipeLimitDecision[] | SwipeLimitDecision | null;
+      error: { code?: string } | null;
+    };
+    const rpcClient = this.db as unknown as {
+      rpc: (fn: string, params: object) => Promise<SwipeRpcAnswer>;
+    };
+    const swipeParams = {
+      p_swiper_user_id: userId,
+      p_swiped_user_id: otherUserId,
+      p_event_id: eventId,
+      p_liked: liked,
+      p_max_like_percentage: MAX_LIKE_PERCENTAGE,
+      p_min_like_limit: MIN_LIKE_LIMIT,
+      p_gender_filter: filters.genderFilter,
+      p_age_min: filters.ageMin,
+      p_age_max: filters.ageMax,
+      p_interest_filters: filters.selectedInterests,
+    };
+    let { data: swipeDecisionData, error: swipeDecisionError } =
+      await rpcClient.rpc('submit_guest_swipe_with_limit', {
+        ...swipeParams,
+        p_enforce_like_limit: likeLimitEnabled(),
+      });
+    // Until 20261225120000_optional_like_limit.sql is applied, the function
+    // has no p_enforce_like_limit and always limits likes.
+    if (swipeDecisionError && isMissingFunction(swipeDecisionError)) {
+      ({ data: swipeDecisionData, error: swipeDecisionError } =
+        await rpcClient.rpc('submit_guest_swipe_with_limit', swipeParams));
+    }
     if (swipeDecisionError) throw swipeDecisionError;
 
     const swipeDecision = (

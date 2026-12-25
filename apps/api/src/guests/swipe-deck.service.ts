@@ -1,6 +1,7 @@
 import { BadRequestException, Injectable } from '@nestjs/common';
 import {
   calculateEffectiveLikeLimit,
+  likeLimitEnabled,
   normalizeLikeFilters,
   type LikeFilters,
 } from '../common/like-limit';
@@ -202,10 +203,10 @@ export class SwipeDeckService {
         limit,
       ));
 
-    const likeLimit = calculateEffectiveLikeLimit(
-      deck.eligibleGuestCount,
-      deck.likesUsed,
-    );
+    // Null while the like limit is off.
+    const likeLimit = likeLimitEnabled()
+      ? calculateEffectiveLikeLimit(deck.eligibleGuestCount, deck.likesUsed)
+      : null;
 
     // Fetch event title + venue name
     const { data: event } = await this.db

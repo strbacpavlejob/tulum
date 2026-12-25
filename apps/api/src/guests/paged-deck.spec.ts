@@ -192,7 +192,10 @@ describe('The Matches deck, a page at a time', () => {
   });
 
   it('sends the page as the app reads it, with the counts and both cursors', async () => {
-    const deck = await guests.getSwipeableGuests(CALLER, EVENT);
+    process.env.LIKE_LIMIT_ENABLED = 'true';
+    const deck = await guests.getSwipeableGuests(CALLER, EVENT).finally(() => {
+      delete process.env.LIKE_LIMIT_ENABLED;
+    });
 
     expect(deck).toEqual({
       event_id: EVENT,
@@ -235,6 +238,13 @@ describe('The Matches deck, a page at a time', () => {
       next_cursor: CURSOR_2,
       end_cursor: CURSOR_2,
     });
+  });
+
+  it('sends no like limit while LIKE_LIMIT_ENABLED is unset', async () => {
+    delete process.env.LIKE_LIMIT_ENABLED;
+    const deck = await guests.getSwipeableGuests(CALLER, EVENT);
+
+    expect(deck).toMatchObject({ likes_used: 4, like_limit: null });
   });
 
   it('asks for 25 profiles unless told otherwise, and never more than 50', async () => {

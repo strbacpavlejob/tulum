@@ -78,7 +78,8 @@ type MatchesDeckProps = {
   onPass: (profile: Profile) => void;
   /** A like asked for with none left. */
   onLikeBlocked: () => void;
-  likesLeft: number;
+  /** Null while there is no like limit: the count is then left out. */
+  likesLeft: number | null;
   likeDisabled: boolean;
   /** The live event, for a report made from a profile here. */
   eventId: string | null;
@@ -316,9 +317,11 @@ export default function MatchesDeck({
                 disabled={!hasCards}
                 accessibilityRole="button"
                 accessibilityLabel={t("matchesLike")}
-                accessibilityHint={t("matchesLikesLeftLabel", {
-                  count: likesLeft,
-                })}
+                accessibilityHint={
+                  likesLeft === null
+                    ? undefined
+                    : t("matchesLikesLeftLabel", { count: likesLeft })
+                }
                 style={[
                   styles.actionButton,
                   styles.likeButton,
@@ -332,25 +335,29 @@ export default function MatchesDeck({
                 <Heart size={30} color="#ffffff" fill="#ffffff" />
               </Pressable>
             </Animated.View>
-            <View
-              pointerEvents="none"
-              style={[
-                styles.likesLeft,
-                {
-                  backgroundColor: theme.backgroundCard,
-                  borderColor: theme.border,
-                },
-              ]}
-            >
-              <Text
+            {likesLeft === null ? null : (
+              <View
+                pointerEvents="none"
                 style={[
-                  styles.likesLeftText,
-                  { color: likeDisabled ? theme.colorMuted : theme.colorFocus },
+                  styles.likesLeft,
+                  {
+                    backgroundColor: theme.backgroundCard,
+                    borderColor: theme.border,
+                  },
                 ]}
               >
-                {t("matchesLikesLeft", { count: likesLeft })}
-              </Text>
-            </View>
+                <Text
+                  style={[
+                    styles.likesLeftText,
+                    {
+                      color: likeDisabled ? theme.colorMuted : theme.colorFocus,
+                    },
+                  ]}
+                >
+                  {t("matchesLikesLeft", { count: likesLeft })}
+                </Text>
+              </View>
+            )}
           </View>
         </View>
       </SafeAreaView>

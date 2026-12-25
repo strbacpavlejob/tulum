@@ -3,7 +3,7 @@ import {
   ForbiddenException,
   NotFoundException,
 } from '@nestjs/common';
-import { describe, expect, it, jest } from '@jest/globals';
+import { afterEach, describe, expect, it, jest } from '@jest/globals';
 import { InboxPushService } from '../chats/inbox-push.service';
 import { GuestSafetyService } from '../guest-safety/guest-safety.service';
 import type { GuestVisibility } from '../guest-safety/guest-visibility';
@@ -287,6 +287,83 @@ describe('MatchesService submitSwipeDecision', () => {
       'submit_guest_swipe_with_limit',
       expect.objectContaining({ p_gender_filter: 'other' }),
     );
+  });
+
+  describe('the like limit flag', () => {
+    const allowedLike = {
+      data: {
+        allowed: true,
+        was_already_liked: false,
+        likes_used: 7,
+        like_limit: null,
+        eligible_guest_count: 5,
+        limit_reached: false,
+      },
+      error: null,
+    };
+
+    afterEach(() => {
+      delete process.env.LIKE_LIMIT_ENABLED;
+    });
+
+    it('asks the database not to limit likes while LIKE_LIMIT_ENABLED is unset', async () => {
+      delete process.env.LIKE_LIMIT_ENABLED;
+      const { service, rpc } = createServiceWithScript({
+        ...attendingScript(),
+        'rpc.submit_guest_swipe_with_limit': [allowedLike],
+        'guest_swipes.maybeSingle': [{ data: null, error: null }],
+      });
+
+      await expect(
+        service.submitSwipeDecision('me-user', baseSwipe),
+      ).resolves.toMatchObject({ like_limit: null, limit_reached: false });
+      expect(rpc).toHaveBeenCalledWith(
+        'submit_guest_swipe_with_limit',
+        expect.objectContaining({ p_enforce_like_limit: false }),
+      );
+    });
+
+    it('asks the database to limit likes with LIKE_LIMIT_ENABLED=true', async () => {
+      process.env.LIKE_LIMIT_ENABLED = 'true';
+      const { service, rpc } = createServiceWithScript({
+        ...attendingScript(),
+        'rpc.submit_guest_swipe_with_limit': [allowedLike],
+        'guest_swipes.maybeSingle': [{ data: null, error: null }],
+      });
+
+      await service.submitSwipeDecision('me-user', baseSwipe);
+      expect(rpc).toHaveBeenCalledWith(
+        'submit_guest_swipe_with_limit',
+        expect.objectContaining({ p_enforce_like_limit: true }),
+      );
+    });
+
+    it('calls the function without the flag until its migration is applied', async () => {
+      const { service, rpc } = createServiceWithScript({
+        ...attendingScript(),
+        'rpc.submit_guest_swipe_with_limit': [
+          {
+            data: null,
+            error: {
+              code: 'PGRST202',
+              message:
+                'Could not find the function public.submit_guest_swipe_with_limit',
+            },
+          },
+          {
+            ...allowedLike,
+            data: { ...allowedLike.data, like_limit: 4, likes_used: 2 },
+          },
+        ],
+        'guest_swipes.maybeSingle': [{ data: null, error: null }],
+      });
+
+      await expect(
+        service.submitSwipeDecision('me-user', baseSwipe),
+      ).resolves.toMatchObject({ like_limit: 4, likes_used: 2 });
+      expect(rpc).toHaveBeenCalledTimes(2);
+      expect(rpc.mock.calls[1][1]).not.toHaveProperty('p_enforce_like_limit');
+    });
   });
 
   it('returns non-match snapshot when reciprocal like does not exist', async () => {
