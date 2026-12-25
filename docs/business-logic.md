@@ -187,6 +187,11 @@ session that won.
   already used. The swipe is recorded atomically with the limit by the
   Postgres function `submit_guest_swipe_with_limit` (`MatchesService`). Self
   swipes and swipes by guests who aren't checked in at the event are refused.
+  The limit is off until `LIKE_LIMIT_ENABLED=true` is set on the API: every
+  like is then allowed, `like_limit` is null in the deck and swipe answers,
+  and the app hides the likes-left count. Likes stay final either way. Turning
+  it off needs migration `20261225120000_optional_like_limit.sql`; before
+  that is applied the function still limits likes.
 - **A match** is a like returned by the same guest at the same event. Match
   rows are canonicalized and a duplicate created at the same moment is
   recovered from. Read the `tulum-matching-reliability` skill before changing

@@ -1201,7 +1201,8 @@ export interface SwipeableResponse {
   event_venue: string;
   profiles: SwipeableProfile[];
   likes_used?: number;
-  like_limit?: number;
+  /** Null while the API's like limit is off: every like is allowed. */
+  like_limit?: number | null;
   eligible_guest_count?: number;
   /** Guests here shown to you, before the filters. */
   present_guest_count?: number;
@@ -1288,7 +1289,7 @@ export async function createMatchSwipe(
   match_id: number | null;
   was_already_liked?: boolean;
   likes_used?: number;
-  like_limit?: number;
+  like_limit?: number | null;
   eligible_guest_count?: number;
   limit_reached?: boolean;
 }> {
@@ -1342,7 +1343,7 @@ export async function createMatchSwipe(
     match_id: number | null;
     was_already_liked?: boolean;
     likes_used?: number;
-    like_limit?: number;
+    like_limit?: number | null;
     eligible_guest_count?: number;
     limit_reached?: boolean;
   }>;

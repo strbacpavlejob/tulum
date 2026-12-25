@@ -94,6 +94,22 @@ export function calculateEffectiveLikeLimit(
   );
 }
 
+/**
+ * The like limit from an API answer: null when the API says there is none,
+ * else the larger of its limit and the one counted here.
+ */
+export function likeLimitFrom(
+  apiLikeLimit: number | null | undefined,
+  eligibleGuestCount: number,
+  likesUsed: number,
+): number | null {
+  if (apiLikeLimit === null) return null;
+  return Math.max(
+    calculateEffectiveLikeLimit(eligibleGuestCount, likesUsed),
+    typeof apiLikeLimit === "number" ? apiLikeLimit : 0,
+  );
+}
+
 export type EligibilityState =
   | "checking"
   | "locked" // no ticket or event not live
@@ -133,7 +149,8 @@ export interface SwipeCandidate {
 
 export interface LikeStats {
   likesUsed: number;
-  likeLimit: number;
+  /** Null while the API's like limit is off. */
+  likeLimit: number | null;
   eligibleGuestCount: number;
 }
 
