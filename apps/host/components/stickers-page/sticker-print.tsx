@@ -3,6 +3,7 @@
 import { useSyncExternalStore, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import { cn } from "@/lib/utils";
+import { Banner, type BannerContent } from "./banner";
 import { Poster, type PosterContent } from "./poster";
 import {
   STICKER_SIZES,
@@ -144,6 +145,33 @@ export function StickerPrint({
               className={index > 0 ? "break-before-page" : undefined}
             />
           ))}
+    </PrintCopy>
+  );
+}
+
+/** A banner prints on A3, A2 or A1 paper, the A4 design enlarged. */
+export const BANNER_LAYOUTS = {
+  a3: { width: 297, height: 420 },
+  a2: { width: 420, height: 594 },
+  a1: { width: 594, height: 841 },
+} as const;
+export type BannerLayout = keyof typeof BANNER_LAYOUTS;
+
+/** The banner as the browser prints it, a page of its paper. CSS names no
+ * page size past A3, so the sizes are given in mm. */
+export function BannerPrint({
+  content,
+  layout,
+}: {
+  content: BannerContent;
+  layout: BannerLayout;
+}) {
+  const { width, height } = BANNER_LAYOUTS[layout];
+  return (
+    <PrintCopy page={`${width}mm ${height}mm`}>
+      <div style={{ zoom: width / 210 }}>
+        <Banner {...content} />
+      </div>
     </PrintCopy>
   );
 }

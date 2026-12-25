@@ -1021,7 +1021,7 @@
       "errorDescription": "Check your connection and try again."
     },
     "stickersPage": {
-      "description": "QR stickers for venues, with \"tulum × venue\", and stickers and posters for spots such as faculties and stops. Each code counts the guests it brings: whoever signs up after scanning gets the first source s- plus the code. Only Tulum admins see this page.",
+      "description": "QR stickers for venues, with \"tulum × venue\", stickers and posters for spots such as faculties and stops, and banners for a venue's special nights. Each code counts the guests it brings: whoever signs up after scanning gets the first source s- plus the code. Only Tulum admins see this page.",
       "adminOnlyTitle": "Admins only",
       "adminOnlyDescription": "Stickers list every venue on Tulum, so only Tulum admins make them.",
       "errorTitle": "The venues didn't load",
@@ -1029,7 +1029,8 @@
       "kinds": {
         "label": "What to make",
         "sticker": "Sticker",
-        "poster": "Poster"
+        "poster": "Poster",
+        "banner": "Banner"
       },
       "venue": {
         "title": "Venue",
@@ -1079,6 +1080,20 @@
           "exams": "Cheeky, for exam season"
         }
       },
+      "banner": {
+        "title": "Banner",
+        "description": "For the street in front of a venue on a special night: the code, the line, the night's badge and the capybara. The QR code joins the guest to the venue's event that's on and opens Matches.",
+        "codeHint": "One code per night, e.g. v-kst-maskenbal, so its sign-ups count apart from the venue's stickers. Guests who sign up after scanning it get the first source s- plus the code.",
+        "needsVenue": "Pick the venue: the banner joins guests to its event that's on.",
+        "event": "The night (optional)",
+        "eventPlaceholder": "Maskenbal · 31. 12.",
+        "eventHint": "On a pink badge under \"tulum × venue\". Leave it empty for a banner that fits any night.",
+        "hookUses": {
+          "tonight": "The door sticker's line, so the two go together",
+          "inside": "Who's already inside",
+          "match": "Your match might be inside"
+        }
+      },
       "print": {
         "title": "Print",
         "description": "Print straight away, or save a PDF from the print dialog.",
@@ -1099,7 +1114,13 @@
         "downloadQr": "Download the QR code (SVG)",
         "hint": "Keep the scale at 100%. The print shop's PDF has {{pageWidth}} × {{pageHeight}} mm pages; the sticker is cut at {{width}} × {{height}} mm.",
         "tabs": "Tear-off tabs with the QR code",
-        "posterHint": "Keep the scale at 100%. The poster stays 7 mm clear of the paper's edges, so any printer prints it whole. With tabs, cut between them up to the dashed line."
+        "posterHint": "Keep the scale at 100%. The poster stays 7 mm clear of the paper's edges, so any printer prints it whole. With tabs, cut between them up to the dashed line.",
+        "bannerLayouts": {
+          "a3": "A3 ({{width}} × {{height}} mm), for a copy shop",
+          "a2": "A2 ({{width}} × {{height}} mm), for an A-frame stand",
+          "a1": "A1 ({{width}} × {{height}} mm), for a big stand or a wall"
+        },
+        "bannerHint": "Print it at a print shop, at 100% scale: the colour runs to the paper's edges, which home printers leave white. The QR code takes more than half the width, to scan from a few steps away."
       },
       "preview": {
         "title": "Preview",
@@ -1107,7 +1128,9 @@
         "sheetDescription": "{{width}} × {{height}} mm each when printed. A row per sticker, one per language.",
         "empty": "Pick a venue or type a code to see the sticker.",
         "posterDescription": "A4, scaled down. A3 prints the same poster, larger.",
-        "posterEmpty": "Type a code to see the poster, e.g. etf-tabla."
+        "posterEmpty": "Type a code to see the poster, e.g. etf-tabla.",
+        "bannerDescription": "A4, scaled down. A3, A2 and A1 print the same banner, larger.",
+        "bannerEmpty": "Pick the venue to see the banner."
       }
     },
     "venuePicker": {
