@@ -1023,7 +1023,7 @@
       "errorDescription": "Proveri vezu i pokušaj ponovo."
     },
     "stickersPage": {
-      "description": "QR nalepnice za lokale, sa „tulum × lokal”, i nalepnice i plakati za mesta kao što su fakulteti i stanice. Svaki kod broji goste koje dovede: ko se prijavi posle skeniranja, dobija prvi izvor s- i kod. Ovu stranicu vide samo administratori Tuluma.",
+      "description": "QR nalepnice za lokale, sa „tulum × lokal”, nalepnice i plakati za mesta kao što su fakulteti i stanice, i baneri za posebne večeri u lokalima. Svaki kod broji goste koje dovede: ko se prijavi posle skeniranja, dobija prvi izvor s- i kod. Ovu stranicu vide samo administratori Tuluma.",
       "adminOnlyTitle": "Samo za administratore",
       "adminOnlyDescription": "Nalepnice prikazuju sve lokale na Tulumu, pa ih prave samo administratori Tuluma.",
       "errorTitle": "Lokali nisu učitani",
@@ -1031,7 +1031,8 @@
       "kinds": {
         "label": "Šta praviš",
         "sticker": "Nalepnica",
-        "poster": "Plakat"
+        "poster": "Plakat",
+        "banner": "Baner"
       },
       "venue": {
         "title": "Lokal",
@@ -1081,6 +1082,20 @@
           "exams": "Drsko, za ispitni rok"
         }
       },
+      "banner": {
+        "title": "Baner",
+        "description": "Za ulicu ispred lokala na posebno veče: kod, poruka, bedž večeri i kapibara. QR kod prijavljuje gosta na događaj koji je u toku u lokalu i otvara Mečeve.",
+        "codeHint": "Jedan kod po večeri, npr. v-kst-maskenbal, da se njegove prijave broje odvojeno od nalepnica lokala. Gosti koji se prijave posle skeniranja dobijaju prvi izvor s- i kod.",
+        "needsVenue": "Izaberi lokal: baner prijavljuje goste na njegov događaj koji je u toku.",
+        "event": "Veče (nije obavezno)",
+        "eventPlaceholder": "Maskenbal · 31. 12.",
+        "eventHint": "Na rozom bedžu ispod „tulum × lokal”. Ostavi prazno za baner koji ide uz svako veče.",
+        "hookUses": {
+          "tonight": "Isto kao na nalepnici za vrata, da idu zajedno",
+          "inside": "Ko je već unutra",
+          "match": "Tvoj meč je možda unutra"
+        }
+      },
       "print": {
         "title": "Štampa",
         "description": "Odštampaj odmah ili u dijalogu za štampu sačuvaj PDF.",
@@ -1101,7 +1116,13 @@
         "downloadQr": "Preuzmi QR kod (SVG)",
         "hint": "Ostavi razmeru na 100%. PDF za štampariju ima strane od {{pageWidth}} × {{pageHeight}} mm; nalepnica se seče na {{width}} × {{height}} mm.",
         "tabs": "Listići za otcepljivanje sa QR kodom",
-        "posterHint": "Ostavi razmeru na 100%. Plakat je 7 mm udaljen od ivica papira, pa ga svaki štampač odštampa celog. Sa listićima, iseci između njih do isprekidane linije."
+        "posterHint": "Ostavi razmeru na 100%. Plakat je 7 mm udaljen od ivica papira, pa ga svaki štampač odštampa celog. Sa listićima, iseci između njih do isprekidane linije.",
+        "bannerLayouts": {
+          "a3": "A3 ({{width}} × {{height}} mm), za kopirnicu",
+          "a2": "A2 ({{width}} × {{height}} mm), za A-stalak",
+          "a1": "A1 ({{width}} × {{height}} mm), za veliki stalak ili zid"
+        },
+        "bannerHint": "Odštampaj u štampariji, u razmeri 100%: boja ide do ivica papira, a kućni štampači ivice ostave bele. QR kod zauzima više od pola širine, da se skenira sa par koraka."
       },
       "preview": {
         "title": "Pregled",
@@ -1109,7 +1130,9 @@
         "sheetDescription": "Svaka {{width}} × {{height}} mm na papiru. Red po nalepnici, po jedna na svakom jeziku.",
         "empty": "Izaberi lokal ili upiši kod da vidiš nalepnicu.",
         "posterDescription": "A4, umanjeno. A3 je isti plakat, samo veći.",
-        "posterEmpty": "Upiši kod da vidiš plakat, npr. etf-tabla."
+        "posterEmpty": "Upiši kod da vidiš plakat, npr. etf-tabla.",
+        "bannerDescription": "A4, umanjeno. A3, A2 i A1 su isti baner, samo veći.",
+        "bannerEmpty": "Izaberi lokal da vidiš baner."
       }
     },
     "venuePicker": {

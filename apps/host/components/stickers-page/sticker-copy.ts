@@ -217,6 +217,91 @@ export const POSTER_COPY: Record<StickerLanguage, PosterCopy> = {
   },
 };
 
+/**
+ * The banner's lines, three per language, for the night itself, in front of
+ * the venue: the door sticker's, one about who's inside, and one about
+ * matching there.
+ */
+export const BANNER_HOOKS: Record<StickerLanguage, StickerHook[]> = {
+  sr: [
+    {
+      headline: "Šta ako je baš večeras?",
+      subline: "Skeniraj i upoznaj ljude oko sebe.",
+    },
+    {
+      headline: "Vidi ko je već unutra.",
+      subline: "Vidi ko je tu i svajpuj pre nego što ode.",
+    },
+    {
+      headline: "Tvoj meč je možda unutra.",
+      subline: "Saznaj za par sekundi, dok je još tu.",
+    },
+  ],
+  en: [
+    {
+      headline: "What if tonight's the night?",
+      subline: "Scan and meet the people around you.",
+    },
+    {
+      headline: "See who's already inside.",
+      subline: "See who's here and swipe before they leave.",
+    },
+    {
+      headline: "Your match might be inside.",
+      subline: "Find out in seconds, while they're still here.",
+    },
+  ],
+  ru: [
+    {
+      headline: "А что, если именно сегодня?",
+      subline: "Сканируй и знакомься с теми, кто рядом.",
+    },
+    {
+      headline: "Посмотри, кто уже внутри.",
+      subline: "Смотри, кто здесь, и свайпай, пока не ушли.",
+    },
+    {
+      headline: "Твой матч, возможно, внутри.",
+      subline: "Узнай за пару секунд, пока все ещё здесь.",
+    },
+  ],
+};
+
+/** Where each banner line fits, in BANNER_HOOKS order. */
+export const BANNER_HOOK_USES = ["tonight", "inside", "match"] as const;
+
+/**
+ * What a banner says besides its lines, in the banner's language. It never
+ * says to scan to get in or join: the door checks tickets with QR codes of
+ * its own.
+ */
+export interface BannerCopy {
+  /** See who's here, swipe, match: what the QR code leads to. */
+  steps: [string, string, string];
+  /** Under the QR code. */
+  scan: string;
+  /** Under the steps. */
+  noInstall: string;
+}
+
+export const BANNER_COPY: Record<StickerLanguage, BannerCopy> = {
+  sr: {
+    steps: ["Vidi ko je tu", "Svajpuj", "Nađi meč"],
+    scan: "Saznaj ko je još tu",
+    noInstall: "Besplatno, radi u browseru, bez instaliranja.",
+  },
+  en: {
+    steps: ["See who's here", "Swipe", "Match"],
+    scan: "See who else is here",
+    noInstall: "Free, works in your browser, nothing to install.",
+  },
+  ru: {
+    steps: ["Смотри, кто здесь", "Свайпай", "Найди матч"],
+    scan: "Узнай, кто ещё здесь",
+    noInstall: "Бесплатно, в браузере, ничего не нужно устанавливать.",
+  },
+};
+
 /** The capybaras from the Instagram posts, one per venue type. */
 export const STICKER_MASCOTS: Record<VenueType, string> = {
   bar: "/images/stickers/mascot-bar.webp",

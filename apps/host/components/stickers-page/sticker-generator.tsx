@@ -5,6 +5,7 @@ import {
   IconChalkboard,
   IconCopy,
   IconDownload,
+  IconFlag,
   IconPrinter,
   IconSticker,
 } from "@tabler/icons-react";
@@ -34,6 +35,7 @@ import { Switch } from "@/components/ui/switch";
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
 import type { Venue, VenueType } from "@/lib/types/database";
 import { cn } from "@/lib/utils";
+import { Banner } from "./banner";
 import { Poster } from "./poster";
 import { qrSvgFile } from "./qr-code";
 import {
@@ -43,6 +45,8 @@ import {
   type StickerSize,
 } from "./sticker";
 import {
+  BANNER_HOOK_USES,
+  BANNER_HOOKS,
   POSTER_HOOK_USES,
   POSTER_HOOKS,
   STICKER_CODE,
@@ -57,22 +61,27 @@ import {
   type StickerLanguage,
 } from "./sticker-copy";
 import {
+  BANNER_LAYOUTS,
+  BannerPrint,
   PosterPrint,
   StickerPrint,
   perSheet,
   roundedCorners,
+  type BannerLayout,
   type PosterLayout,
   type StickerLayout,
 } from "./sticker-print";
 
 const VENUE_TYPES = Object.keys(STICKER_MASCOTS) as VenueType[];
 const SIZES = Object.keys(STICKER_SIZES) as StickerSize[];
+const BANNER_SIZES = Object.keys(BANNER_LAYOUTS) as BannerLayout[];
 
-/** A sticker, or a poster for a notice board. */
-type Kind = "sticker" | "poster";
+/** A sticker, a poster for a notice board, or a banner for a venue's night. */
+type Kind = "sticker" | "poster" | "banner";
 const KINDS = [
   { kind: "sticker", Icon: IconSticker },
   { kind: "poster", Icon: IconChalkboard },
+  { kind: "banner", Icon: IconFlag },
 ] as const;
 const TOGGLE_ITEM =
   "data-[state=on]:border-primary data-[state=on]:bg-primary/10 data-[state=on]:text-primary px-4";
@@ -99,11 +108,12 @@ function HookLabel({
 }
 
 /**
- * Makes a venue's stickers or a spot's, or a poster for a notice board: pick
- * the venue (its code and capybara follow), then the stickers (the door's,
- * the mirror's, ...) and their languages, or the poster's language and
- * line, and print an A4 sheet of stickers or a print shop's PDF, or the
- * poster on A4 or A3. Each sticker prints in every language picked, side by
+ * Makes a venue's stickers or a spot's, a poster for a notice board, or a
+ * banner for the street in front of a venue on a special night: pick the
+ * venue (its code and capybara follow), then the stickers (the door's, the
+ * mirror's, ...) and their languages, or the poster's or banner's language
+ * and line, and print an A4 sheet of stickers or a print shop's PDF, the
+ * poster on A4 or A3, or the banner on A3 to A1. Each sticker prints in every language picked, side by
  * side. The QR code opens the web app tagged s-<code>, which becomes the
  * first source of the guests who sign up from it.
  */
@@ -112,7 +122,7 @@ export function StickerGenerator({ venues }: { venues: Venue[] }) {
   const [kind, setKind] = useState<Kind>("sticker");
   const [venue, setVenue] = useState<Venue | null>(null);
   const [code, setCode] = useState("");
-  // The poster's language and line.
+  // The poster's or banner's language and line.
   const [language, setLanguage] = useState<StickerLanguage>("sr");
   const [hook, setHook] = useState(0);
   // The stickers to print, by STICKER_HOOKS index, and their languages.
@@ -126,6 +136,9 @@ export function StickerGenerator({ venues }: { venues: Venue[] }) {
   const [layout, setLayout] = useState<StickerLayout>("sheet");
   const [size, setSize] = useState<StickerSize>("standard");
   const [posterLayout, setPosterLayout] = useState<PosterLayout>("a4");
+  const [bannerLayout, setBannerLayout] = useState<BannerLayout>("a2");
+  // The night on the banner's badge.
+  const [event, setEvent] = useState("");
   const [tabs, setTabs] = useState(true);
   const copy = (key: string) => `dashboard.stickersPage.${key}`;
   // The printed size, for the copy that names it.
@@ -140,6 +153,10 @@ export function StickerGenerator({ venues }: { venues: Venue[] }) {
   const previewZoom = STICKER_SIZES.big.width / STICKER_SIZES[size].width;
   const previewRounded = roundedCorners(size);
   const poster = kind === "poster";
+  const banner = kind === "banner";
+  // A poster and a banner have one language and one line.
+  const single = poster || banner;
+  const lineHooks = banner ? BANNER_HOOKS : POSTER_HOOKS;
 
   const validCode = STICKER_CODE.test(code);
   const link = stickerUrl(code, venue?.id).href;
@@ -149,6 +166,14 @@ export function StickerGenerator({ venues }: { venues: Venue[] }) {
     venueId: venue?.id ?? null,
   };
   const posterContent = { ...target, headline, subline, language, tabs };
+  const bannerContent = {
+    ...target,
+    headline,
+    subline,
+    language,
+    event,
+    mascot: STICKER_MASCOTS[mascot],
+  };
   // Only a single sticker in a single language takes edited lines.
   const oneSticker = stickerHooks.length === 1 && stickerLanguages.length === 1;
   // Each sticker in each language, a row per sticker and copy.
@@ -161,7 +186,9 @@ export function StickerGenerator({ venues }: { venues: Venue[] }) {
       })),
     ).flat(),
   );
-  const printable = validCode && (poster || stickers.length > 0);
+  // A banner joins guests to the venue's event, so it needs the venue.
+  const printable =
+    validCode && (poster || (banner ? venue !== null : stickers.length > 0));
 
   const pickVenue = (next: Venue | null) => {
     setVenue(next);
@@ -177,10 +204,14 @@ export function StickerGenerator({ venues }: { venues: Venue[] }) {
   };
 
   // A language or line brings its lines back, over any edits.
-  const pickHook = (nextLanguage: StickerLanguage, index: number) => {
+  const pickHook = (
+    nextLanguage: StickerLanguage,
+    index: number,
+    hooks = lineHooks,
+  ) => {
     setLanguage(nextLanguage);
     setHook(index);
-    setLines(POSTER_HOOKS[nextLanguage][index]);
+    setLines(hooks[nextLanguage][index]);
   };
 
   // Kept in STICKER_HOOKS and STICKER_LANGUAGES order, the print's order.
@@ -201,10 +232,11 @@ export function StickerGenerator({ venues }: { venues: Venue[] }) {
     }
   };
 
-  // A poster has lines of its own, for a notice board.
+  // A poster and a banner have lines of their own.
   const pickKind = (next: Kind) => {
     setKind(next);
-    if (next === "poster") pickHook(language, 0);
+    if (next === "poster") pickHook(language, 0, POSTER_HOOKS);
+    else if (next === "banner") pickHook(language, 0, BANNER_HOOKS);
     else pickStickers(stickerHooks, stickerLanguages);
   };
 
@@ -286,7 +318,9 @@ export function StickerGenerator({ venues }: { venues: Venue[] }) {
                 onChange={(event) =>
                   setCode(event.target.value.trim().toLowerCase())
                 }
-                placeholder={poster ? "etf-tabla" : "etf"}
+                placeholder={
+                  poster ? "etf-tabla" : banner ? "v-kst-maskenbal" : "etf"
+                }
                 aria-invalid={code !== "" && !validCode}
                 className="max-w-xs font-mono"
               />
@@ -299,7 +333,11 @@ export function StickerGenerator({ venues }: { venues: Venue[] }) {
                   {t(copy(`${kind}.codeHint`))}
                 </p>
               )}
-              {validCode ? (
+              {banner && !venue ? (
+                <p className="text-destructive">
+                  {t(copy("banner.needsVenue"))}
+                </p>
+              ) : validCode ? (
                 <p className="text-muted-foreground">
                   {t(copy(venue ? "sticker.venueLink" : "sticker.spotLink"))}
                 </p>
@@ -321,7 +359,7 @@ export function StickerGenerator({ venues }: { venues: Venue[] }) {
               ) : null}
             </div>
 
-            {poster ? (
+            {single ? (
               <>
                 <div className="flex flex-col gap-2">
                   <Label>{t(copy("sticker.language"))}</Label>
@@ -352,7 +390,7 @@ export function StickerGenerator({ venues }: { venues: Venue[] }) {
                     value={String(hook)}
                     onValueChange={(value) => pickHook(language, Number(value))}
                   >
-                    {POSTER_HOOKS[language].map((item, index) => (
+                    {lineHooks[language].map((item, index) => (
                       <div
                         key={item.headline}
                         className="flex items-start gap-2"
@@ -366,7 +404,11 @@ export function StickerGenerator({ venues }: { venues: Venue[] }) {
                           htmlFor={`poster-hook-${index}`}
                           headline={item.headline}
                           use={t(
-                            copy(`poster.hookUses.${POSTER_HOOK_USES[index]}`),
+                            copy(
+                              banner
+                                ? `banner.hookUses.${BANNER_HOOK_USES[index]}`
+                                : `poster.hookUses.${POSTER_HOOK_USES[index]}`,
+                            ),
                           )}
                         />
                       </div>
@@ -435,7 +477,7 @@ export function StickerGenerator({ venues }: { venues: Venue[] }) {
               </>
             )}
 
-            {poster || oneSticker ? (
+            {single || oneSticker ? (
               <div className="grid gap-4 sm:grid-cols-2">
                 <div className="flex flex-col gap-2">
                   <Label htmlFor="sticker-headline">
@@ -455,7 +497,7 @@ export function StickerGenerator({ venues }: { venues: Venue[] }) {
                   <Input
                     id="sticker-subline"
                     value={subline}
-                    maxLength={poster ? 60 : 50}
+                    maxLength={single ? 60 : 50}
                     onChange={(event) => setSubline(event.target.value)}
                   />
                 </div>
@@ -469,6 +511,23 @@ export function StickerGenerator({ venues }: { venues: Venue[] }) {
                 )}
               </p>
             )}
+
+            {banner ? (
+              <div className="flex flex-col gap-2">
+                <Label htmlFor="banner-event">{t(copy("banner.event"))}</Label>
+                <Input
+                  id="banner-event"
+                  value={event}
+                  maxLength={28}
+                  onChange={(change) => setEvent(change.target.value)}
+                  placeholder={t(copy("banner.eventPlaceholder"))}
+                  className="max-w-xs"
+                />
+                <p className="text-muted-foreground">
+                  {t(copy("banner.eventHint"))}
+                </p>
+              </div>
+            ) : null}
 
             {poster ? null : (
               <div className="flex flex-col gap-2">
@@ -502,7 +561,31 @@ export function StickerGenerator({ venues }: { venues: Venue[] }) {
             <CardDescription>{t(copy("print.description"))}</CardDescription>
           </CardHeader>
           <CardContent className="flex flex-col gap-3 text-sm">
-            {poster ? (
+            {banner ? (
+              <Select
+                value={bannerLayout}
+                onValueChange={(value) =>
+                  setBannerLayout(value as BannerLayout)
+                }
+              >
+                <SelectTrigger
+                  className="w-full max-w-md"
+                  aria-label={t(copy("print.layout"))}
+                >
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  {BANNER_SIZES.map((item) => (
+                    <SelectItem key={item} value={item}>
+                      {t(
+                        copy(`print.bannerLayouts.${item}`),
+                        BANNER_LAYOUTS[item],
+                      )}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            ) : poster ? (
               <>
                 <Select
                   value={posterLayout}
@@ -593,7 +676,16 @@ export function StickerGenerator({ venues }: { venues: Venue[] }) {
               </Button>
             </div>
             <p className="text-muted-foreground">
-              {t(copy(poster ? "print.posterHint" : "print.hint"), sizeValues)}
+              {t(
+                copy(
+                  banner
+                    ? "print.bannerHint"
+                    : poster
+                      ? "print.posterHint"
+                      : "print.hint",
+                ),
+                sizeValues,
+              )}
             </p>
           </CardContent>
         </Card>
@@ -605,24 +697,30 @@ export function StickerGenerator({ venues }: { venues: Venue[] }) {
           <CardDescription>
             {t(
               copy(
-                poster
-                  ? "preview.posterDescription"
-                  : stickers.length > 1
-                    ? "preview.sheetDescription"
-                    : "preview.description",
+                banner
+                  ? "preview.bannerDescription"
+                  : poster
+                    ? "preview.posterDescription"
+                    : stickers.length > 1
+                      ? "preview.sheetDescription"
+                      : "preview.description",
               ),
               sizeValues,
             )}
           </CardDescription>
         </CardHeader>
         <CardContent className="flex justify-center">
-          {validCode && poster ? (
+          {printable && banner ? (
+            <div className="[zoom:0.29] min-[360px]:[zoom:0.34] sm:[zoom:0.5] md:[zoom:0.45] lg:[zoom:0.4] xl:[zoom:0.5]">
+              <Banner {...bannerContent} className="shadow-lg" />
+            </div>
+          ) : validCode && poster ? (
             // Scaled to its card: on a phone, beside the sidebar, and in
             // the second column from lg.
             <div className="[zoom:0.29] min-[360px]:[zoom:0.34] sm:[zoom:0.5] md:[zoom:0.45] lg:[zoom:0.4] xl:[zoom:0.5]">
               <Poster {...posterContent} className="rounded-[2mm] shadow-lg" />
             </div>
-          ) : validCode && stickers.length === 1 ? (
+          ) : validCode && !banner && stickers.length === 1 ? (
             <div className="[zoom:0.5] min-[360px]:[zoom:0.6] sm:[zoom:0.75]">
               <div style={{ zoom: previewZoom }}>
                 <Sticker
@@ -632,7 +730,7 @@ export function StickerGenerator({ venues }: { venues: Venue[] }) {
                 />
               </div>
             </div>
-          ) : validCode && stickers.length > 1 ? (
+          ) : validCode && !banner && stickers.length > 1 ? (
             // Three across fits a phone at this size.
             <div
               className="grid gap-[4mm] [zoom:0.19] min-[360px]:[zoom:0.21] sm:[zoom:0.3] lg:[zoom:0.25] xl:[zoom:0.3]"
@@ -654,16 +752,18 @@ export function StickerGenerator({ venues }: { venues: Venue[] }) {
             <div
               className={cn(
                 "text-muted-foreground flex max-w-full items-center justify-center rounded-lg border border-dashed p-6 text-center text-sm",
-                poster ? "aspect-[210/297] w-[105mm]" : "h-[110mm] w-[90mm]",
+                single ? "aspect-[210/297] w-[105mm]" : "h-[110mm] w-[90mm]",
               )}
             >
               {t(
                 copy(
-                  poster
-                    ? "preview.posterEmpty"
-                    : validCode
-                      ? "sticker.pickOne"
-                      : "preview.empty",
+                  banner
+                    ? "preview.bannerEmpty"
+                    : poster
+                      ? "preview.posterEmpty"
+                      : validCode
+                        ? "sticker.pickOne"
+                        : "preview.empty",
                 ),
               )}
             </div>
@@ -671,7 +771,9 @@ export function StickerGenerator({ venues }: { venues: Venue[] }) {
         </CardContent>
       </Card>
 
-      {validCode && poster ? (
+      {printable && banner ? (
+        <BannerPrint content={bannerContent} layout={bannerLayout} />
+      ) : validCode && poster ? (
         <PosterPrint content={posterContent} layout={posterLayout} />
       ) : printable ? (
         <StickerPrint stickers={stickers} layout={layout} size={size} />
