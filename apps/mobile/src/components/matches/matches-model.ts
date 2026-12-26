@@ -16,7 +16,7 @@ export const LOCATION_POLL_INTERVAL_MS = 5_000;
 /** How often (ms) the locked screen checks again for a ticket whose event is live */
 export const LOCKED_RECHECK_INTERVAL_MS = 30_000;
 
-/** How often (ms) the deck's counts are checked again while it is open */
+/** How often (ms) the deck is checked again while it is shown */
 export const PROFILE_REFRESH_INTERVAL_MS = 30_000;
 
 /** Profiles in a page of the deck */

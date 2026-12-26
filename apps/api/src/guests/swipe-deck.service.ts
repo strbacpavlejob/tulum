@@ -13,11 +13,15 @@ import { deckProfileDetails } from './shared-profile';
 
 const GUESTS_TABLE = 'guests';
 const GUEST_SWIPES_TABLE = 'guest_swipes';
-// supabase/migrations/20261111210742_paged_swipe_deck_and_guest_list.sql
+// supabase/migrations/20261111210742_paged_swipe_deck_and_guest_list.sql, its
+// order since 20261226102916_swipe_deck_late_arrivals_last.sql
 const SWIPE_DECK_FUNCTION = 'get_swipe_deck';
 /** Profiles in a page of the deck when the request names no limit. */
 export const DECK_PAGE_SIZE = 25;
-/** A deck cursor: a guest's 12-digit arrival wave, then 32 hex digits. */
+/**
+ * A deck cursor: 12 digits, a guest's arrival wave (or, for a guest who came
+ * after the caller, their arrival time), then 32 hex digits.
+ */
 const DECK_CURSOR = /^\d{12}[0-9a-f]{32}$/;
 
 /** A guest on the Matches deck, as the app gets them. */
