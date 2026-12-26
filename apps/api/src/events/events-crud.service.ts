@@ -1,4 +1,5 @@
 import {
+  BadRequestException,
   ForbiddenException,
   Injectable,
   NotFoundException,
@@ -11,6 +12,28 @@ import { SupabaseService } from '../supabase/supabase.service';
 
 const EVENTS_TABLE = 'events';
 const MAX_FILE_SIZE = 5 * 1024 * 1024;
+
+/**
+ * A multipart body (the dashboard sends one with a picture) carries tags as a
+ * JSON string; Postgres refuses it for the text[] column with "malformed array
+ * literal", which failed every picture upload for an event with tags.
+ */
+function withTagsArray(fields: Record<string, unknown>) {
+  if (typeof fields.tags !== 'string') return fields;
+  let tags: unknown;
+  try {
+    tags = JSON.parse(fields.tags);
+  } catch {
+    tags = null;
+  }
+  if (
+    !Array.isArray(tags) ||
+    !tags.every((tag): tag is string => typeof tag === 'string')
+  ) {
+    throw new BadRequestException('tags must be a list of strings');
+  }
+  return { ...fields, tags };
+}
 
 /** The host dashboard's event routes: a host's own events and their images. */
 @Injectable()
@@ -64,6 +87,7 @@ export class EventsCrudService {
     eventData: Record<string, unknown>,
     imageFile?: Express.Multer.File,
   ) {
+    eventData = withTagsArray(eventData);
     const venueId = eventData.venue_id as string;
     await this.assertVenueOwnership(venueId, userId);
 
@@ -94,6 +118,7 @@ export class EventsCrudService {
     updates: Record<string, unknown>,
     imageFile?: Express.Multer.File,
   ) {
+    updates = withTagsArray(updates);
     const event = await this.assertEventOwnership(eventId, userId);
 
     if (imageFile) {

@@ -167,6 +167,20 @@ describe('EventsCrudService raw event routes (host dashboard)', () => {
     );
   });
 
+  it('PATCH /events/:id saves tags sent as a JSON string with a picture', async () => {
+    await expect(
+      service.updateEvent(EVENT_ID, HOST, {
+        title: 'Pat Todd (live)',
+        tags: '["Rock","Zappa Baza"]',
+      }),
+    ).resolves.toEqual(
+      expect.objectContaining({ tags: ['Rock', 'Zappa Baza'] }),
+    );
+    await expect(
+      service.updateEvent(EVENT_ID, HOST, { tags: 'Rock, Zappa Baza' }),
+    ).rejects.toBeInstanceOf(BadRequestException);
+  });
+
   it('PATCH /events/:id returns start and end as UTC instants', async () => {
     await expect(
       service.updateEvent(EVENT_ID, HOST, { title: 'Pat Todd (live)' }),
