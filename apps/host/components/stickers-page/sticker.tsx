@@ -1,14 +1,22 @@
-import { Nunito } from "next/font/google";
+import "@fontsource/nunito/latin-700.css";
+import "@fontsource/nunito/latin-800.css";
+import "@fontsource/nunito/latin-900.css";
+import "@fontsource/nunito/latin-ext-700.css";
+import "@fontsource/nunito/latin-ext-800.css";
+import "@fontsource/nunito/latin-ext-900.css";
+import "@fontsource/nunito/cyrillic-700.css";
+import "@fontsource/nunito/cyrillic-800.css";
+import "@fontsource/nunito/cyrillic-900.css";
 import Logo from "@/components/common/logo";
 import { cn } from "@/lib/utils";
 import { qrCode } from "./qr-code";
 import { stickerUrl } from "./sticker-copy";
 
 // The Instagram posts' typeface, with the letters Serbian and Russian need.
-export const nunito = Nunito({
-  subsets: ["latin", "latin-ext", "cyrillic"],
-  weight: ["700", "800", "900"],
-});
+// Bundled from @fontsource rather than next/font/google: that one downloads
+// the font while building, and a Vercel build failed when Google answered
+// with font URLs Turbopack can't read (fonts.gstatic.com/l/font?kit=…&skey=…).
+export const nunito = { className: "[font-family:Nunito,sans-serif]" };
 
 export interface StickerContent {
   headline: string;

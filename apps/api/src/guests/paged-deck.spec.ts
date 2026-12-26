@@ -16,6 +16,7 @@ const BOJAN = 'user_bojan';
 const EVENT = '6b7f3c1e-2a4d-4e8f-9b0a-1c2d3e4f5a6b';
 const CURSOR_1 = '0000029961905018c607b5549297fa253ad0f23e4ab5';
 const CURSOR_2 = '000002996190e61e7bac57198c70119b156802ab041b';
+const ARRIVED_LATER = '179771412345e61e7bac57198c70119b156802ab041b';
 const MISSING_FUNCTION = {
   code: 'PGRST202',
   message: 'Could not find the function public.get_swipe_deck',
@@ -274,6 +275,16 @@ describe('The Matches deck, a page at a time', () => {
       ).rejects.toBeInstanceOf(BadRequestException);
     }
     expect(rpcCalls).toEqual([]);
+  });
+
+  it('takes the cursor of a guest who checked in after the caller, which starts with their arrival time', async () => {
+    // get_swipe_deck puts guests who came after the caller in arrival order,
+    // keyed by the hundredth of a second they checked in.
+    await guests.getSwipeableGuests(CALLER, EVENT, undefined, {
+      cursor: ARRIVED_LATER,
+    });
+
+    expect(rpcCalls.map((call) => call.args.p_cursor)).toEqual([ARRIVED_LATER]);
   });
 
   it('gives a hidden caller nobody, without asking for the deck', async () => {

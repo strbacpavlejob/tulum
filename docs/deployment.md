@@ -60,6 +60,14 @@ review and check before merging.
   the migration is missing. Turn the filter on from that page (or by SQL, see
   the migration) only once enough venues are classified: venues still
   UNKNOWN drop out unless "include unknown" is on.
+- **Matches deck order**: apply
+  `migrations/20261226102916_swipe_deck_late_arrivals_last.sql`. It replaces
+  `get_swipe_deck` with the same signature, so the API and the apps need no
+  change and work before and after it. Until it is applied, a guest who
+  checks in during the same 10-minute wave as the last guest a viewer has
+  loaded can stay off that viewer's deck until it loads again from the start
+  (a filter change or an app restart). To roll back, run `get_swipe_deck`
+  from `20261111210742_paged_swipe_deck_and_guest_list.sql` again.
 - **Edge functions** `create-user` and `delete-user` (Clerk webhooks) live in
   `apps/host/supabase/functions` and are deployed by a maintainer with the
   Supabase CLI (`pnpm exec supabase functions deploy <name>`, the CLI is a root

@@ -37,5 +37,5 @@ Treat the repository's current behavior and API shapes as the contract. Do not i
    pnpm --filter tulum-api exec jest --runInBand src/common/like-limit.spec.ts src/matches/matches.service.spec.ts
    ```
 
-   Run `pnpm --filter tulum-api test:e2e` when controller wiring, request validation, or HTTP behavior changes. For SQL changes, also verify the migration/function behavior against the project's available Supabase test setup; Jest mocks alone do not prove database semantics.
+   Run `pnpm --filter tulum-api test:e2e` when controller wiring, request validation, or HTTP behavior changes. For SQL changes, also prove the function on a real database with `pnpm --filter tulum-api test:sql` (a throwaway Postgres in Docker; add cases to `apps/api/supabase/tests/*.test.sql`, such as `swipe-deck.test.sql` for the deck's order and late arrivals); Jest mocks alone do not prove database semantics.
 5. Check the mobile/API contract and relevant lint/build commands when the client flow changes. Report checks that could not be run rather than treating them as passed.

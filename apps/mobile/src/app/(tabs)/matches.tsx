@@ -21,8 +21,9 @@ import type { GenderFilter } from "@/types/user";
 import { useAuth } from "@clerk/expo";
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { AppState } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
-import { useRouter } from "expo-router";
+import { useFocusEffect, useRouter } from "expo-router";
 import { toast } from "sonner-native";
 import useStore from "@/store/use-store";
 import {
@@ -108,13 +109,12 @@ export default function MatchesScreen() {
     null,
   );
   // The deck loads a page at a time: more follow while hasMoreProfiles, from
-  // deckCursorRef, where the loaded deck ends.
+  // deckCursorRef, where the loaded deck ends. Guests who check in later come
+  // after that end too: the API orders them by when they arrived, after the
+  // guests who were here before you.
   const [hasMoreProfiles, setHasMoreProfiles] = useState(false);
   const hasMoreProfilesRef = useRef(false);
   const deckCursorRef = useRef<string | null>(null);
-  // The eligible count when the end of the deck loaded. Another count later
-  // means guests came or went, so the deck asks again from its end.
-  const endEligibleCountRef = useRef<number | null>(null);
   // Each full load replaces the deck: a page asked for before it is dropped.
   const deckGenerationRef = useRef(0);
   const loadingMoreRef = useRef(false);
@@ -302,9 +302,6 @@ export default function MatchesScreen() {
       pagedDeckRef.current = data.end_cursor != null;
       deckCursorRef.current = data.end_cursor ?? null;
       setMoreProfiles(Boolean(data.next_cursor));
-      endEligibleCountRef.current = data.next_cursor
-        ? null
-        : (data.eligible_guest_count ?? null);
 
       const nextFiltered = applyProfileFilters(
         nextProfiles,
@@ -333,7 +330,8 @@ export default function MatchesScreen() {
     checkInPositionRef,
   ]);
 
-  // The next page, after the end of the loaded deck.
+  // The next page, after the end of the loaded deck. Once the whole deck is
+  // loaded, the refresh asks the same way for guests who checked in since.
   const loadMoreProfiles = useCallback(async () => {
     const cursor = deckCursorRef.current;
     if (!userId || loadingMoreRef.current || loadingProfilesRef.current) {
@@ -365,14 +363,12 @@ export default function MatchesScreen() {
       );
       setProfiles((prev) => {
         const loadedIds = new Set(prev.map((c) => c.profile.id));
-        return [...prev, ...page.filter((c) => !loadedIds.has(c.profile.id))];
+        const added = page.filter((c) => !loadedIds.has(c.profile.id));
+        return added.length > 0 ? [...prev, ...added] : prev;
       });
       setSelfHidden(data.visibility === "hidden");
       deckCursorRef.current = data.end_cursor ?? cursor;
       setMoreProfiles(Boolean(data.next_cursor));
-      endEligibleCountRef.current = data.next_cursor
-        ? null
-        : (data.eligible_guest_count ?? null);
       syncDeckCounts(data, requestedFilters);
     } catch {
       // Tried again at the next swipe, or the next refresh.
@@ -381,15 +377,21 @@ export default function MatchesScreen() {
     }
   }, [userId, liveEventId, currentFilters, syncDeckCounts, setMoreProfiles]);
 
-  // Every PROFILE_REFRESH_INTERVAL_MS: the counts. The deck itself loads
+  // Every PROFILE_REFRESH_INTERVAL_MS while the tab is shown. The deck loads
   // again only while it is empty, so a deck you are going through isn't
-  // replaced; guests who check in later come from its end (see below).
+  // replaced. Once it is loaded to its end, the refresh asks from there for
+  // guests who checked in since, and gets the counts with them. Before that,
+  // it reads the counts alone; the pages still to come bring the rest.
   const refreshDeck = useCallback(async () => {
     if (!userId || loadingProfilesRef.current || loadingMoreRef.current) {
       return;
     }
     if (filteredProfilesRef.current.length === 0 || !pagedDeckRef.current) {
       await loadProfiles();
+      return;
+    }
+    if (!hasMoreProfilesRef.current && deckCursorRef.current) {
+      await loadMoreProfiles();
       return;
     }
     const generation = deckGenerationRef.current;
@@ -407,22 +409,11 @@ export default function MatchesScreen() {
 
       setSelfHidden(data.visibility === "hidden");
       syncDeckCounts(data, requestedFilters);
-      // At the end of the deck, a new count means guests came or went: ask
-      // again from the end, once the deck is near it.
-      const eligibleGuestCount = data.eligible_guest_count;
+      // A page that failed to load while the deck ran short.
       if (
-        !hasMoreProfilesRef.current &&
-        deckCursorRef.current &&
-        typeof eligibleGuestCount === "number" &&
-        eligibleGuestCount !== endEligibleCountRef.current
-      ) {
-        endEligibleCountRef.current = eligibleGuestCount;
-        setMoreProfiles(true);
-      } else if (
         hasMoreProfilesRef.current &&
         deckLengthRef.current <= DECK_PREFETCH_CARDS
       ) {
-        // A page that failed to load while the deck ran short.
         void loadMoreProfiles();
       }
     } catch {
@@ -433,7 +424,6 @@ export default function MatchesScreen() {
     liveEventId,
     currentFilters,
     syncDeckCounts,
-    setMoreProfiles,
     loadProfiles,
     loadMoreProfiles,
   ]);
@@ -474,13 +464,29 @@ export default function MatchesScreen() {
     loadMoreProfiles,
   ]);
 
-  useEffect(() => {
-    if (eligibility !== "eligible") return;
-    const id = setInterval(() => {
+  // The refresh runs while the tab is shown and the app is in front, and at
+  // once on coming back to either, so guests who checked in meanwhile are
+  // there without waiting for the next round. The tab stays mounted behind
+  // the others, which is why it stops while another one is shown.
+  useFocusEffect(
+    useCallback(() => {
+      if (eligibility !== "eligible") return;
       void refreshDeck();
-    }, PROFILE_REFRESH_INTERVAL_MS);
-    return () => clearInterval(id);
-  }, [eligibility, refreshDeck]);
+      const id = setInterval(() => {
+        if (AppState.currentState === "active") void refreshDeck();
+      }, PROFILE_REFRESH_INTERVAL_MS);
+      const appStateSubscription = AppState.addEventListener(
+        "change",
+        (state) => {
+          if (state === "active") void refreshDeck();
+        },
+      );
+      return () => {
+        clearInterval(id);
+        appStateSubscription.remove();
+      };
+    }, [eligibility, refreshDeck]),
+  );
 
   // ── Swipe handlers ─────────────────────────────────────────────────────────
   // The guest is gone for you: you blocked or reported them, or they are no

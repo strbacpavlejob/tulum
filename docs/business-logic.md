@@ -178,6 +178,18 @@ session that won.
 - Shows the other guests checked in at the same event, filtered by the
   caller's gender choice and age range (`SwipeDeckService`, Postgres function
   `get_swipe_deck`). It is paged: 25 profiles per page by default, with a cursor.
+- **Order, and guests who arrive later.** Guests who were already there when
+  you checked in (up to a minute before) come first, shuffled per viewer
+  within the 10-minute wave in which they checked in, so early arrivals
+  aren't on top of every deck. Everyone who checks in after you follows in
+  the order they arrive, and so does a guest shown only to guests they liked,
+  from when they like you. A guest who arrives later therefore always comes
+  after the part of the deck you have loaded, and the app picks them up by
+  asking for what follows it: every 30 seconds while the Matches tab is shown and the app is in
+  front, and at once when you come back to either (`matches.tsx`). The order
+  is migration `20261226102916_swipe_deck_late_arrivals_last.sql`; in the
+  older one, a guest checking in during the same wave as the last guest you
+  had loaded could stay off your deck.
 - **Visibility** (`guest-safety/guest-visibility.ts`): `everyone` (every guest
   going), `liked` (only guests you liked at that event) or `hidden` (nobody;
   Matches is paused for you). A block hides two guests from each other
