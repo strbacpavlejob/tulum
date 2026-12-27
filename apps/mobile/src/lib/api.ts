@@ -182,6 +182,26 @@ export async function fetchAppConfig(): Promise<{
   return { capacityDisabled: body.capacity_disabled !== false };
 }
 
+/**
+ * POST /sticker-scans: a QR code opened the web app. Public; with a token
+ * the scan is kept with the signed-in guest.
+ */
+export async function sendStickerScan(
+  scan: { src: string; path?: string; visitor_id?: string; platform?: string },
+  token?: string | null,
+): Promise<void> {
+  const response = await fetch(`${TULUM_API_URL}/sticker-scans`, {
+    method: "POST",
+    headers: token
+      ? authHeaders(token)
+      : { "Content-Type": "application/json" },
+    body: JSON.stringify(scan),
+  });
+  if (!response.ok) {
+    throw new Error(`Failed to send the scan: ${response.status}`);
+  }
+}
+
 export interface FetchActiveEventsParams {
   filter?: Partial<Filter>;
   token?: string;

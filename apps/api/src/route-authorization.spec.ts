@@ -46,6 +46,8 @@ import { InstagramVenueScraperService } from './instagram/instagram-venue-scrape
 import { MatchesController } from './matches/matches.controller';
 import { MatchesService } from './matches/matches.service';
 import { AttributionService } from './retention/attribution.service';
+import { StickerScansController } from './retention/sticker-scans.controller';
+import { StickerScansService } from './retention/sticker-scans.service';
 import { SettingsController } from './settings/settings.controller';
 import { SettingsService } from './settings/settings.service';
 import { StatisticsController } from './statistics/statistics.controller';
@@ -104,6 +106,7 @@ const usersService = {
   getMyProfile: jest.fn((userId: string) => Promise.resolve({ id: userId })),
   updateMyProfile: jest.fn((userId: string) => Promise.resolve({ id: userId })),
 };
+const stickerScansService = { record: resolved(undefined) };
 const accountDeletionService = { deleteAccount: resolved(undefined) };
 const ticketsService = {
   getTicketById: resolved<Record<string, unknown> | null>(null),
@@ -252,6 +255,7 @@ describe('Route authorization (BUG-004)', () => {
         InstagramStoriesController,
         InstagramNewYearController,
         SocialVideosController,
+        StickerScansController,
       ],
       providers: [
         { provide: APP_GUARD, useValue: clerkGuard },
@@ -289,6 +293,7 @@ describe('Route authorization (BUG-004)', () => {
         { provide: InstagramStoriesService, useValue: instagramStoriesService },
         { provide: InstagramNewYearService, useValue: instagramNewYearService },
         { provide: SocialVideosService, useValue: socialVideosService },
+        { provide: StickerScansService, useValue: stickerScansService },
       ],
     }).compile();
 
@@ -405,6 +410,30 @@ describe('Route authorization (BUG-004)', () => {
       await http().get(`/venues/${EVENT_ID}/public`).expect(200);
       expect(venuesService.getPublicVenue).toHaveBeenCalledWith(EVENT_ID);
       await http().get(`/venues/${EVENT_ID}`).expect(401);
+    });
+
+    it('POST /sticker-scans answers without a token, and keeps the scan with a signed-in caller', async () => {
+      await http()
+        .post('/sticker-scans')
+        .send({ src: 's-etf', path: '/', user_id: OTHER })
+        .expect(204);
+      expect(stickerScansService.record).toHaveBeenLastCalledWith(
+        { src: 's-etf', path: '/' },
+        undefined,
+      );
+
+      await http()
+        .post('/sticker-scans')
+        .set(AS_CALLER)
+        .send({ src: 's-fon' })
+        .expect(204);
+      expect(stickerScansService.record).toHaveBeenLastCalledWith(
+        { src: 's-fon' },
+        CALLER,
+      );
+
+      await http().post('/sticker-scans').send({ src: '<script>' }).expect(400);
+      expect(stickerScansService.record).toHaveBeenCalledTimes(2);
     });
 
     it('public event routes still answer with an invalid token', async () => {
