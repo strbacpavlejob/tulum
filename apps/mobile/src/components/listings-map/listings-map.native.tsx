@@ -32,6 +32,8 @@ import { DiscoverCard } from "../discover-card";
 import LoadingIndicator from "../loading-indicator";
 import SearchBox from "../search-box";
 import { VenueFocusChip } from "./venue-focus-chip";
+import { LocateButton } from "./locate-button";
+import { nearestEventIndex, useUserPosition } from "./use-user-position";
 import { Skeleton } from "../ui/skeleton";
 
 const CARD_WIDTH = 300;
@@ -110,6 +112,8 @@ const ListingsMap = memo(() => {
     latest.current = { selectedIndex, selectedVenueId };
   });
   const hasFirstSelection = useRef(false);
+  const { position, locating, locate } = useUserPosition();
+  const centeredOnNearest = useRef(false);
 
   const flyTo = useCallback((lat: number, lng: number) => {
     mapRef.current?.send({
@@ -210,6 +214,40 @@ const ListingsMap = memo(() => {
     }
     flyTo(selectedLat as number, selectedLng as number);
   }, [mapGeneration, selectedVenueId, selectedLat, selectedLng, flyTo]);
+
+  useEffect(() => {
+    if (mapGeneration === 0) return;
+    mapRef.current?.send({
+      type: "setUserPosition",
+      lat: position?.lat ?? null,
+      lng: position?.lng ?? null,
+    });
+  }, [mapGeneration, position]);
+
+  // Once the position and the events are known, the map opens on the
+  // nearest event instead of the city overview.
+  useEffect(() => {
+    if (centeredOnNearest.current || mapGeneration === 0 || !position) return;
+    if (!listings?.length) return;
+    const index = nearestEventIndex(listings, position);
+    if (index === null) return;
+    centeredOnNearest.current = true;
+    // The selection effect would skip its first fly: this one is wanted.
+    hasFirstSelection.current = true;
+    const { latitude, longitude } = listings[index].location;
+    flyTo(latitude, longitude);
+    setSelectedIndex(index);
+    setSelectedEventId(listings[index].id);
+    // The cards may mount in this same render.
+    requestAnimationFrame(() =>
+      flatListRef.current?.scrollToIndex({ index, animated: false }),
+    );
+  }, [mapGeneration, position, listings, flyTo, setSelectedEventId]);
+
+  const onLocatePress = useCallback(async () => {
+    const next = await locate();
+    if (next) flyTo(next.lat, next.lng);
+  }, [locate, flyTo]);
 
   const renderItem = useCallback(
     ({ item, index }: { item: EventSummary; index: number }) => (
@@ -342,6 +380,9 @@ const ListingsMap = memo(() => {
         className="absolute bottom-0 left-0 right-0"
         pointerEvents="box-none"
       >
+        {mapGeneration > 0 && (
+          <LocateButton locating={locating} onPress={onLocatePress} />
+        )}
         <LinearGradient
           colors={["transparent", theme.background075, theme.background]}
           style={{ paddingBottom: insets.bottom + 4, paddingTop: 48 }}
