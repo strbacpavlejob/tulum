@@ -340,6 +340,7 @@ const resources = {
 
       // Map / Search
       searchEvents: "Search events...",
+      showMyLocation: "Show my location",
       noEventsMatchSearch: "No events match your search.",
       venueFocusThisVenue: "This venue",
       venueFocusClear: "Show all events",
@@ -945,6 +946,7 @@ const resources = {
 
       // Map / Search
       searchEvents: "Traži događaje...",
+      showMyLocation: "Prikaži moju lokaciju",
       noEventsMatchSearch: "Nijedan događaj ne odgovara tvojoj pretrazi.",
       venueFocusThisVenue: "Ovaj lokal",
       venueFocusClear: "Prikaži sve događaje",
@@ -1548,6 +1550,7 @@ const resources = {
 
       // Map / Search
       searchEvents: "Поиск мероприятий...",
+      showMyLocation: "Показать моё местоположение",
       noEventsMatchSearch: "Ни одно событие не соответствует вашему запросу.",
       venueFocusThisVenue: "Это заведение",
       venueFocusClear: "Показать все события",

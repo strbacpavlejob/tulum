@@ -23,6 +23,13 @@ import MapClusterIcon from "../map-cluster-icon";
 import MapMarkerIcon from "../map-marker-icon";
 import SearchBox from "../search-box";
 import { VenueFocusChip } from "./venue-focus-chip";
+import { LocateButton } from "./locate-button";
+import {
+  nearestEventIndex,
+  USER_DOT_HTML,
+  USER_DOT_SIZE,
+  useUserPosition,
+} from "./use-user-position";
 import { Skeleton } from "../ui/skeleton";
 import LoadingIndicator from "../loading-indicator";
 import {
@@ -89,6 +96,8 @@ const ListingsMap = memo(() => {
   const hasFirstSelectionRef = useRef(false);
   const [mapReady, setMapReady] = useState(false);
   const prevSelectedIndexRef = useRef<number | null>(0);
+  const { position, locating, locate } = useUserPosition();
+  const centeredOnNearestRef = useRef(false);
 
   // The chosen chip is the filter's tag, so Reset and Apply keep it right.
   const activeTag = filter.tags?.[0] ?? "All";
@@ -439,6 +448,56 @@ const ListingsMap = memo(() => {
     });
   }, [selectedIndex, listings]);
 
+  /* ── The guest's position as a dot above the pins ── */
+  useEffect(() => {
+    const L = (window as any).L;
+    const map = mapInstanceRef.current;
+    if (!L || !map || !position) return;
+    const marker = L.marker([position.lat, position.lng], {
+      icon: L.divIcon({
+        html: USER_DOT_HTML,
+        className: "",
+        iconSize: [USER_DOT_SIZE, USER_DOT_SIZE],
+        iconAnchor: [USER_DOT_SIZE / 2, USER_DOT_SIZE / 2],
+      }),
+      interactive: false,
+      keyboard: false,
+      zIndexOffset: 1000,
+    }).addTo(map);
+    return () => {
+      marker.remove();
+    };
+  }, [position, mapReady]);
+
+  /* ── Once the position and the events are known, open on the nearest ── */
+  useEffect(() => {
+    if (centeredOnNearestRef.current || !mapReady || !position) return;
+    if (!listings?.length) return;
+    const index = nearestEventIndex(listings, position);
+    if (index === null) return;
+    centeredOnNearestRef.current = true;
+    // The selection effect would skip its first fly: this one is wanted.
+    hasFirstSelectionRef.current = true;
+    const { latitude, longitude } = listings[index].location;
+    mapInstanceRef.current?.flyTo([latitude, longitude], ACTIVE_PIN_ZOOM, {
+      duration: 0.35,
+    });
+    setSelectedIndex(index);
+    setSelectedEventId(listings[index].id);
+    // The cards may mount in this same render.
+    requestAnimationFrame(() =>
+      flatListRef.current?.scrollToIndex({ index, animated: false }),
+    );
+  }, [position, listings, mapReady, setSelectedEventId]);
+
+  const onLocatePress = useCallback(async () => {
+    const next = await locate();
+    if (!next) return;
+    mapInstanceRef.current?.flyTo([next.lat, next.lng], ACTIVE_PIN_ZOOM, {
+      duration: 0.35,
+    });
+  }, [locate]);
+
   // OpenStreetMap via Leaflet
 
   return (
@@ -540,6 +599,9 @@ const ListingsMap = memo(() => {
         className="absolute bottom-0 left-0 right-0"
         pointerEvents="box-none"
       >
+        {mapReady && (
+          <LocateButton locating={locating} onPress={onLocatePress} />
+        )}
         <LinearGradient
           colors={["transparent", theme.background075, theme.background]}
           style={{ paddingBottom: insets.bottom + 4, paddingTop: 48 }}

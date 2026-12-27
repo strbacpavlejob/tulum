@@ -25,6 +25,7 @@ export type LeafletCommand =
       selectedKey?: string | null;
     }
   | { type: "setSelected"; key: string | null }
+  | { type: "setUserPosition"; lat: number | null; lng: number | null }
   | { type: "flyTo"; lat: number; lng: number; zoom: number; duration: number }
   | { type: "setView"; lat: number; lng: number; zoom: number }
   | { type: "fitBounds"; points: [number, number][]; padding: number };

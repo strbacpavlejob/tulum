@@ -67,6 +67,7 @@ export const LEAFLET_PAGE_SCRIPT = String.raw`
   var clustered = false;
   var selectedKey = null;
   var markers = {};
+  var userMarker = null;
 
   function isCoord(value) {
     return typeof value === "number" && isFinite(value);
@@ -223,6 +224,31 @@ export const LEAFLET_PAGE_SCRIPT = String.raw`
     map.addLayer(markerLayer);
   }
 
+  // The guest's position: USER_DOT_HTML in use-user-position.ts.
+  function userDotIcon() {
+    var halo = element("div", "", {
+      width: "28px",
+      height: "28px",
+      borderRadius: "50%",
+      background: "rgba(59,130,246,0.25)",
+      display: "flex",
+      alignItems: "center",
+      justifyContent: "center",
+    });
+    halo.appendChild(
+      element("div", "", {
+        width: "14px",
+        height: "14px",
+        boxSizing: "border-box",
+        borderRadius: "50%",
+        background: "#3b82f6",
+        border: "3px solid #fff",
+        boxShadow: "0 1px 4px rgba(0,0,0,0.3)",
+      }),
+    );
+    return L.divIcon({ html: halo, className: "", iconSize: [28, 28], iconAnchor: [14, 14] });
+  }
+
   function updateIcon(key) {
     var entry = key !== null ? markers[key] : null;
     if (entry) entry.marker.setIcon(markerIcon(entry.pin, isSelected(entry.pin)));
@@ -249,6 +275,17 @@ export const LEAFLET_PAGE_SCRIPT = String.raw`
         updateIcon(previous);
         updateIcon(selectedKey);
       }
+    },
+    setUserPosition: function (command) {
+      if (userMarker) map.removeLayer(userMarker);
+      userMarker = null;
+      if (!isCoord(command.lat) || !isCoord(command.lng)) return;
+      userMarker = L.marker([command.lat, command.lng], {
+        icon: userDotIcon(),
+        interactive: false,
+        keyboard: false,
+        zIndexOffset: 1000,
+      }).addTo(map);
     },
     flyTo: function (command) {
       map.flyTo([command.lat, command.lng], command.zoom, {
