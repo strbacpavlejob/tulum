@@ -2,6 +2,7 @@ import { Button } from "@/components/ui/button";
 import LoadingIndicator from "@/components/loading-indicator";
 import { fetchGuestMe } from "@/lib/api";
 import { signedInHomeHref } from "@/lib/pending-join";
+import useStore from "@/store/use-store";
 import { useAuth } from "@clerk/expo";
 import { Redirect } from "expo-router";
 import { useCallback, useEffect, useState } from "react";
@@ -10,6 +11,7 @@ import { Text, View } from "react-native";
 
 export default function Index() {
   const { isSignedIn, isLoaded, getToken } = useAuth();
+  const guestMode = useStore((s) => s.guestMode);
   const { t } = useTranslation();
   const [onboardingChecked, setOnboardingChecked] = useState(false);
   const [onboardingComplete, setOnboardingComplete] = useState(false);
@@ -50,7 +52,8 @@ export default function Index() {
   }
 
   if (!isSignedIn) {
-    return <Redirect href="/(auth)/sign-in" />;
+    // A guest who chose to look around first goes back to the map.
+    return <Redirect href={guestMode ? "/(tabs)" : "/(auth)/sign-in"} />;
   }
 
   if (!onboardingChecked) {

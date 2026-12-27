@@ -10,6 +10,7 @@ import {
   fetchEventAttendees,
   unattendEvent,
 } from "@/lib/api";
+import { clearPendingEvent } from "@/lib/pending-event";
 import useStore from "@/store/use-store";
 import { Ticket } from "@/types/ticket";
 import { useAuth } from "@clerk/expo";
@@ -17,7 +18,7 @@ import { BottomSheetModal } from "@gorhom/bottom-sheet";
 import { format, parseISO } from "date-fns";
 import * as Linking from "expo-linking";
 import { useLocalSearchParams, useRouter } from "expo-router";
-import { useCallback, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { toast } from "sonner-native";
 import * as Clipboard from "expo-clipboard";
 import { Alert, View, Share } from "react-native";
@@ -52,6 +53,13 @@ const EventDetailsScreen = () => {
   const [showReservationModal, setShowReservationModal] = useState(false);
   const { event, loadingEvent, attendeesData, setAttendeesData } =
     useEventDetailsData(id);
+
+  // Signed in, the event a guest tapped before signing in has opened
+  // (lib/pending-event).
+  useEffect(() => {
+    if (userId && id) clearPendingEvent(id);
+  }, [userId, id]);
+
   const isAttending = Boolean(tickets?.some((t) => t.event_id === event?.id));
   // How to reach a venue that takes reservations: offered once you're going.
   const reservationMethods = useVenueContactMethods(
@@ -294,10 +302,7 @@ const EventDetailsScreen = () => {
     maxSpots > 0 ? Math.min((goingCount / maxSpots) * 100, 100) : 0;
 
   return (
-    <AuthGuard
-      title="Log in to continue"
-      message="You need to be logged in to interact with this event."
-    >
+    <AuthGuard eventId={event.id}>
       <View className="flex-1 bg-light-background dark:bg-dark-background">
         {/* Hero */}
         <EventHero

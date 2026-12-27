@@ -1,3 +1,4 @@
+import { getPendingEventId } from "@/lib/pending-event";
 import { webStorage } from "@/lib/web-storage";
 
 /**
@@ -66,16 +67,23 @@ export function clearPendingJoin(eventId?: string) {
 
 /**
  * Where a signed-in, onboarded guest goes next: the event page, to join the
- * event they asked for, or else the app.
+ * event they asked for; the details of the event they tapped on the map
+ * before signing in (lib/pending-event); or else the app.
  */
 export function signedInHomeHref():
   | "/(tabs)"
   | {
       pathname: "/e/[id]";
       params: { id: string; join: string; src?: string };
-    } {
+    }
+  | { pathname: "/event-details/[id]"; params: { id: string } } {
   const join = getPendingJoin();
-  if (!join) return "/(tabs)";
+  if (!join) {
+    const eventId = getPendingEventId();
+    return eventId
+      ? { pathname: "/event-details/[id]", params: { id: eventId } }
+      : "/(tabs)";
+  }
   return {
     pathname: "/e/[id]",
     params: {

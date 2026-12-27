@@ -1,4 +1,5 @@
 import i18n from "@/lib/i18n";
+import { saveSignedOutLanguage } from "@/lib/signed-out-language";
 import useStore from "@/store/use-store";
 import type { Settings } from "@/types/settings";
 import { cn } from "@/lib/utils";
@@ -43,6 +44,7 @@ export default function LanguageSelector() {
     if (settings.language === nextLanguage) return;
 
     setSettings({ ...settings, language: nextLanguage });
+    saveSignedOutLanguage(nextLanguage);
 
     if (i18n.language !== nextLanguage) {
       i18n.changeLanguage(nextLanguage);

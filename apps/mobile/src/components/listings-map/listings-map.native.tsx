@@ -15,6 +15,7 @@ import {
 import { useAppTheme } from "@/hooks/use-app-theme";
 import useStore from "@/store/use-store";
 import { EventPin, EventSummary } from "@/types/event";
+import { useAuth } from "@clerk/expo";
 import { LinearGradient } from "expo-linear-gradient";
 import { useRouter } from "expo-router";
 import { memo, useCallback, useEffect, useMemo, useRef, useState } from "react";
@@ -53,7 +54,9 @@ const ListingsMap = memo(() => {
     filter,
     setFilter,
     applyEventsFilter,
+    openSignInPrompt,
   } = useStore();
+  const { isSignedIn } = useAuth();
   const theme = useAppTheme();
   const isDark = useIsDarkMap();
   const { t } = useTranslation();
@@ -128,9 +131,14 @@ const ListingsMap = memo(() => {
       const lat = item.location?.latitude;
       const lng = item.location?.longitude;
       if (isValidCoord(lat, lng)) flyTo(lat, lng);
+      // A guest without an account is asked to sign in instead.
+      if (!isSignedIn) {
+        openSignInPrompt({ reason: "event", eventId: item.id });
+        return;
+      }
       router.push(`/event-details/${item.id}`);
     },
-    [setSelectedEventId, router, flyTo],
+    [setSelectedEventId, router, flyTo, isSignedIn, openSignInPrompt],
   );
 
   // Swiping the cards selects the card in view; the selection effect then

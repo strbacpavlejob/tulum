@@ -18,6 +18,7 @@ import { chromeIntentUrl } from "@/lib/in-app-browser";
 import { savePendingJoin } from "@/lib/pending-join";
 import { APPLE_SIGN_IN_ENABLED } from "@/lib/sign-in-options";
 import { completeMissingSignUpFields } from "@/lib/sign-up-fields";
+import useStore from "@/store/use-store";
 import { useAuth, useClerk, useSSO } from "@clerk/expo";
 import { Link, useLocalSearchParams, useRouter } from "expo-router";
 import * as Linking from "expo-linking";
@@ -64,6 +65,7 @@ export default function SignInScreen() {
   const { isLoaded: isAuthLoaded, isSignedIn } = useAuth();
   const { startSSOFlow } = useSSO();
   const clerk = useClerk();
+  const setGuestMode = useStore((s) => s.setGuestMode);
   // Google refuses sign-in inside Instagram's or Facebook's own browser.
   const inAppBrowser = useInAppBrowser();
 
@@ -258,6 +260,13 @@ export default function SignInScreen() {
     });
   };
 
+  // The map, its search and filters without an account; what needs one asks
+  // them to sign in (lib/guest-mode).
+  const tryAsGuest = () => {
+    setGuestMode(true);
+    router.replace("/(tabs)");
+  };
+
   const backToWelcome = () => {
     if (router.canGoBack()) {
       router.back();
@@ -307,6 +316,7 @@ export default function SignInScreen() {
       <WelcomeCarousel
         onGetStarted={() => choose("signUp")}
         onSignIn={() => choose("signIn")}
+        onTryAsGuest={tryAsGuest}
       />
     );
   }

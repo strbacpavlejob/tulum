@@ -6,6 +6,7 @@ import { useAppTheme } from "@/hooks/use-app-theme";
 import { useCapacityDisabled } from "@/hooks/use-capacity-disabled";
 import useStore from "@/store/use-store";
 import { Filter, VenueType } from "@/types/filter";
+import { useAuth } from "@clerk/expo";
 import {
   BottomSheetBackdrop,
   BottomSheetFooter,
@@ -65,6 +66,8 @@ export const FiltersBottomSheet = forwardRef<FiltersBottomSheetRef, Props>(
 
     const getFilterFromStore = useStore((s) => s.getFilter);
     const setFilterInStore = useStore((s) => s.setFilter);
+    const openSignInPrompt = useStore((s) => s.openSignInPrompt);
+    const { isSignedIn } = useAuth();
     // The API's Disable Capacity flag: while it is on, there is no slider.
     const capacityDisabled = useCapacityDisabled();
 
@@ -466,7 +469,11 @@ export const FiltersBottomSheet = forwardRef<FiltersBottomSheetRef, Props>(
                 </Text>
                 <Pressable
                   onPress={() =>
-                    patch("isOnlyFavorite", !filters.isOnlyFavorite)
+                    // Favorites belong to an account: a guest without one
+                    // is asked to sign in.
+                    isSignedIn
+                      ? patch("isOnlyFavorite", !filters.isOnlyFavorite)
+                      : openSignInPrompt({ reason: "favorite" })
                   }
                   style={{
                     width: 44,

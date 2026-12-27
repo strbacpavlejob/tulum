@@ -4,12 +4,15 @@ import {
   getDateRangeBounds,
   isInDateRange,
 } from "@/lib/date-range";
+import { readGuestMode, saveGuestMode } from "@/lib/guest-mode";
+import { readSignedOutLanguage } from "@/lib/signed-out-language";
 import { EventPin, EventSummary } from "@/types/event";
 import { Filter } from "@/types/filter";
 import { Settings } from "@/types/settings";
+import { SignInPromptRequest } from "@/types/sign-in-prompt";
 import { Ticket } from "@/types/ticket";
 import { User } from "@/types/user";
-import { create } from "zustand";
+import { create, type StoreApi, type UseBoundStore } from "zustand";
 
 interface SwipeableCandidate {
   user_id: string;
@@ -50,6 +53,13 @@ interface MyStore {
    * leaves venue capacity out. On until the API says otherwise.
    */
   capacityDisabled: boolean;
+  /**
+   * The guest chose to look around without an account (lib/guest-mode);
+   * it counts only while they are signed out.
+   */
+  guestMode: boolean;
+  /** The sign-in prompt a signed-out guest's tap opened, or null. */
+  signInPrompt: SignInPromptRequest | null;
 
   // Actions (methods) to mutate the state
   setUser: (user: User | null) => void;
@@ -82,6 +92,9 @@ interface MyStore {
   addTicket: (ticket: Ticket) => void;
   removeTicketByEventId: (eventId: string) => void;
   setCapacityDisabled: (capacityDisabled: boolean) => void;
+  setGuestMode: (guestMode: boolean) => void;
+  openSignInPrompt: (request: SignInPromptRequest) => void;
+  closeSignInPrompt: () => void;
 }
 
 // The events list's loads, numbered as they start, and the newest one whose
@@ -92,12 +105,14 @@ interface MyStore {
 let eventsLoadsStarted = 0;
 let eventsLoadShown = 0;
 
-// 3) Create the Zustand store
-const useStore = create<MyStore>((set) => ({
+// 3) Create the Zustand store. Its type is written out: the actions read
+// useStore.getState(), and TypeScript can't infer a type through that loop,
+// so the store and every selector's state were `any`.
+const useStore: UseBoundStore<StoreApi<MyStore>> = create<MyStore>((set) => ({
   // Initial state
   user: null,
   settings: {
-    language: "RS",
+    language: readSignedOutLanguage() ?? "RS",
     theme: "dark",
     notificationsEnabled: true,
   },
@@ -133,6 +148,8 @@ const useStore = create<MyStore>((set) => ({
     // },
   },
   capacityDisabled: true,
+  guestMode: readGuestMode(),
+  signInPrompt: null,
 
   // Action implementations
   setUser: (user: User | null) => set({ user }),
@@ -349,6 +366,14 @@ const useStore = create<MyStore>((set) => ({
   },
 
   setCapacityDisabled: (capacityDisabled: boolean) => set({ capacityDisabled }),
+
+  setGuestMode: (guestMode: boolean) => {
+    saveGuestMode(guestMode);
+    set({ guestMode });
+  },
+  openSignInPrompt: (request: SignInPromptRequest) =>
+    set({ signInPrompt: request }),
+  closeSignInPrompt: () => set({ signInPrompt: null }),
 }));
 
 export default useStore;

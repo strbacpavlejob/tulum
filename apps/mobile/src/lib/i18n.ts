@@ -1,3 +1,4 @@
+import { readSignedOutLanguage } from "@/lib/signed-out-language";
 import i18n from "i18next";
 import { initReactI18next } from "react-i18next";
 
@@ -114,6 +115,7 @@ const resources = {
       // Welcome carousel (the first screen when signed out)
       welcomeGetStarted: "Get started",
       welcomeHaveAccount: "I already have an account",
+      welcomeTryAsGuest: "Try Tulum without an account",
       welcomeSlideLabel: "Slide {{number}} of {{count}}",
       welcomeFindTitle: "Find the party",
       welcomeFindBody:
@@ -128,6 +130,28 @@ const resources = {
       welcomeMatchBody:
         "Got a match? Exchange a few messages and continue the conversation in person.",
       welcomeMatchChipSayHi: "Say hi",
+
+      // Sign-in prompt (a guest without an account tapped what needs one)
+      signInPromptCreateAccount: "Create an account",
+      signInPromptNotNow: "Not now",
+      signInPromptEventTitle: "See who's going",
+      signInPromptEventBody:
+        "Create a free account to open the event, see who's going and join the party.",
+      signInPromptFavoriteTitle: "Save events you like",
+      signInPromptFavoriteBody:
+        "Create a free account to keep your favorite events in one place.",
+      signInPromptTicketsTitle: "Your tickets live here",
+      signInPromptTicketsBody:
+        "Join an event with a free account and your ticket shows up here.",
+      signInPromptMatchesTitle: "Meet people at the party",
+      signInPromptMatchesBody:
+        "Create a free account, then swipe on the people at the same event as you.",
+      signInPromptInboxTitle: "Chat with your matches",
+      signInPromptInboxBody:
+        "Create a free account to chat with the people you match with.",
+      signInPromptProfileTitle: "Your profile is waiting",
+      signInPromptProfileBody:
+        "Create a free account to add your photos, set up your profile and pick your settings.",
 
       // Onboarding
       onboardingStepNameTitle: "What's your name?",
@@ -715,6 +739,7 @@ const resources = {
       // Welcome carousel (the first screen when signed out)
       welcomeGetStarted: "Započni",
       welcomeHaveAccount: "Već imam nalog",
+      welcomeTryAsGuest: "Probaj Tulum bez naloga",
       welcomeSlideLabel: "Slajd {{number}} od {{count}}",
       welcomeFindTitle: "Pronađi žurku",
       welcomeFindBody:
@@ -729,6 +754,28 @@ const resources = {
       welcomeMatchBody:
         "Imaš meč? Razmenite par poruka i nastavite priču uživo.",
       welcomeMatchChipSayHi: "Javi se",
+
+      // Sign-in prompt (a guest without an account tapped what needs one)
+      signInPromptCreateAccount: "Napravi nalog",
+      signInPromptNotNow: "Ne sada",
+      signInPromptEventTitle: "Vidi ko dolazi",
+      signInPromptEventBody:
+        "Napravi besplatan nalog da otvoriš događaj, vidiš ko dolazi i pridružiš se žurci.",
+      signInPromptFavoriteTitle: "Sačuvaj događaje koji ti se sviđaju",
+      signInPromptFavoriteBody:
+        "Napravi besplatan nalog i čuvaj omiljene događaje na jednom mestu.",
+      signInPromptTicketsTitle: "Ovde su tvoje karte",
+      signInPromptTicketsBody:
+        "Pridruži se događaju uz besplatan nalog i karta će se pojaviti ovde.",
+      signInPromptMatchesTitle: "Upoznaj ljude na žurci",
+      signInPromptMatchesBody:
+        "Napravi besplatan nalog, pa svajpuj ljude koji su na istom događaju kao ti.",
+      signInPromptInboxTitle: "Dopisuj se sa mečevima",
+      signInPromptInboxBody:
+        "Napravi besplatan nalog da se dopisuješ sa ljudima sa kojima imaš meč.",
+      signInPromptProfileTitle: "Tvoj profil te čeka",
+      signInPromptProfileBody:
+        "Napravi besplatan nalog da dodaš slike, urediš profil i izabereš podešavanja.",
 
       // Onboarding
       onboardingStepNameTitle: "Kako se zoveš?",
@@ -1321,6 +1368,7 @@ const resources = {
       // Welcome carousel (the first screen when signed out)
       welcomeGetStarted: "Начать",
       welcomeHaveAccount: "У меня уже есть аккаунт",
+      welcomeTryAsGuest: "Попробовать Tulum без аккаунта",
       welcomeSlideLabel: "Слайд {{number}} из {{count}}",
       welcomeFindTitle: "Найдите тусовку",
       welcomeFindBody: "Клубы, бары и концерты рядом — всё на одной карте.",
@@ -1334,6 +1382,28 @@ const resources = {
       welcomeMatchBody:
         "Есть матч? Обменяйтесь парой сообщений и продолжите общение вживую.",
       welcomeMatchChipSayHi: "Напишите",
+
+      // Sign-in prompt (a guest without an account tapped what needs one)
+      signInPromptCreateAccount: "Создать аккаунт",
+      signInPromptNotNow: "Не сейчас",
+      signInPromptEventTitle: "Узнайте, кто идёт",
+      signInPromptEventBody:
+        "Создайте бесплатный аккаунт, чтобы открыть событие, узнать, кто идёт, и присоединиться.",
+      signInPromptFavoriteTitle: "Сохраняйте понравившиеся события",
+      signInPromptFavoriteBody:
+        "Создайте бесплатный аккаунт, чтобы хранить избранные события в одном месте.",
+      signInPromptTicketsTitle: "Здесь будут ваши билеты",
+      signInPromptTicketsBody:
+        "Присоединитесь к событию с бесплатным аккаунтом, и билет появится здесь.",
+      signInPromptMatchesTitle: "Знакомьтесь на вечеринке",
+      signInPromptMatchesBody:
+        "Создайте бесплатный аккаунт и свайпайте людей, которые на том же событии, что и вы.",
+      signInPromptInboxTitle: "Переписывайтесь с матчами",
+      signInPromptInboxBody:
+        "Создайте бесплатный аккаунт, чтобы переписываться с теми, с кем у вас матч.",
+      signInPromptProfileTitle: "Ваш профиль ждёт вас",
+      signInPromptProfileBody:
+        "Создайте бесплатный аккаунт, чтобы добавить фото, настроить профиль и параметры.",
 
       // Onboarding
       onboardingStepNameTitle: "Как вас зовут?",
@@ -1818,8 +1888,9 @@ const resources = {
 i18n.use(initReactI18next).init({
   resources,
   // Serbian until the visitor picks another language (the store's
-  // settings.language); a string missing from a translation shows in English.
-  lng: "RS",
+  // settings.language, and on the web the one picked signed out);
+  // a string missing from a translation shows in English.
+  lng: readSignedOutLanguage() ?? "RS",
   fallbackLng: "EN",
   interpolation: {
     escapeValue: false,
