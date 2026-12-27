@@ -1,5 +1,6 @@
 /* eslint-disable react-hooks/exhaustive-deps */
 import { useAppTheme } from "@/hooks/use-app-theme";
+import { useAuth } from "@clerk/expo";
 import { LinearGradient } from "expo-linear-gradient";
 import { useRouter } from "expo-router";
 
@@ -75,7 +76,9 @@ const ListingsMap = memo(() => {
     filter,
     setFilter,
     applyEventsFilter,
+    openSignInPrompt,
   } = useStore();
+  const { isSignedIn } = useAuth();
   const theme = useAppTheme();
   const colorScheme = useColorScheme();
   const storeTheme = useStore((s) => s.settings.theme);
@@ -144,9 +147,14 @@ const ListingsMap = memo(() => {
           });
         }
       }
+      // A guest without an account is asked to sign in instead.
+      if (!isSignedIn) {
+        openSignInPrompt({ reason: "event", eventId: item.id });
+        return;
+      }
       router.push(`/event-details/${item.id}`);
     },
-    [setSelectedEventId, router],
+    [setSelectedEventId, router, isSignedIn, openSignInPrompt],
   );
 
   const onViewableItemsChanged = useRef(

@@ -22,6 +22,24 @@ one.
   (`apps/mobile/src/components/onboarding/onboarding-steps.ts`). Onboarding counts
   as complete once gender and "interested in" are set
   (`GuestsService`, `isOnboardingComplete`).
+- **Looking around without an account.** The welcome screen's third, smaller
+  choice, "Try Tulum without an account" (`apps/mobile/src/lib/guest-mode.ts`),
+  opens the map from the public feed: its events, search, tag chips,
+  filters, a venue sticker's focus and the locate button, with the same tab
+  bar as when signed in. Whatever needs an account opens a sign-in prompt
+  instead (`components/sign-in-prompt/`, a capybara for each): an event's
+  card, a heart, the filters' "Only favorites", and the Tickets, Matches,
+  Inbox and Profile tabs, whose screens stay unmounted (an address of one,
+  such as `/tickets`, goes to the map with its prompt). The prompt offers
+  "Create an account" and "I already have an account", which open the
+  welcome screen's Google and email step, and "Not now". An event tapped
+  before signing in opens once they are in (`lib/pending-event.ts`, for an
+  hour; a QR join comes first). The web app keeps the choice, so a reload
+  stays on the map; signing in drops it, so signing out opens the welcome
+  screen. It keeps the language picked with the flag too, until sign-in
+  (`lib/signed-out-language.ts`), which also carries it through Google's
+  sign-in to onboarding. An event page opened from a link shows the event,
+  and a tap on it opens the same prompt (`components/auth-guard.tsx`).
 - **Age.** Tulum is 18+. The API refuses a younger birthday
   (`guests/dto/onboarding.dto.ts`) and the app's picker stops 18 years back.
 - **Photos.** Up to 3, stored as 800×600 WebP (`guests.service.ts`); see

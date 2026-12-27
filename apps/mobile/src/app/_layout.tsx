@@ -8,6 +8,7 @@ import { captureError, initSentry } from "@/lib/sentry";
 import { captureSignupSource } from "@/lib/signup-source";
 import { captureStickerScan } from "@/lib/sticker-scan";
 import { ThemeProvider } from "@/providers/theme-provider";
+import { SignInPrompt } from "@/components/sign-in-prompt/sign-in-prompt";
 import { Toaster } from "@/components/ui/sonner";
 import { ClerkProvider } from "@clerk/expo";
 import { tokenCache } from "@clerk/expo/token-cache";
@@ -122,6 +123,9 @@ const MainStack = () => {
                 options={{ headerShown: false }}
               />
             </Stack>
+            {/* Inside the sheets' provider, so that going to sign in can
+                close an open sheet. */}
+            <SignInPrompt />
           </BottomSheetModalProvider>
         </SafeAreaProvider>
       </SafeAreaView>

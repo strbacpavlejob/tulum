@@ -4,8 +4,9 @@ import Logo from "@/components/illustrations/logo";
 import { fetchMyMatches, fetchMyProfile, fetchSettings } from "@/lib/api";
 import { getUnreadChatsCount } from "@/lib/inbox-unread";
 import useStore from "@/store/use-store";
+import type { SignInPromptReason } from "@/types/sign-in-prompt";
 import { useAuth } from "@clerk/expo";
-import { Redirect, Tabs } from "expo-router";
+import { Redirect, Tabs, usePathname, useRouter } from "expo-router";
 import {
   Map,
   MessageCircle,
@@ -19,6 +20,17 @@ import { AppState, View } from "react-native";
 const INBOX_POLL_MS = 60_000;
 /** Pushes this close together (a lively chat) are read once. */
 const INBOX_PUSH_DELAY_MS = 1_500;
+
+/**
+ * The tabs a guest without an account can't open (lib/guest-mode), by route
+ * name, and the sign-in prompt each one shows instead. The map is theirs.
+ */
+const GUEST_PROMPT_BY_TAB: Partial<Record<string, SignInPromptReason>> = {
+  tickets: "tickets",
+  matches: "matches",
+  inbox: "inbox",
+  profile: "profile",
+};
 
 type IconProps = {
   icon: React.ElementType;
@@ -46,6 +58,8 @@ const TabBarIcon: React.FC<IconProps> = ({
 export default function TabLayout() {
   const { isSignedIn, isLoaded, userId, getToken } = useAuth();
   const theme = useAppTheme();
+  const router = useRouter();
+  const pathname = usePathname();
 
   const {
     user,
@@ -55,7 +69,33 @@ export default function TabLayout() {
     inboxUnreadCount,
     setInboxUnreadCount,
     bumpInboxVersion,
+    guestMode,
+    openSignInPrompt,
   } = useStore();
+
+  // Looking around without an account: the tab bar is the same as when
+  // signed in, and only the map opens.
+  const isGuest = isLoaded && !isSignedIn && guestMode;
+
+  // A guest who opens another tab's address (a link, a reload) is taken to
+  // the map, where the prompt says why.
+  useEffect(() => {
+    if (!isGuest) return;
+    const reason = GUEST_PROMPT_BY_TAB[pathname.slice(1)];
+    if (!reason) return;
+    router.replace("/(tabs)");
+    openSignInPrompt({ reason });
+  }, [isGuest, openSignInPrompt, pathname, router]);
+
+  // For a guest, a tab other than the map asks them to sign in instead of
+  // opening.
+  const guestTabListeners = (reason: SignInPromptReason) => ({
+    tabPress: (event: { preventDefault: () => void }) => {
+      if (!isGuest) return;
+      event.preventDefault();
+      openSignInPrompt({ reason });
+    },
+  });
 
   useEffect(() => {
     // Re-fetch whenever userId changes or the stored user lacks an ID.
@@ -179,12 +219,21 @@ export default function TabLayout() {
     return null;
   }
 
-  if (!isSignedIn) {
+  if (!isSignedIn && !guestMode) {
     return <Redirect href="/(auth)/sign-in" />;
   }
 
   return (
     <Tabs
+      // A guest's tabs other than the map stay empty: their screens need an
+      // account, and mount once the guest has signed in.
+      screenLayout={({ route, children }) =>
+        isGuest && GUEST_PROMPT_BY_TAB[route.name] ? (
+          <View style={{ flex: 1, backgroundColor: theme.background }} />
+        ) : (
+          children
+        )
+      }
       screenOptions={{
         headerShown: false,
         tabBarShowLabel: false,
@@ -210,6 +259,7 @@ export default function TabLayout() {
 
       <Tabs.Screen
         name="tickets"
+        listeners={guestTabListeners("tickets")}
         options={{
           tabBarIcon: ({ focused }) => (
             <TabBarIcon icon={Tickets} focused={focused} />
@@ -219,6 +269,7 @@ export default function TabLayout() {
 
       <Tabs.Screen
         name="matches"
+        listeners={guestTabListeners("matches")}
         options={{
           tabBarIcon: ({ focused }) => (
             <Logo
@@ -234,6 +285,7 @@ export default function TabLayout() {
 
       <Tabs.Screen
         name="inbox"
+        listeners={guestTabListeners("inbox")}
         options={{
           tabBarBadge: inboxUnreadCount > 0 ? "" : undefined,
           tabBarBadgeStyle: {
@@ -251,6 +303,7 @@ export default function TabLayout() {
 
       <Tabs.Screen
         name="profile"
+        listeners={guestTabListeners("profile")}
         options={{
           tabBarIcon: ({ focused }) => (
             <TabBarIcon icon={User} focused={focused} />

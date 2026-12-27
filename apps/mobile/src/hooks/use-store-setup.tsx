@@ -1,12 +1,22 @@
 import { fetchAppConfig } from "@/lib/api";
+import { clearSignedOutLanguage } from "@/lib/signed-out-language";
 import useStore from "@/store/use-store";
 import { useAuth } from "@clerk/expo";
 import { useEffect, useState } from "react";
 
 const useStoreSetup = () => {
-  const { loadEvents, setCapacityDisabled } = useStore();
+  const { loadEvents, setCapacityDisabled, setGuestMode } = useStore();
   const [isLoadingStore, setIsLoadingStore] = useState(true);
   const { userId, getToken } = useAuth();
+
+  // A guest who signs in is no longer looking around without an account, so
+  // signing out later opens the welcome screen (lib/guest-mode), and their
+  // language now comes from their settings (lib/signed-out-language).
+  useEffect(() => {
+    if (!userId) return;
+    setGuestMode(false);
+    clearSignedOutLanguage();
+  }, [userId, setGuestMode]);
 
   useEffect(() => {
     const setupStore = async () => {

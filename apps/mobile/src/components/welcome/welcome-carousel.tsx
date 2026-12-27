@@ -39,6 +39,8 @@ import {
 // Set here because ui/button's sm: height would win over a class on wide
 // web screens.
 const PILL_STYLE = { height: 54, borderRadius: 999 };
+// The third choice, smaller: it leaves the slides their room.
+const GUEST_LINK_STYLE = { height: 40, borderRadius: 999 };
 
 const SLIDE_COUNT = WELCOME_SLIDES.length;
 
@@ -47,16 +49,20 @@ type WelcomeCarouselProps = {
   onGetStarted: () => void;
   /** Opens the ways to sign in. */
   onSignIn: () => void;
+  /** Opens the map without an account (lib/guest-mode). */
+  onTryAsGuest: () => void;
 };
 
 /**
  * The first screen a signed-out guest sees: what Tulum is, in three
- * slides, with "Get started" and "I already have an account" under them.
- * The slides move on by themselves until the guest swipes or taps.
+ * slides, with "Get started", "I already have an account" and "Try Tulum
+ * without an account" under them. The slides move on by themselves until
+ * the guest swipes or taps.
  */
 export default function WelcomeCarousel({
   onGetStarted,
   onSignIn,
+  onTryAsGuest,
 }: WelcomeCarouselProps) {
   const { t, i18n } = useTranslation();
   const reducedMotion = useReducedMotion();
@@ -199,6 +205,11 @@ export default function WelcomeCarousel({
     onSignIn();
   };
 
+  const tryAsGuest = () => {
+    stopAutoPlay();
+    onTryAsGuest();
+  };
+
   const buttonLabel = [styles.buttonLabel, fredoka("semiBold", i18n.language)];
 
   return (
@@ -307,6 +318,22 @@ export default function WelcomeCarousel({
               {t("welcomeHaveAccount")}
             </Text>
           </Button>
+
+          <Button
+            onPress={tryAsGuest}
+            className="bg-transparent shadow-none active:opacity-80"
+            style={GUEST_LINK_STYLE}
+          >
+            <Text
+              style={[
+                styles.guestLabel,
+                fredoka("medium", i18n.language),
+                { color: WELCOME_COLORS.softWhite },
+              ]}
+            >
+              {t("welcomeTryAsGuest")}
+            </Text>
+          </Button>
         </View>
       </SafeAreaView>
     </View>
@@ -342,4 +369,5 @@ const styles = StyleSheet.create({
     paddingBottom: 16,
   },
   buttonLabel: { fontSize: 17 },
+  guestLabel: { fontSize: 15, textDecorationLine: "underline" },
 });

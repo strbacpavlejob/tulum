@@ -22,8 +22,8 @@ const FavoriteButton = ({
   customTheme,
 }: FavoriteButtonProps) => {
   const theme = useAppTheme();
-  const { updateEventFavorite } = useStore();
-  const { getToken } = useAuth();
+  const { updateEventFavorite, openSignInPrompt } = useStore();
+  const { getToken, isSignedIn } = useAuth();
   const [favorite, setFavorite] = useState(isFavorite);
   // One request at a time, so quick taps can't reach the server out of order.
   const saving = useRef(false);
@@ -35,6 +35,14 @@ const FavoriteButton = ({
 
   const handlePress = async () => {
     if (saving.current) return;
+    // Favorites belong to an account: a guest without one is asked to sign in.
+    if (!isSignedIn) {
+      openSignInPrompt({
+        reason: "favorite",
+        eventId: eventId != null ? String(eventId) : undefined,
+      });
+      return;
+    }
     const next = !favorite;
     setFavorite(next);
     if (eventId != null) {
