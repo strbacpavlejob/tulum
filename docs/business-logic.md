@@ -168,6 +168,31 @@ one.
   event that is on. It uses the default 300 m radius with the accuracy
   allowance, the position stays on the phone, and "Not now" keeps an offer
   away for 12 hours (`components/nearby-event/`).
+- **Arrival check** (web only): when the web app opens on its plain address
+  (`mobile.tulum-app.com/`, no `?src=`), before the welcome and before the
+  app, it looks whether the guest is at a venue whose event is on, signed in
+  or not. `GET /events/on-now` (public, cached 30 s) lists the venues with an
+  event on now, with their picture and position, and the check-in radius; the
+  venue capacity filter applies, as on the map. The app compares the position
+  with them on the phone, with the check-in's radius and accuracy allowance;
+  the position never goes to the API here. Nothing on: the usual start, and
+  the location isn't asked for. Location already allowed: the loading logo
+  while it reads it (giving up after 10 s), then "Are you at {venue}?" for
+  one venue or "Where are you right now?" with a button per venue (its picture
+  in a circle, its name and its event). Not yet allowed: a screen with
+  "Enable location" and "Continue without location", with the browser's own
+  prompt over it; a browser that asks only after a tap refuses the first
+  request at once, and the screen waits for the button. Blocked in the
+  browser, "Continue without location" or a refused prompt: the usual start,
+  and the check doesn't ask again for 7 days. "I'm somewhere else" keeps
+  those events from it and from the feed's offer for 12 hours. Picking a
+  venue saves its event as a pending join (`src=arrival`): signed out, the
+  guest goes straight to the ways to create an account; then onboarding if
+  new, and the QR join page joins the event and opens Matches, whose
+  check-in checks the position again. Links to an event, a venue or a QR
+  code, and a join, venue or event saved from one, go first: the check
+  doesn't run (`lib/arrival-entry.ts`, `components/arrival/`). The native
+  app doesn't run it.
 - **Event details** loads the numbers and the first page of the guest list
   when it opens, then the numbers alone (`GET /tickets/attendees?limit=0`)
   every 30 seconds while it is shown and the app is in the foreground

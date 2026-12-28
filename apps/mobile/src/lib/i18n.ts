@@ -584,6 +584,19 @@ const resources = {
       nearbyNoneBody: "Find your event on the map and join it there.",
       nearbyNotNow: "Not now",
       nearbyOk: "OK",
+      // Arrival check: the web app opened at an event (components/arrival)
+      arrivalAskTitle: "At a party right now?",
+      arrivalAskBody:
+        "Turn on your location and Tulum finds the event you're at, so you can join it and start swiping.",
+      arrivalEnableLocation: "Enable location",
+      arrivalLocating: "Finding your event…",
+      arrivalContinueWithout: "Continue without location",
+      arrivalLocationNote: "Tulum uses your location only to find your event.",
+      arrivalConfirmTitle: "Are you at {{venue}}?",
+      arrivalConfirmYes: "Yes, I'm here",
+      arrivalSomewhereElse: "I'm somewhere else",
+      arrivalPickTitle: "Where are you right now?",
+      arrivalPickBody: "Pick your venue to join its event and start swiping.",
       // Matches location gate and empty deck
       matchesLocationOffTitle: "Location is off for Tulum",
       matchesLocationOffIos:
@@ -1215,6 +1228,20 @@ const resources = {
       nearbyNoneBody: "Pronađi svoj događaj na mapi i pridruži mu se tamo.",
       nearbyNotNow: "Ne sada",
       nearbyOk: "U redu",
+      arrivalAskTitle: "Da li si sada na žurci?",
+      arrivalAskBody:
+        "Uključi lokaciju i Tulum će pronaći događaj na kom si, da mu se pridružiš i počneš da svajpuješ.",
+      arrivalEnableLocation: "Uključi lokaciju",
+      arrivalLocating: "Tražimo tvoj događaj…",
+      arrivalContinueWithout: "Nastavi bez lokacije",
+      arrivalLocationNote:
+        "Tulum koristi tvoju lokaciju samo da pronađe tvoj događaj.",
+      arrivalConfirmTitle: "Da li si ovde: {{venue}}?",
+      arrivalConfirmYes: "Da, ovde sam",
+      arrivalSomewhereElse: "Na drugom sam mestu",
+      arrivalPickTitle: "Gde si sada?",
+      arrivalPickBody:
+        "Izaberi mesto da se pridružiš njegovom događaju i počneš da svajpuješ.",
       // Matches location gate and empty deck
       matchesLocationOffTitle: "Lokacija je isključena za Tulum",
       matchesLocationOffIos:
@@ -1844,6 +1871,20 @@ const resources = {
       nearbyNoneBody: "Найдите своё событие на карте и присоединитесь к нему там.",
       nearbyNotNow: "Не сейчас",
       nearbyOk: "Хорошо",
+      arrivalAskTitle: "Вы сейчас на вечеринке?",
+      arrivalAskBody:
+        "Включите геолокацию, и Tulum найдёт событие, на котором вы находитесь, чтобы вы могли присоединиться и начать свайпать.",
+      arrivalEnableLocation: "Включить геолокацию",
+      arrivalLocating: "Ищем ваше событие…",
+      arrivalContinueWithout: "Продолжить без геолокации",
+      arrivalLocationNote:
+        "Tulum использует геолокацию только чтобы найти ваше событие.",
+      arrivalConfirmTitle: "Вы здесь: {{venue}}?",
+      arrivalConfirmYes: "Да, я здесь",
+      arrivalSomewhereElse: "Я в другом месте",
+      arrivalPickTitle: "Где вы сейчас?",
+      arrivalPickBody:
+        "Выберите место, чтобы присоединиться к его событию и начать свайпать.",
       // Matches location gate and empty deck
       matchesLocationOffTitle: "Геолокация для Tulum выключена",
       matchesLocationOffIos:

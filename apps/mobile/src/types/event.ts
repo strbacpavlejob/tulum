@@ -60,3 +60,19 @@ export interface Event extends EventSummary {
   venueContact: VenueContact | null;
   requiresReservation: boolean;
 }
+
+/** A venue with an event on now (GET /events/on-now), for the arrival check. */
+export interface VenueOnNow {
+  id: string;
+  name: string;
+  picture: string | null;
+  latitude: number;
+  longitude: number;
+  event: {
+    id: string;
+    title: string;
+    picture: string | null;
+    start: string;
+    end: string | null;
+  };
+}
