@@ -3,6 +3,7 @@ import {
   Injectable,
   NotFoundException,
 } from '@nestjs/common';
+import { checkinRadiusMeters } from '../common/checkin-radius';
 import { parseDbTimestampMs, toUtcIsoString } from '../common/db-timestamp';
 import { selectInChunks } from '../common/in-chunks';
 import { countTicketsByEvent } from '../common/ticket-counts';
@@ -11,6 +12,7 @@ import { RedisService } from '../redis/redis.service';
 import { SupabaseService } from '../supabase/supabase.service';
 import type { VenueCapacity } from '../venue-capacity/venue-capacity';
 import { VenueCapacityFilterService } from '../venue-capacity/venue-capacity-filter.service';
+import { isEventOn, PRE_EVENT_GRACE_MS, venuePosition } from './check-in-rules';
 import { GetActiveEventsDto } from './dto/get-active-events.dto';
 
 const EVENTS_TABLE = 'events';
@@ -20,6 +22,11 @@ const EVENTS_TABLE = 'events';
  * read for each request.
  */
 const ACTIVE_EVENTS_CACHE_SECONDS = 45;
+/**
+ * How long the venues with an event on now are cached, in seconds: shorter
+ * than the feed's, as they change when an event starts or ends.
+ */
+const ON_NOW_CACHE_SECONDS = 30;
 
 /** One event in the feed, before the caller's favorites are known. */
 interface FeedEvent {
@@ -52,6 +59,22 @@ interface SharedFeed {
   /** Those events whose venue passes the venue filters, in start order. */
   events: FeedEvent[];
   venues: Record<string, FeedVenue>;
+}
+
+/** A venue in GET /events/on-now, with the event on there. */
+export interface VenueOnNow {
+  id: string;
+  name: string;
+  picture: string | null;
+  latitude: number;
+  longitude: number;
+  event: {
+    id: string;
+    name: string;
+    picture: string | null;
+    start: string | null;
+    end: string | null;
+  };
 }
 
 /** The cached part of GET /events/active/:id. */
@@ -340,6 +363,92 @@ export class EventsFeedService {
     });
 
     return { eventIds, events: listing, venues: listedVenues };
+  }
+
+  /**
+   * GET /events/on-now — public. The venues with an event on now, from
+   * PRE_EVENT_GRACE_MS before its start (when Matches opens) to its end,
+   * and the check-in radius. The web app compares the guest's position with
+   * them on the phone and asks whether they are at one (the arrival check);
+   * the position never comes here. Only venues and events, which the feed
+   * shows anyway: nothing about the guests. The venue capacity filter
+   * applies, as it does to the map.
+   */
+  async getVenuesOnNow() {
+    const capacities = await this.venueCapacityFilter.visibleCapacities();
+    const venues = await this.redis.remember(
+      `events:on-now:v1:${JSON.stringify(capacities)}`,
+      ON_NOW_CACHE_SECONDS,
+      () => this.loadVenuesOnNow(capacities),
+    );
+    return { radius_m: checkinRadiusMeters(), venues };
+  }
+
+  /**
+   * The venues with an event on now and a position to check against. A
+   * venue with two events on gets the one that started last, as its QR code
+   * does in the app.
+   */
+  private async loadVenuesOnNow(
+    capacities: VenueCapacity[] | null,
+  ): Promise<VenueOnNow[]> {
+    const nowMs = Date.now();
+    const { data: events, error: eventsError } = await this.db
+      .from(EVENTS_TABLE)
+      .select(
+        'id, title, picture_url, venue_id, start_date_time, end_date_time',
+      )
+      .eq('status', 'active')
+      .gte('end_date_time', new Date(nowMs).toISOString())
+      .lte(
+        'start_date_time',
+        new Date(nowMs + PRE_EVENT_GRACE_MS).toISOString(),
+      )
+      .order('start_date_time', { ascending: true });
+    if (eventsError) throw eventsError;
+    const onNow = (events ?? []).filter((event) =>
+      isEventOn(event.start_date_time, event.end_date_time, nowMs),
+    );
+    if (onNow.length === 0) return [];
+
+    const venueIds = [...new Set(onNow.map((e) => e.venue_id as string))];
+    const { data: venues, error: venuesError } = await selectInChunks(
+      venueIds,
+      (slice) => {
+        let venuesQuery = this.db
+          .from('venues')
+          .select('id, name, picture_url, latitude, longitude')
+          .in('id', slice);
+        if (capacities) {
+          venuesQuery = venuesQuery.in('capacity_category', capacities);
+        }
+        return venuesQuery;
+      },
+    );
+    if (venuesError) throw venuesError;
+    const venueMap = new Map(venues?.map((v) => [v.id as string, v]) ?? []);
+
+    // In start order, so a venue's later event replaces its earlier one.
+    const byVenue = new Map<string, VenueOnNow>();
+    for (const event of onNow) {
+      const venue = venueMap.get(event.venue_id as string);
+      const position = venuePosition(venue);
+      if (!venue || !position) continue;
+      byVenue.set(venue.id as string, {
+        id: venue.id as string,
+        name: venue.name as string,
+        picture: (venue.picture_url as string | null) ?? null,
+        ...position,
+        event: {
+          id: event.id as string,
+          name: event.title as string,
+          picture: (event.picture_url as string | null) ?? null,
+          start: toUtcIsoString(event.start_date_time),
+          end: toUtcIsoString(event.end_date_time),
+        },
+      });
+    }
+    return [...byVenue.values()];
   }
 
   /** GET /events/active/:id — full event details for a single event */

@@ -55,6 +55,17 @@ export class EventsCrudController {
     return this.eventsFeedService.getActiveEventById(id, userId);
   }
 
+  /**
+   * Public — the venues with an event on now and the check-in radius, for
+   * the web app's arrival check. Never takes a position.
+   */
+  @Get('on-now')
+  @Public()
+  @ApiSecurity({})
+  async getVenuesOnNow() {
+    return this.eventsFeedService.getVenuesOnNow();
+  }
+
   @Post('upload')
   @ApiConsumes('multipart/form-data')
   @UseInterceptors(FileInterceptor('file'))

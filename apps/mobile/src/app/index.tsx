@@ -1,3 +1,6 @@
+import { ARRIVAL_SOURCE } from "@/components/arrival/arrival-model";
+import ArrivalScreen from "@/components/arrival/arrival-screen";
+import { useArrivalCheck } from "@/components/arrival/use-arrival-check";
 import { Button } from "@/components/ui/button";
 import LoadingIndicator from "@/components/loading-indicator";
 import { fetchGuestMe } from "@/lib/api";
@@ -13,6 +16,9 @@ export default function Index() {
   const { isSignedIn, isLoaded, getToken } = useAuth();
   const guestMode = useStore((s) => s.guestMode);
   const { t } = useTranslation();
+  // On the web app's plain address: is the guest at an event that is on?
+  // Asked before the welcome and before the app.
+  const arrival = useArrivalCheck();
   const [onboardingChecked, setOnboardingChecked] = useState(false);
   const [onboardingComplete, setOnboardingComplete] = useState(false);
   const [checkError, setCheckError] = useState(false);
@@ -43,6 +49,10 @@ export default function Index() {
     checkOnboarding();
   }, [checkOnboarding]);
 
+  if (arrival.state.step !== "done") {
+    return <ArrivalScreen arrival={arrival} />;
+  }
+
   if (!isLoaded) {
     return (
       <View style={{ flex: 1, alignItems: "center", justifyContent: "center" }}>
@@ -52,6 +62,19 @@ export default function Index() {
   }
 
   if (!isSignedIn) {
+    // At a venue the arrival check found: straight to the ways to sign
+    // in; the event is kept, and joined once they are in.
+    const { joinEventId } = arrival.state;
+    if (joinEventId) {
+      return (
+        <Redirect
+          href={{
+            pathname: "/(auth)/sign-in",
+            params: { join: joinEventId, src: ARRIVAL_SOURCE, mode: "signUp" },
+          }}
+        />
+      );
+    }
     // A guest who chose to look around first goes back to the map.
     return <Redirect href={guestMode ? "/(tabs)" : "/(auth)/sign-in"} />;
   }

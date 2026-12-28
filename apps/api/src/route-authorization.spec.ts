@@ -153,6 +153,7 @@ const cleanupService = {
 const eventsFeedService = {
   getActiveEvents: resolved([]),
   getActiveEventById: resolved({}),
+  getVenuesOnNow: resolved({ radius_m: 300, venues: [] }),
 };
 const statisticsService = { getStatistics: resolved({}) };
 const supabaseService = { getClient: jest.fn() };
@@ -399,6 +400,15 @@ describe('Route authorization (BUG-004)', () => {
         EVENT_ID,
         CALLER,
       );
+    });
+
+    it('GET /events/on-now answers without a token, also with an invalid one', async () => {
+      await http().get('/events/on-now').expect(200);
+      await http()
+        .get('/events/on-now')
+        .set('Authorization', 'Bearer expired')
+        .expect(200);
+      expect(eventsFeedService.getVenuesOnNow).toHaveBeenCalledTimes(2);
     });
 
     it('GET /config answers without a token', async () => {

@@ -5,7 +5,6 @@ import * as Location from "expo-location";
 import { useFocusEffect, useRouter } from "expo-router";
 import { fetchEventDetails, fetchMyTickets } from "@/lib/api";
 import { getCurrentPosition } from "@/lib/current-position";
-import { webStorage } from "@/lib/web-storage";
 import useStore from "@/store/use-store";
 import type { EventSummary } from "@/types/event";
 import type { Ticket } from "@/types/ticket";
@@ -15,9 +14,9 @@ import {
   liveEvents,
   NEARBY_CHECK_INTERVAL_MS,
   NEARBY_CHECK_MIN_GAP_MS,
-  NEARBY_PROMPT_SNOOZE_MS,
   NEARBY_SOURCE,
 } from "./nearby-event-model";
+import { ASK_KEY, isSnoozed, snooze } from "./nearby-snoozes";
 
 export type NearbyPrompt =
   /** The location isn't allowed yet: offer to look for the guest's event. */
@@ -26,45 +25,6 @@ export type NearbyPrompt =
   | { kind: "join"; event: EventSummary }
   /** Looked when asked, and no event that is on is here. */
   | { kind: "none-here" };
-
-// "Not now" keeps a prompt away for NEARBY_PROMPT_SNOOZE_MS: the event's id
-// for an offer to join, ASK_KEY for the offer to look.
-const SNOOZE_STORAGE_KEY = "tulum.nearbyPromptSnoozed";
-const ASK_KEY = "ask";
-// Native keeps the snoozes while the app runs.
-let memorySnoozes: Record<string, number> = {};
-
-function readSnoozes(): Record<string, number> {
-  try {
-    const stored = webStorage()?.getItem(SNOOZE_STORAGE_KEY);
-    const parsed: unknown = stored ? JSON.parse(stored) : null;
-    return parsed && typeof parsed === "object"
-      ? (parsed as Record<string, number>)
-      : memorySnoozes;
-  } catch {
-    return memorySnoozes;
-  }
-}
-
-function isSnoozed(key: string, now: number): boolean {
-  const until = readSnoozes()[key];
-  return typeof until === "number" && now < until;
-}
-
-function snooze(key: string) {
-  const now = Date.now();
-  // Snoozes that have run out are dropped as a new one is saved.
-  const snoozes = Object.fromEntries(
-    Object.entries(readSnoozes()).filter(([, until]) => until > now),
-  );
-  snoozes[key] = now + NEARBY_PROMPT_SNOOZE_MS;
-  memorySnoozes = snoozes;
-  try {
-    webStorage()?.setItem(SNOOZE_STORAGE_KEY, JSON.stringify(snoozes));
-  } catch {
-    // Kept in memory only.
-  }
-}
 
 /** The events less those the guest is known to be going to. */
 function notJoined(

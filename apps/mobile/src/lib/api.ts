@@ -1,7 +1,13 @@
 import { Platform } from "react-native";
 import { getDateRangeBounds } from "@/lib/date-range";
 import { addDays } from "date-fns";
-import { Event, EventPin, EventSummary, VenueContact } from "@/types/event";
+import {
+  Event,
+  EventPin,
+  EventSummary,
+  VenueContact,
+  VenueOnNow,
+} from "@/types/event";
 import { Filter } from "@/types/filter";
 import type { VenueType } from "@/types/filter";
 import { type GenderFilter, type GuestVisibility, User } from "@/types/user";
@@ -283,6 +289,61 @@ export async function fetchVenueEvents(
   return events
     .filter((event) => event.venueId === venueId)
     .sort((a, b) => Date.parse(a.date) - Date.parse(b.date));
+}
+
+/** One venue of GET /events/on-now. */
+interface VenueOnNowResponse {
+  id: string;
+  name: string;
+  picture: string | null;
+  latitude: number;
+  longitude: number;
+  event: {
+    id: string;
+    name: string;
+    picture: string | null;
+    start: string | null;
+    end: string | null;
+  };
+}
+
+/**
+ * GET /events/on-now: the venues with an event on now and the API's
+ * check-in radius, for the arrival check (components/arrival). Public, and
+ * it never takes the guest's position: the app compares it on the phone.
+ */
+export async function fetchVenuesOnNow(
+  signal?: AbortSignal,
+): Promise<{ radiusM: number | null; venues: VenueOnNow[] }> {
+  const response = await fetch(`${TULUM_API_URL}/events/on-now`, { signal });
+  if (!response.ok) {
+    throw new Error(`Failed to load the venues on now: ${response.status}`);
+  }
+  const body: { radius_m?: number; venues?: VenueOnNowResponse[] } =
+    await response.json();
+  return {
+    radiusM: typeof body.radius_m === "number" ? body.radius_m : null,
+    venues: (body.venues ?? []).flatMap((venue): VenueOnNow[] => {
+      const start = normalizeApiTimestamp(venue.event?.start);
+      if (!start) return [];
+      return [
+        {
+          id: venue.id,
+          name: venue.name,
+          picture: venue.picture ?? null,
+          latitude: venue.latitude,
+          longitude: venue.longitude,
+          event: {
+            id: venue.event.id,
+            title: venue.event.name,
+            picture: venue.event.picture ?? null,
+            start,
+            end: normalizeApiTimestamp(venue.event.end),
+          },
+        },
+      ];
+    }),
+  };
 }
 
 /** GET /events/active/:id answered 404 (or 400 for an id that isn't one). */

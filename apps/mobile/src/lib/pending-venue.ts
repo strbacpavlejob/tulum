@@ -32,6 +32,19 @@ export function savePendingVenue(id: string, name: string | null) {
   }
 }
 
+/** Whether a venue is waiting for the map, without taking it. */
+export function hasPendingVenue(): boolean {
+  try {
+    const stored = webStorage()?.getItem(STORAGE_KEY);
+    const venue = stored ? (JSON.parse(stored) as PendingVenue) : memoryVenue;
+    return Boolean(
+      venue && Date.now() - venue.savedAt < PENDING_VENUE_MAX_AGE_MS,
+    );
+  } catch {
+    return memoryVenue !== null;
+  }
+}
+
 /** The saved venue, once: reading it drops it. */
 export function takePendingVenue(): { id: string; name: string | null } | null {
   let venue = memoryVenue;
