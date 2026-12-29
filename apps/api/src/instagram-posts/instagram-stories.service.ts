@@ -501,7 +501,7 @@ export class InstagramStoriesService {
       window: newYearStoryWindow(now, campaign),
       reserved: null,
       count: () => events,
-      day: (startsAt) => newYearStoryDay(startsAt, language),
+      day: (startsAt) => newYearStoryDay(startsAt, language, campaign.occasion),
       look: 'new-year',
       language,
       priority: 'campaign-story',

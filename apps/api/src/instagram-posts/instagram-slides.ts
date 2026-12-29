@@ -15,7 +15,8 @@ import {
   VIOLET,
   WHITE,
 } from './brand';
-import { COPY, InstagramLanguage } from './instagram-copy';
+import { COPY, InstagramLanguage, newYearCopy } from './instagram-copy';
+import type { NewYearOccasion } from './instagram-new-year-rules';
 import {
   EventGroup,
   formatDay,
@@ -61,6 +62,8 @@ export type Slide =
     }
   | {
       type: 'new-year-cover';
+      /** New Year's or Serbian New Year's. */
+      occasion: NewYearOccasion;
       /** The year that begins. */
       year: number;
       /** Whether the eve is over and the post shows New Year's Day. */
@@ -268,9 +271,10 @@ export function coverHeading(
         : copy.groupHeading(slide.kind, '', slide.dateRange),
     );
   }
+  const newYear = newYearCopy(language, slide.occasion);
   const heading =
     slide.theme ??
-    (slide.newYearsDay ? copy.newYear.dayHeading : copy.newYear.eveHeading);
+    (slide.newYearsDay ? newYear.dayHeading : newYear.eveHeading);
   return slideText(`${heading} ${slide.dateRange}`);
 }
 
@@ -538,11 +542,11 @@ function newYearCoverSlide(
   { mascots, logo, language }: SlideAssets,
 ): SlideNode {
   const copy = COPY[language];
+  const newYear = newYearCopy(language, slide.occasion);
   const kicker = (
-    slide.theme ??
-    (slide.newYearsDay ? copy.newYear.dayKicker : copy.newYear.eveKicker)
+    slide.theme ?? (slide.newYearsDay ? newYear.dayKicker : newYear.eveKicker)
   ).toUpperCase();
-  const greeting = slide.newYearsDay ? copy.newYear.hello : copy.newYear.ringIn;
+  const greeting = slide.newYearsDay ? newYear.hello : newYear.ringIn;
   const greetingSize = fittedSize(
     `${greeting} ${slide.year}`,
     124,

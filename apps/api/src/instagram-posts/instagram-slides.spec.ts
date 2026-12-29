@@ -191,6 +191,7 @@ describe('the New Year look', () => {
         await renderSlide(
           {
             type: 'new-year-cover',
+            occasion: 'new-year',
             year: 2027,
             newYearsDay,
             // The longest theme's name, on one line.
@@ -335,6 +336,7 @@ describe('the slides in Serbian and Russian', () => {
         await renderSlide(
           {
             type: 'new-year-cover',
+            occasion: 'new-year',
             year: 2027,
             newYearsDay: false,
             theme: COPY[language].newYear.themes['last-minute'],
@@ -433,6 +435,7 @@ describe('slideAltText', () => {
       slideAltText(
         {
           type: 'new-year-cover',
+          occasion: 'new-year',
           year: 2027,
           newYearsDay: false,
           theme: null,
@@ -474,6 +477,7 @@ describe('slideAltText', () => {
       coverHeading(
         {
           type: 'new-year-cover',
+          occasion: 'new-year',
           year: 2027,
           newYearsDay: true,
           theme: null,

@@ -256,8 +256,12 @@ function promotion({
   return { eventId, title, format, at };
 }
 
+/* Each night keeps its own showings, so that an act listed on both isn't
+ * held back on the second. */
 function ledgerKey(campaign: NewYearCampaign): string {
-  return `instagram-new-year:${campaign.year}:showings`;
+  return campaign.occasion === 'new-year'
+    ? `instagram-new-year:${campaign.year}:showings`
+    : `instagram-new-year:${campaign.year}:${campaign.occasion}:showings`;
 }
 
 function message(error: unknown): string {
