@@ -81,6 +81,13 @@ export interface LedgerPublication {
   itemCount?: number | null;
   /** A reel's video. */
   videoId?: string | null;
+  /** A venue feature's venue. */
+  venue?: Record<string, unknown> | null;
+  /**
+   * Content that goes out once names itself here: the ledger refuses a
+   * second row while the first is up or may be, so begin() returns null.
+   */
+  dedupeKey?: string | null;
   /** When its attempt started. */
   startedAt: Date;
 }
@@ -474,6 +481,25 @@ export class InstagramContentLedgerService {
     return data ? toPost(data) : null;
   }
 
+  /**
+   * The dedupe keys of a content type's rows that are up, or may be: what
+   * a venue feature must not show again. Throws ContentLedgerMissingError
+   * without the table.
+   */
+  async activeDedupeKeys(contentType: string): Promise<Set<string>> {
+    const { data, error } = await this.db
+      .from(TABLE)
+      .select('dedupe_key')
+      .eq('platform', PLATFORM)
+      .eq('content_type', contentType)
+      .in('publication_status', ['publishing', 'published', 'unknown'])
+      .not('dedupe_key', 'is', null);
+    if (error) throw ledgerError(error, 'read the dedupe keys');
+    return new Set(
+      ((data ?? []) as { dedupe_key: string }[]).map((row) => row.dedupe_key),
+    );
+  }
+
   /** Whether a row already has this media item. */
   async hasMedia(mediaId: string): Promise<boolean> {
     const { count, error } = await this.db
@@ -617,6 +643,8 @@ function publicationRow(publication: LedgerPublication) {
     item_count: publication.itemCount ?? null,
     events: publication.events,
     video_id: publication.videoId ?? null,
+    venue: publication.venue ?? null,
+    dedupe_key: publication.dedupeKey ?? null,
     publish_started_at: publication.startedAt.toISOString(),
   };
 }

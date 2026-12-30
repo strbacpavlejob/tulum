@@ -36,6 +36,15 @@ describe('publishingAllowance', () => {
     expect(publishingAllowance({ used: 5, total: 5 }, 'feed', 1, 20)).toBe(0);
   });
 
+  it('lets an evergreen post wait while the day leaves less than five', () => {
+    const quota = { used: 6, total: 100 };
+    expect(publishingAllowance(quota, 'evergreen', 1, 10)).toBe(0);
+    expect(
+      publishingAllowance({ used: 5, total: 100 }, 'evergreen', 1, 10),
+    ).toBe(1);
+    expect(publishingAllowance(quota, 'feed', 1, 10)).toBe(1);
+  });
+
   it("lets everything through when the quota couldn't be read", () => {
     expect(publishingAllowance(null, 'daily-story', 2)).toBe(2);
   });

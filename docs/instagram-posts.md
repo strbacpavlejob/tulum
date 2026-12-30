@@ -62,6 +62,9 @@ removing it starts them again with their own schedules. From then on:
   days its carousel instead ([the weekly post steps aside](#schedule)).
 - **3 or 4 stories a day:** the daily stories once at 17:00, of 1 or 2
   events, and during the campaign 2 more at 19:00.
+- **A venue feature three times a week**, on Tuesday, Thursday and
+  Sunday at about 13:00, and only while the day's limit leaves room for
+  everything else ([venue features](instagram-content-lifecycle.md#venue-features)).
 - **Reels three times a week**, on Monday, Wednesday and Friday
   ([social-videos.md](social-videos.md#settings)).
 - **No venue tags unless switched on:** since 18 December 2026,

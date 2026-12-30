@@ -18,6 +18,9 @@ import { InstagramPostsService } from './instagram-posts.service';
 import { InstagramStoriesController } from './instagram-stories.controller';
 import { InstagramStoriesCronService } from './instagram-stories-cron.service';
 import { InstagramStoriesService } from './instagram-stories.service';
+import { InstagramVenueFeaturesCronService } from './instagram-venue-features-cron.service';
+import { InstagramVenueFeaturesController } from './instagram-venue-features.controller';
+import { InstagramVenueFeaturesService } from './instagram-venue-features.service';
 import { PublicationHistoryService } from './publication-history.service';
 
 @Module({
@@ -27,6 +30,7 @@ import { PublicationHistoryService } from './publication-history.service';
     InstagramStoriesController,
     InstagramNewYearController,
     InstagramContentController,
+    InstagramVenueFeaturesController,
   ],
   providers: [
     InstagramPostsService,
@@ -42,6 +46,8 @@ import { PublicationHistoryService } from './publication-history.service';
     InstagramContentRecoveryService,
     InstagramContentCleanupService,
     InstagramContentCronService,
+    InstagramVenueFeaturesService,
+    InstagramVenueFeaturesCronService,
   ],
   // The short videos (social-videos) publish reels with the same client,
   // pick from the same events and record their reels in the same ledger.

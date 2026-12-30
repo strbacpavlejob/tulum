@@ -13,7 +13,7 @@ Built in phases, one pull request each:
 | ----- | ---- | ----- |
 | 1 | The ledger, lifecycles and expiries, recovery of unclear publications, the snapshot of older posts | PR #73 |
 | 2 | Cleanup job: a manual removal list by default, API deletion behind a flag that is off, dry run, `INSTAGRAM_ENABLED` for every Instagram job | [Cleanup](#cleanup) |
-| 3 | Evergreen venue features, three a week | after the followers' migration |
+| 3 | Evergreen venue features, three a week | [Venue features](#venue-features) |
 | 5 | Promotion history per channel and week, 3 promotions per venue a week | |
 | 4 | The weekly overview, grouped by venue, 10 slides | needs phase 5 |
 | 6 | Seasonal and brand reels in the ledger (reels stay off in production) | |
@@ -193,6 +193,48 @@ lists posts for a person until `INSTAGRAM_CLEANUP_METHOD=api`.
   deletes one post through the API now, whether or not the cleanup is on,
   for the first test.
 
+## Venue features
+
+`instagram-venue-features.service.ts` publishes one venue per post, as a
+single 1080×1350 picture that stays up for good (`evergreen`).
+
+- **When:** on the days of `INSTAGRAM_VENUE_FEATURES_SCHEDULE` (`tue,thu,sun`
+  by default, three a week; `off` stops them), at 13:05 Belgrade plus the
+  day's delay (0 to 20 minutes), retried hourly until 16:05; once a day
+  (Redis `instagram-venue-features:published:<date>`). Not on the New Year
+  campaign's carousel days. `INSTAGRAM_ENABLED=false` stops it too.
+- **The budget:** it gives way to everything else. It goes out only while
+  the day's limit (`INSTAGRAM_DAILY_LIMIT`, 10) leaves 5 or more, so a
+  carousel, two stories and a reel still fit; otherwise the next hourly
+  run, or the next feature day, tries again.
+- **Which venue:** imported venues (with a scraper) with a name, an
+  address, a picture and a type a post shows, never featured before, the
+  most Instagram followers first (once the followers' migration is applied;
+  until then by name). A venue whose picture won't download, or is smaller
+  than 150 px, is passed over and logged.
+- **Once ever:** the ledger's `dedupe_key` holds the venue's Instagram
+  handle (`venue:ig:<handle>`, else its row), and a second row with the
+  same key is refused while the first is up or may be. So without the
+  ledger nothing goes out: the plan route says `ledger: false`, and runs
+  answer `not-configured`. The key outlives the venue's row.
+- **The picture:** the venue's profile picture, round, over a blur of it,
+  the Tulum logo, the venue type's chip and capybara, "A place to know"
+  over its name, its address by a pin, and tulum-app.com. No dates. No
+  photos the venue didn't publish as its profile picture are used.
+- **The caption:** "📍 Meet <venue>", its kind and address, how Tulum shows
+  its events and who's going, a question and five hashtags (the city's,
+  #tulumapp and three by its group). The venue is @-mentioned only while
+  `INSTAGRAM_VENUE_FEATURE_MENTIONS` is on (off by default).
+  Collaborator posts aren't sent: Meta documents them for Facebook Login
+  only.
+- **Look first:** `GET /instagram-venue-features/plan` shows the days,
+  whether today is a campaign day, what is set up, how many venues were
+  featured and the next ten; `POST /instagram-venue-features/publish?dryRun=true`
+  draws the next one and returns its link, posting nothing.
+- **Venue names** are the ones the scrapers keep, which are sometimes an
+  Instagram profile's long name ("speakeasy bar on the 2nd floor of a
+  strange building"); look at the plan's next ten before turning it on.
+
 ## Admin routes
 
 | Route | What it does |
@@ -201,6 +243,8 @@ lists posts for a person until `INSTAGRAM_CLEANUP_METHOD=api`.
 | `POST /instagram-content/posts/:id/media?mediaId=` | A person names the post a publication made, or replaces a recovered one. Instagram must show the post to Tulum's token with @tulum_app's username, of the publication's kind, made after it started, and no other row may have it. It is then `confirmed`. |
 | `POST /instagram-content/posts/:id/not-published` | A person checked the account: an `unknown` or unfinished publication put nothing on it. It becomes `failed`. |
 | `GET /instagram-content/posts?removal=manual` | The manual list (also `scheduled`, `removed`, `kept`, …). Changes nothing. |
+| `GET /instagram-venue-features/plan` | The venue features' days, setup and the next ten venues. Changes nothing. |
+| `POST /instagram-venue-features/publish?dryRun=true` | Draws the next venue feature and stores it to look at; without `dryRun`, publishes it now, once a day. |
 | `GET /instagram-content/cleanup/plan` | The cleanup's dry run: its settings and what a run now would do with each due post. Changes nothing. |
 | `POST /instagram-content/posts/:id/removed` | A person archived or deleted the post in the app. Touches nothing on Instagram. |
 | `POST /instagram-content/posts/:id/keep` | A person keeps the post up: no run takes it down. |

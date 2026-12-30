@@ -26,6 +26,7 @@ import {
   slideText,
   VenueType,
 } from './instagram-post-rules';
+import type { FeatureVenue } from './instagram-venue-feature-rules';
 
 /*
  * Draws a weekly post's slides as 1080×1350 JPEGs (4:5, the tallest shape
@@ -317,6 +318,161 @@ export function slideAltText(
       break;
   }
   return slideText(text).slice(0, MAX_ALT_TEXT_LENGTH);
+}
+
+/** What a venue feature's picture shows. */
+export interface VenueFeatureImage {
+  venue: Pick<FeatureVenue, 'name' | 'address' | 'venueType' | 'group'>;
+  /** The venue's profile picture. */
+  picture: Buffer;
+  /** "A place to know", over the name. */
+  kicker: string;
+  /** Under the address: where its events are. */
+  callToAction: string;
+}
+
+/* A venue's profile picture, round, as big as the picture allows. */
+const AVATAR_SIZE = 460;
+
+/**
+ * Draws a venue feature as a 1080×1350 JPEG: the venue's profile picture,
+ * round, over a blur of it, with its type's capybara, its name and address,
+ * and where to find its events. No dates: the post stays up for good.
+ */
+export async function renderVenueFeature(
+  feature: VenueFeatureImage,
+  language: InstagramLanguage = 'en',
+): Promise<Buffer> {
+  const loaded = await loadAssets('standard', language);
+  const avatar = await sharp(feature.picture)
+    .resize(AVATAR_SIZE, AVATAR_SIZE, { fit: 'cover', kernel: 'lanczos3' })
+    .jpeg({ quality: 92 })
+    .toBuffer();
+  const { backdrop } = await eventPicture(feature.picture, SLIDE_SIZE);
+  return draw(
+    venueFeatureSlide(feature, dataUri('image/jpeg', avatar), backdrop, loaded),
+    SLIDE_SIZE,
+    loaded,
+  );
+}
+
+/** A venue feature's alt text: what the picture says. */
+export function venueFeatureAltText(feature: VenueFeatureImage): string {
+  return slideText(
+    `${feature.kicker}: ${feature.venue.name}, ${feature.venue.address}. ${feature.callToAction} ${WEBSITE}`,
+  ).slice(0, MAX_ALT_TEXT_LENGTH);
+}
+
+function venueFeatureSlide(
+  { venue, kicker, callToAction }: VenueFeatureImage,
+  avatar: string,
+  backdrop: string,
+  { mascots, logo, language }: SlideAssets,
+): SlideNode {
+  const name = slideText(venue.name);
+  return frame(
+    NIGHT,
+    [
+      image(backdrop, {
+        position: 'absolute',
+        left: 0,
+        top: 0,
+        width: SLIDE_WIDTH,
+        height: SLIDE_HEIGHT,
+      }),
+      box({
+        position: 'absolute',
+        left: 0,
+        top: 0,
+        width: SLIDE_WIDTH,
+        height: SLIDE_HEIGHT,
+        backgroundImage:
+          'linear-gradient(180deg, rgba(20, 10, 48, 0.6) 0%, rgba(20, 10, 48, 0.75) 45%, rgba(20, 10, 48, 0.95) 75%, rgba(20, 10, 48, 0.98) 100%)',
+      }),
+      glow(240, 150, 600, 'rgba(139, 92, 246, 0.4)'),
+      image(mascots[venue.venueType], {
+        position: 'absolute',
+        right: -60,
+        bottom: -20,
+        width: 420,
+        height: 350,
+      }),
+    ],
+    box(
+      {
+        display: 'flex',
+        alignItems: 'center',
+        justifyContent: 'space-between',
+        width: '100%',
+      },
+      brand(logo),
+      chip(
+        venue.group,
+        COPY[language].groupsShort[venue.group],
+        30,
+        '10px 24px',
+      ),
+    ),
+    box(
+      {
+        display: 'flex',
+        alignSelf: 'center',
+        marginTop: 44,
+        fontSize: 36,
+        fontWeight: 800,
+        color: LILAC,
+      },
+      slideText(kicker),
+    ),
+    image(avatar, {
+      alignSelf: 'center',
+      marginTop: 26,
+      width: AVATAR_SIZE,
+      height: AVATAR_SIZE,
+      borderRadius: AVATAR_SIZE / 2,
+      border: `12px solid ${WHITE}`,
+      boxShadow: '0 24px 60px rgba(0, 0, 0, 0.55)',
+    }),
+    box(
+      {
+        display: 'block',
+        marginTop: 40,
+        maxWidth: 700,
+        fontSize: name.length > 24 ? 64 : 84,
+        fontWeight: 900,
+        lineHeight: 1.05,
+        lineClamp: 2,
+      },
+      name,
+    ),
+    infoRow('pin', slideText(venue.address), { marginTop: 22, maxWidth: 640 }),
+    box(
+      {
+        display: 'flex',
+        flexDirection: 'column',
+        alignItems: 'flex-start',
+        gap: 14,
+        marginTop: 26,
+        maxWidth: 600,
+        fontSize: 32,
+        fontWeight: 800,
+        color: LILAC,
+      },
+      slideText(callToAction),
+      box(
+        {
+          display: 'flex',
+          padding: '12px 28px',
+          borderRadius: 999,
+          backgroundColor: BRAND,
+          color: WHITE,
+          fontSize: 36,
+          fontWeight: 900,
+        },
+        WEBSITE,
+      ),
+    ),
+  );
 }
 
 /** Draws a story as a JPEG. */

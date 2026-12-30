@@ -253,6 +253,37 @@ export class InstagramGraphService {
   }
 
   /**
+   * Publishes one picture to the feed: its container, with the caption and
+   * alt text, then media_publish.
+   */
+  async publishImage(
+    imageUrl: string,
+    caption: string,
+    altText: string,
+  ): Promise<PublishResult> {
+    const token = await this.currentToken();
+    if (!token) {
+      return { status: 'failed', error: 'INSTAGRAM_ACCESS_TOKEN is not set' };
+    }
+    let accountId: string;
+    let containerId: string;
+    try {
+      accountId = await this.account(token);
+      containerId = await this.createTaggedContainer(
+        accountId,
+        { image_url: imageUrl, caption },
+        [],
+        token,
+        altText,
+      );
+      await this.waitUntilReady(containerId, token);
+    } catch (error) {
+      return { status: 'failed', error: describe(error) };
+    }
+    return this.publishContainer(accountId, containerId, token);
+  }
+
+  /**
    * Publishes a story: a container for its picture, then media_publish.
    * Instagram's API can't add stickers (a link, a poll), so the picture
    * carries the call to action; the venue is mentioned when it is one the

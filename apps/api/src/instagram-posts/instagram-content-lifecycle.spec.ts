@@ -10,6 +10,7 @@ import {
   seasonalExpiry,
   seasonalGraceHours,
   storyContent,
+  venueFeatureContent,
   weeklyExpiry,
   weeklyExpiryTime,
   weeklyPostContent,
@@ -229,6 +230,18 @@ describe('content lifecycle', () => {
       });
     });
 
+    it('makes a venue feature evergreen: it never expires', () => {
+      expect(venueFeatureContent('2027-01-05')).toEqual({
+        contentType: 'venue_feature',
+        kind: null,
+        campaignId: null,
+        mediaFormat: 'image',
+        lifecycle: 'evergreen',
+        expiresAt: null,
+        contentDate: '2027-01-05',
+      });
+    });
+
     it('makes a story ephemeral', () => {
       expect(storyContent('2026-12-30')).toMatchObject({
         contentType: 'story',
@@ -264,6 +277,7 @@ describe('content lifecycle', () => {
         newYearContent('carousel', campaign, '2026-12-30'),
         newYearContent('story', campaign, '2026-12-30'),
         storyContent('2026-12-30'),
+        venueFeatureContent('2026-12-30'),
         reelContent('tonight', '2026-12-30'),
         reelContent('week', '2026-12-28'),
       ]) {

@@ -9,6 +9,7 @@ import {
   isVenueType,
   PostEvent,
 } from './instagram-post-rules';
+import { FeatureVenue } from './instagram-venue-feature-rules';
 
 const EVENTS_TABLE = 'events';
 
@@ -21,6 +22,25 @@ const EVENT_COLUMNS_WITHOUT_FOLLOWERS = EVENT_COLUMNS.replace(
   ', instagram_followers',
   '',
 );
+
+const VENUES_TABLE = 'venues';
+
+const VENUE_COLUMNS =
+  'id, name, address, venue_type, picture_url, venue_contacts!venues_contact_id_fkey(instagram_handle, instagram_followers)';
+
+const VENUE_COLUMNS_WITHOUT_FOLLOWERS = VENUE_COLUMNS.replace(
+  ', instagram_followers',
+  '',
+);
+
+interface FeatureVenueRow {
+  id: string;
+  name: string | null;
+  address: string | null;
+  venue_type: string | null;
+  picture_url: string | null;
+  venue_contacts: VenueContactRow | VenueContactRow[] | null;
+}
 
 interface EventRow {
   id: string;
@@ -113,6 +133,61 @@ export class InstagramPostsDataService {
         },
       ];
     });
+  }
+
+  /**
+   * Imported venues a feature can show: with a name, an address, a type a
+   * post shows and a picture. Whether the picture downloads is the
+   * feature's to check.
+   */
+  async fetchFeatureVenues(): Promise<FeatureVenue[]> {
+    let { data, error } = await this.queryVenues(VENUE_COLUMNS);
+    if (isMissingTableOrColumn(error)) {
+      ({ data, error } = await this.queryVenues(
+        VENUE_COLUMNS_WITHOUT_FOLLOWERS,
+      ));
+    }
+    if (error) {
+      throw new Error(`Failed to fetch the venues: ${error.message}`);
+    }
+    return ((data ?? []) as unknown as FeatureVenueRow[]).flatMap(
+      (row): FeatureVenue[] => {
+        const name = row.name?.trim();
+        const address = row.address?.trim();
+        if (
+          !name ||
+          !address ||
+          !row.picture_url ||
+          !isVenueType(row.venue_type)
+        ) {
+          return [];
+        }
+        const contact = first(row.venue_contacts);
+        return [
+          {
+            id: row.id,
+            name,
+            address,
+            venueType: row.venue_type,
+            group: groupOfVenueType(row.venue_type),
+            pictureUrl: row.picture_url,
+            instagramHandle: normalizeInstagramHandle(
+              contact?.instagram_handle,
+            ),
+            followers: contact?.instagram_followers ?? 0,
+          },
+        ];
+      },
+    );
+  }
+
+  private queryVenues(columns: string) {
+    return this.db
+      .from(VENUES_TABLE)
+      .select(columns)
+      .not('scraper', 'is', null)
+      .not('picture_url', 'is', null)
+      .not('address', 'is', null);
   }
 
   private queryEvents(from: Date, until: Date, columns: string) {

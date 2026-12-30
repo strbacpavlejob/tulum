@@ -88,6 +88,12 @@ class Query {
     return this;
   }
 
+  not(column: string, operator: 'is', value: null) {
+    void operator;
+    this.filters.push((row) => (row[column] ?? null) !== value);
+    return this;
+  }
+
   lt(column: string, value: number) {
     this.filters.push((row) => (row[column] as number) < value);
     return this;
@@ -528,6 +534,40 @@ describe('InstagramContentLedgerService', () => {
         container_id: 'container-1',
         removal_status: 'none',
       });
+    });
+  });
+
+  describe('venue features', () => {
+    it('keeps a dedupe key and the venue, and lists the keys of features that are or may be up', async () => {
+      const { service, table } = setup();
+      const feature = (key: string) => ({
+        ...WEEK_POST,
+        content: {
+          contentType: 'venue_feature' as const,
+          kind: null,
+          campaignId: null,
+          mediaFormat: 'image' as const,
+          lifecycle: 'evergreen' as const,
+          expiresAt: null,
+          contentDate: '2027-01-05',
+        },
+        venue: { id: 'kptm' },
+        dedupeKey: key,
+      });
+
+      const up = await service.begin(feature('venue:ig:kptm'));
+      const failed = await service.begin(feature('venue:ig:bife'));
+      await service.settle(failed, { status: 'failed', error: 'x' });
+      await service.begin(WEEK_POST);
+
+      expect(table.rows[0]).toMatchObject({
+        dedupe_key: 'venue:ig:kptm',
+        venue: { id: 'kptm' },
+      });
+      expect(up).not.toBeNull();
+      await expect(service.activeDedupeKeys('venue_feature')).resolves.toEqual(
+        new Set(['venue:ig:kptm']),
+      );
     });
   });
 
