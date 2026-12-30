@@ -178,8 +178,10 @@ December and 10 reels (2 to 12 December).
 - **Take the snapshot again on 2 or 3 January 2027.** The New Year
   carousels' history rows go with their events on Monday 4 January, after
   the 10:30 UTC scrape; the snapshot then adds the carousels of 30 and 31
-  December and 1 January. From `apps/api` in the main checkout (which has
-  `.env`), or from a worktree with `--env` pointing at that file:
+  December and 1 January. Run it on a branch that has the script: from the
+  main checkout (which has `apps/api/.env`), or from a worktree with
+  `--env` pointing at that file. On a branch without it, pnpm answers
+  `Command "apps/api" not found`.
 
   ```bash
   pnpm --dir apps/api instagram:media-snapshot
