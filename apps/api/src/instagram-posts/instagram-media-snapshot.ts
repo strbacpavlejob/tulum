@@ -12,7 +12,7 @@
  * from the env file.
  *
  *   pnpm --dir apps/api instagram:media-snapshot
- *   pnpm --dir apps/api instagram:media-snapshot --env ../../../apps/api/.env
+ *   pnpm --dir apps/api instagram:media-snapshot --env <main checkout>/apps/api/.env
  *   pnpm --dir apps/api instagram:media-snapshot --railway-logs logs.jsonl
  *
  * --railway-logs adds New Year carousels that only the logs name (one whose
