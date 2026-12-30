@@ -219,6 +219,30 @@ describe('pickStoryEvents', () => {
     }
   });
 
+  it("with soonestFirst, takes the soonest night's events before the most followed", () => {
+    const night = [
+      event({
+        id: 'tomorrow',
+        startsAt: '2026-11-28T19:00:00Z',
+        venueFollowers: 9_000,
+      }),
+      // 2:00 on the 28th belongs to the night of the 27th.
+      event({ id: 'late', group: 'clubs', startsAt: '2026-11-28T01:00:00Z' }),
+      event({ id: 'tonight', group: 'food' }),
+    ];
+    for (let seed = 1; seed <= 20; seed++) {
+      const random = seeded(seed);
+      expect(
+        pickStoryEvents(night, 2, { random, soonestFirst: true })
+          .map((e) => e.id)
+          .sort(),
+      ).toEqual(['late', 'tonight']);
+    }
+    expect(pickStoryEvents(night, 1, { random: seeded(1) })[0].id).toBe(
+      'tomorrow',
+    );
+  });
+
   it('never shows two events at one venue, or one title twice', () => {
     const sameVenue = [
       event({ id: 'a', venueId: 'v1' }),

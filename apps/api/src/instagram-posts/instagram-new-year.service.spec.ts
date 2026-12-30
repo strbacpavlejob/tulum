@@ -61,6 +61,7 @@ function row(eventId: string, runKey: string): Publication {
     title: `Event ${eventId}`,
     venueId: `venue-${eventId}`,
     format: 'story',
+    channel: 'story',
     status: 'published',
     runKey,
     createdAt: '2026-12-01T09:00:00Z',

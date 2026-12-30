@@ -314,6 +314,11 @@ export function byStart(a: PostEvent, b: PostEvent): number {
 export interface PromotedEvent {
   eventId: string;
   title: string;
+  /**
+   * Where it was promoted (instagram-promotion-rules.ts); null for a row
+   * from before the channels, which keeps the event out of every channel.
+   */
+  channel?: 'story' | 'feed' | 'overview' | 'reel' | null;
 }
 
 /**

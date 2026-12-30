@@ -76,6 +76,12 @@ import {
   storyWindowHours,
 } from './instagram-story-rules';
 import {
+  belowVenueLimit,
+  promotedIn,
+  venuePromotionCounts,
+  venueWeeklyLimit,
+} from './instagram-promotion-rules';
+import {
   Publication,
   PublicationHistoryMissingError,
   PublicationHistoryService,
@@ -662,7 +668,7 @@ export class InstagramStoriesService {
         wanted,
         this.picker(spec, candidates, promotions, now),
         runKey,
-        { dryRun, exclusive: !spec.newYear },
+        { dryRun, exclusive: !spec.newYear, now },
       );
     } catch (error) {
       return this.notPublished(slot, error);
@@ -755,25 +761,35 @@ export class InstagramStoriesService {
 
   /* The events that can have a story now: starting within the run's
    * window, at imported venues, with a picture in R2 and a title, not
-   * reserved and, for the daily stories, not promoted. */
+   * reserved and, for the daily stories, not in a story yet and not at a
+   * venue at its weekly limit. */
   private async candidates(
     { window, reserved, newYear }: StoryRunSpec,
     now: Date,
   ): Promise<Candidates> {
-    const [events, promoted, recent] = await Promise.all([
+    const [events, promoted, recent, week] = await Promise.all([
       this.data.fetchEvents(window.from, window.until),
       this.history.promotedEvents(window.from, window.until),
       this.history.storiesSince(new Date(now.getTime() - RECENT_STORIES_MS)),
+      newYear ? Promise.resolve([]) : this.history.weekPromotions(now),
     ]);
-    const eligible = withoutPromoted(
+    const shown = withoutPromoted(
       withoutReserved(events, reserved).filter(
         (event) =>
           this.r2Service.extractKeyFromUrl(event.pictureUrl) !== null &&
           hasStoryTitle(event),
       ),
       // The campaign takes promoted events in their turn.
-      newYear ? [] : promoted,
+      newYear ? [] : promotedIn(promoted, 'story'),
     );
+    // The campaign keeps its own rules (instagram-new-year-rules.ts).
+    const eligible = newYear
+      ? shown
+      : belowVenueLimit(
+          shown,
+          venuePromotionCounts(week),
+          venueWeeklyLimit(process.env.INSTAGRAM_VENUE_WEEKLY_LIMIT),
+        );
     return {
       eligible,
       recent,
@@ -814,7 +830,11 @@ export class InstagramStoriesService {
       const tiers = this.tiers(spec, pool, promotions, now);
       return tiers
         ? pickNewYearStories(tiers, count, { ...options, picked })
-        : pickStoryEvents(pool, count, { ...options, picked });
+        : pickStoryEvents(pool, count, {
+            ...options,
+            picked,
+            soonestFirst: true,
+          });
     };
   }
 
@@ -827,7 +847,11 @@ export class InstagramStoriesService {
     count: number,
     pick: StoryPicker,
     runKey: string,
-    { dryRun, exclusive }: { dryRun: boolean; exclusive: boolean },
+    {
+      dryRun,
+      exclusive,
+      now,
+    }: { dryRun: boolean; exclusive: boolean; now: Date },
   ): Promise<EventWithPicture[]> {
     const chosen: EventWithPicture[] = [];
     let pool = [...eligible];
@@ -865,6 +889,7 @@ export class InstagramStoriesService {
             withPictures.map(({ event }) => event.id),
             'story',
             runKey,
+            now,
           );
       for (const pick of withPictures) {
         if (!exclusive || claimed.has(pick.event.id)) chosen.push(pick);
