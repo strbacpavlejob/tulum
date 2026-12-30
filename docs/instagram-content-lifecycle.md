@@ -1,0 +1,275 @@
+# Instagram content lifecycle
+
+What becomes of everything the API publishes on @tulum_app: how long it
+stays up, the ledger that records it, how publications without a clear
+outcome are settled, and the posts from before the ledger. The publishing
+jobs themselves are in [instagram-posts.md](instagram-posts.md) and
+[social-videos.md](social-videos.md); the code is in
+`apps/api/src/instagram-posts/instagram-content-*.ts`.
+
+Built in phases, one pull request each:
+
+| Phase | What | State |
+| ----- | ---- | ----- |
+| 1 | The ledger, lifecycles and expiries, recovery of unclear publications, the snapshot of older posts | this document |
+| 2 | Cleanup job: a manual removal list by default, API deletion behind a flag that is off, dry run, `INSTAGRAM_ENABLED` for every Instagram job | next |
+| 3 | Evergreen venue features, three a week | after the followers' migration |
+| 5 | Promotion history per channel and week, 3 promotions per venue a week | |
+| 4 | The weekly overview, grouped by venue, 10 slides | needs phase 5 |
+| 6 | Seasonal and brand reels in the ledger (reels stay off in production) | |
+| 7 | Seasonal campaigns in general | after 15 January 2027 |
+| 8 | Remaining tests and rollout | |
+
+## Lifecycles
+
+Each job sets its content's lifecycle when it makes it
+(`instagram-content-lifecycle.ts`). The ledger keeps it, and it never
+changes afterwards.
+
+| Lifecycle | Content | Expires | Taken down |
+| --------- | ------- | ------- | ---------- |
+| `evergreen` | Venue features (phase 3) | Never | Never |
+| `weekly` | The weekly carousels (Monday's week post and the groups' posts), the week's and the groups' reels | The Monday after its Belgrade week (Monday to Sunday), at 06:00 | When due (phase 2) |
+| `seasonal` | The New Year campaign's carousels | When the campaign ends, plus 6 hours: 2 January 06:00 | When due (phase 2) |
+| `daily` | The night's reel (`tonight`) | 06:00 the next day, or when its last event ends if that is later, by 12:00. Without the events' end times (the reels have none yet), 12:00 | When due (phase 2) |
+| `ephemeral` | Stories, daily and the campaign's | Instagram removes them after 24 hours | Never by the API |
+
+- **Settings:** `INSTAGRAM_WEEKLY_EXPIRES_AT` (a Belgrade time, `06:00`
+  by default) and `INSTAGRAM_SEASONAL_GRACE_HOURS` (0 to 72, `6` by
+  default). They are read when content is made; changing them doesn't move
+  the rows already written.
+- **Clocks:** expiries are Belgrade wall-clock times, so they stay right
+  across summer time. The week of 22–28 March 2027 expires on 29 March at
+  06:00 CEST (04:00 UTC), the week of 25–31 October 2027 on 1 November at
+  06:00 CET (05:00 UTC). Clocks change on Sundays, so a Monday 06:00 always
+  exists.
+- **Campaign IDs:** the New Year campaign's content is `new-year-2026`.
+  The Serbian New Year (PR #72, not merged on 30 December 2026) extends the
+  same campaign to 14 January: its carousels then expire on 15 January at
+  06:00, from the campaign's own end. Phase 1 names both `new-year-2026`;
+  rebasing on PR #72 gives the Serbian night its own ID.
+
+## The ledger
+
+`social_media_posts`
+(`apps/api/supabase/migrations/20261230134017_social_media_posts.sql`, not
+applied on 30 December 2026) has a row per media item the API publishes:
+a carousel's row is its parent, a story or a reel is its own.
+
+- **What a row keeps:** the account, content type (`weekly_post`,
+  `campaign_post`, `story`, `campaign_story`, `reel`), kind or theme,
+  campaign, format, lifecycle, expiry, the Belgrade date it is for, the run
+  (as in the publishing history), caption, number of items, a snapshot of
+  its events (no foreign keys, so the row outlives them), the container,
+  the media ID and where it came from, the link, the publication's status
+  and error, what recovery found, and the removal's status.
+- **When it is written:** the carousels and stories write their row
+  (`publishing`) before `media_publish` and record Instagram's answer on
+  it: `published` with the media ID, `failed`, or `unknown`. The reels write
+  theirs once they are up, from their own steps.
+- **It only records.** A post goes out exactly as before whether or not its
+  row can be written: until the migration is applied, or while Supabase
+  doesn't answer (each write is tried three times), posts go out
+  unrecorded. An unrecorded post is never taken down, which is the safe
+  side. The log says `instagram-content.ledger-missing` once per process,
+  or `instagram-content.ledger-not-written` with what Instagram answered.
+- **Never in it:** dry runs, posts made by hand in the app, and posts from
+  before the table ([below](#posts-from-before-the-ledger)). Its `source`
+  check allows only `publisher` rows; adding older posts would take its own
+  migration and approval.
+
+The database refuses, whatever writes to it:
+
+- a weekly, seasonal or daily row without an expiry, or an evergreen or
+  ephemeral one with one; a seasonal row without its campaign;
+- an evergreen or ephemeral row in any removal state;
+- `published` without a media ID; a removal of anything not published;
+- a deletion through the API (`removing`, or `removed` by `api`) of a media
+  ID that only matching found (`recovered`): only IDs from Instagram's
+  answer (`publish_response`) or a person (`confirmed`) can be deleted
+  that way;
+- changing a row's content type, kind, campaign, format, lifecycle, date,
+  run or start; changing a known account or media ID (a recovered ID may
+  give way to a confirmed one); moving `expires_at` earlier or clearing it;
+  undoing `published` or `removed`;
+- deleting the row of a post that is, or may be, up;
+- a second row for the same media item, and a second active row for the
+  same `dedupe_key` (venue features, phase 3).
+
+`apps/api/supabase/tests/social-media-posts.test.sql` checks each of these
+on a throwaway Postgres (`pnpm --filter tulum-api test:sql`).
+
+## Unclear publications
+
+`media_publish` without a clear answer (a timeout, a server error) leaves
+a row `unknown`, with the container it was given. A run that stopped
+before it recorded Instagram's answer leaves its row `publishing`. Every
+hour at :40 Belgrade (`instagram-content-recovery`), the recovery looks at
+up to 10 of them, each at most 6 times, an hour apart:
+
+1. A row still `publishing` an hour after it started becomes `unknown`
+   ("the run stopped before Instagram's answer was recorded").
+2. **The container** says whether anything went out. `FINISHED`, `EXPIRED`
+   or `ERROR`: it was never published, so the row becomes `failed`.
+   `IN_PROGRESS`, or no answer: looked at again later.
+3. **`PUBLISHED`**: the post is up, and the account's 25 newest posts are
+   read once a run. A post is taken (`recovered`) only when exactly one
+   post of the same kind, made from a minute before the attempt to an hour
+   after it, has the exact caption; a carousel's must also have the same
+   number of items, and no other row may have it. A post whose caption
+   can't be read counts as a possible match, which blocks the rest.
+   Otherwise the row stays `unknown`, with the posts that could be it, for
+   a person.
+4. **Without a container** (a run that stopped), the posts that could be
+   it are listed, and a person confirms one even when only one matches: a
+   caption and a time alone aren't enough.
+5. **Stories** aren't in the account's list (Instagram removes them after
+   24 hours): a story whose container was published stays `unknown` for a
+   person to note, and is looked at no more.
+
+A recovered media ID is never deleted through the API; a person confirms
+it first (`POST /instagram-content/posts/:id/media`). The recovery only
+reads Instagram and writes the ledger: a post's Redis record and the
+publishing history stay as their jobs left them, so an `unknown` weekly
+post still waits for its Redis key to be deleted before it can post again
+([Publishing](instagram-posts.md#publishing-posts-and-stories)).
+
+The reels follow the same rule in their own reconciliation: a reel whose
+container says `PUBLISHED` is taken only when exactly one reel on the
+account, posted since the attempt started, has its caption (before, the
+newest video whose caption began the same way was taken). Otherwise the
+reel's publication is `published` without a media ID, and its ledger row
+`unknown` with the reels that could be it.
+
+## Admin routes
+
+| Route | What it does |
+| ----- | ------------ |
+| `GET /instagram-content/posts?status=&limit=` | The ledger, newest first (50 rows; 1 to 200). `status=unknown` lists the publications waiting for a person, with the container's status and the posts that could be theirs. Changes nothing. |
+| `POST /instagram-content/posts/:id/media?mediaId=` | A person names the post a publication made, or replaces a recovered one. Instagram must show the post to Tulum's token with @tulum_app's username, of the publication's kind, made after it started, and no other row may have it. It is then `confirmed`. |
+| `POST /instagram-content/posts/:id/not-published` | A person checked the account: an `unknown` or unfinished publication put nothing on it. It becomes `failed`. |
+
+## Logs
+
+One line per happening, `instagram-content.<name> {json}`:
+`ledger-missing` (once per process), `ledger-not-written` (with
+Instagram's answer, to put the row right by hand), `invalid-lifecycle`,
+`row-not-settled` (the recovery had settled it first), `recovery-run`,
+`recovery-failed`, `media-confirmed` and `marked-not-published`.
+
+## Posts from before the ledger
+
+The API published on @tulum_app from 26 November 2026. Before the ledger,
+a post's media ID was kept only in the publishing history, whose rows go
+with their events: `CleanupService` deletes events once they are over,
+after the Monday and Thursday scrapes (10:30 UTC), so a carousel's media ID
+is lost a few days after its events end. Only 29 were left on 30 December
+2026: 18 New Year carousels (3 to 29 December), the week post of 28
+December and 10 reels (2 to 12 December).
+
+- **Kept in the repo:** `apps/api/instagram-history/media-snapshot.json`,
+  with what the ledger's rules would give each post, and
+  `apps/api/instagram-history/README.md`, the list to archive by hand, with
+  links.
+- **Nothing removes them automatically**, and the ledger never gets rows
+  for them. Archive each one in the Instagram app once its expiry has
+  passed (open the post, ⋯, Archive): archiving keeps its likes, comments
+  and insights, and Your activity → Archived brings it back.
+- **Take the snapshot again on 2 or 3 January 2027.** The New Year
+  carousels' history rows go with their events on Monday 4 January, after
+  the 10:30 UTC scrape; the snapshot then adds the carousels of 30 and 31
+  December and 1 January. From `apps/api` in the main checkout (which has
+  `.env`), or from a worktree with `--env` pointing at that file:
+
+  ```bash
+  pnpm --dir apps/api instagram:media-snapshot
+  ```
+
+  It only selects (never writes to Supabase), reads only `SUPABASE_URL`
+  and `SUPABASE_SERVICE_ROLE_KEY` from the file, never drops an entry, and
+  rewrites the report. A carousel whose events had all been shown before
+  leaves no history row; to catch one, export the API's logs first and
+  pass them:
+
+  ```bash
+  railway logs -s tulum-api -d --since 4d --json -n 5000 > /tmp/tulum-api-logs.jsonl
+  ```
+
+  ```bash
+  pnpm --dir apps/api instagram:media-snapshot --railway-logs /tmp/tulum-api-logs.jsonl
+  ```
+
+  Commit the two changed files.
+
+## Deleting through Instagram's API
+
+Not built yet: phase 2 adds it behind a flag that stays off, after a
+manual removal list. Until a test deletion of a post you choose has
+worked, cleanup only lists posts to archive by hand.
+
+**Why Tulum's token can't delete.** `DELETE /<media-id>` is documented
+only for Instagram API with Facebook Login: a Facebook *user* access
+token with `instagram_basic` and `instagram_manage_contents`, whose user
+has access to the Facebook Page connected to the account. Tulum publishes
+with Unified login's system-user token, and system-user tokens can't have
+`instagram_manage_contents` (it isn't among their supported scopes). Meta
+has no API to archive or hide a post, or to edit its caption. Deleting
+removes a post with its likes, comments and insights, and its links stop
+working; a whole carousel goes at once.
+
+**Setting it up** (a few steps on Facebook, done by you: they change your
+accounts, and the token must never reach chat, files or the repo):
+
+1. **A Facebook Page for Tulum.** Signed in to Facebook with the account
+   that owns the Tulum Posts app, create a Page at
+   https://www.facebook.com/pages/create (name Tulum). Keep it under your
+   profile; it needn't join the Tulum business portfolio.
+2. **Connect @tulum_app to it.** On the Page: Settings → Linked accounts
+   → Instagram → Connect account, and sign in as tulum_app (Meta moves this
+   menu now and then; Instagram's Settings → Accounts Center does the same
+   from the app). The account must stay professional. Publishing keeps
+   using the system-user token, which this doesn't change; check
+   `GET /instagram-posts/plan` afterwards anyway.
+3. **Add Facebook Login to the app.** At https://developers.facebook.com/apps
+   → Tulum Posts → Use cases, open the Instagram use case and add **API
+   setup with Facebook login** (the overview lists Facebook Login for
+   Business and "Instagram API setup with Facebook login"). Standard Access
+   is enough for your own account: no App Review and no Business
+   Verification. If the dashboard doesn't offer it for this app (it already
+   refused Instagram Login to newer apps), stop here: the manual list stays
+   the way to take posts down.
+4. **A user token.** In the Graph API Explorer,
+   https://developers.facebook.com/tools/explorer, pick the app Tulum
+   Posts and User Token, add the permissions `instagram_basic`,
+   `instagram_manage_contents` and `pages_show_list`, then Generate Access
+   Token, and allow the Tulum Page and tulum_app in Facebook's dialog.
+5. **Check it reaches the account,** with reads only: in the Explorer,
+   `GET me/accounts` lists the Tulum Page; `GET <page-id>?fields=instagram_business_account`
+   should answer `17841480074391437`. Don't send a DELETE from the
+   Explorer.
+6. **Make it last 60 days.** Paste the token into the Access Token
+   Debugger, https://developers.facebook.com/tools/debug/accesstoken/, and
+   use Extend Access Token at the bottom. (Meta's other way,
+   `GET oauth/access_token?grant_type=fb_exchange_token`, needs the app
+   secret.) A long-lived token lasts about 60 days and has to be made again
+   before then.
+7. **Keep it for phase 2.** Once phase 2 is merged and deployed, set it
+   yourself as `INSTAGRAM_DELETE_ACCESS_TOKEN` on Railway's `tulum-api`
+   service. `INSTAGRAM_ACCESS_TOKEN` stays as it is for publishing.
+   Nothing reads the new variable before then.
+8. **One test deletion** of a post you name, through phase 2's single-post
+   route, before `INSTAGRAM_CLEANUP_METHOD=api` is ever set.
+
+This Page and token would also allow collaborator posts and a location on
+posts, which Meta documents for Facebook Login only
+([Not built yet](instagram-posts.md#not-built-yet)).
+
+## Sources
+
+- IG Media, deleting: https://developers.facebook.com/docs/instagram-platform/reference/instagram-media/#delete
+- Instagram API with Facebook Login, requirements and access levels: https://developers.facebook.com/docs/instagram-platform/instagram-api-with-facebook-login/overview
+- Its first token and the account from a Page: https://developers.facebook.com/docs/instagram-platform/instagram-api-with-facebook-login/get-started
+- Long-lived tokens: https://developers.facebook.com/docs/facebook-login/guides/access-tokens/get-long-lived
+- `instagram_manage_contents`: https://developers.facebook.com/docs/permissions/
+- System-user scopes: https://developers.facebook.com/docs/marketing-api/system-users/install-apps-and-generate-tokens
+- Publishing and container statuses: https://developers.facebook.com/docs/instagram-platform/content-publishing/

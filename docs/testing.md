@@ -13,7 +13,7 @@ the counts are what main already has, so only differences are regressions.
 |               | `./node_modules/.bin/nest build`                       | passes                                    |
 |               | `pnpm video:typecheck` (the Remotion composition and its scripts) | 0 errors (30 Nov)               |
 |               | `pnpm video:sample` (renders a video from fixtures, about 3 minutes) | passes (30 Nov)             |
-|               | `pnpm test:sql` (Postgres functions on a throwaway Postgres in Docker) | swipe-deck passes (26 Dec) |
+|               | `pnpm test:sql` (Postgres functions on a throwaway Postgres in Docker) | swipe-deck and social-media-posts pass (30 Dec) |
 | `apps/mobile` | `./node_modules/.bin/tsc --noEmit -p tsconfig.json`    | 69 errors (svg props in `illustrations/hands.tsx`, untyped store selectors) |
 |               | `./node_modules/.bin/eslint .` (or `pnpm lint`)        | about 43 errors, 27 warnings, mostly React Compiler rules (`react-hooks/refs`, `set-state-in-effect`) |
 | `apps/host`   | `./node_modules/.bin/tsc --noEmit -p tsconfig.json`    | 0 errors                                  |

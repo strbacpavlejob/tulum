@@ -2,6 +2,10 @@ import { Module } from '@nestjs/common';
 import { R2Module } from '../r2/r2.module';
 import { SupabaseModule } from '../supabase/supabase.module';
 import { UsersModule } from '../users/users.module';
+import { InstagramContentController } from './instagram-content.controller';
+import { InstagramContentCronService } from './instagram-content-cron.service';
+import { InstagramContentLedgerService } from './instagram-content-ledger.service';
+import { InstagramContentRecoveryService } from './instagram-content-recovery.service';
 import { InstagramGraphService } from './instagram-graph.service';
 import { InstagramNewYearController } from './instagram-new-year.controller';
 import { InstagramNewYearCronService } from './instagram-new-year-cron.service';
@@ -21,6 +25,7 @@ import { PublicationHistoryService } from './publication-history.service';
     InstagramPostsController,
     InstagramStoriesController,
     InstagramNewYearController,
+    InstagramContentController,
   ],
   providers: [
     InstagramPostsService,
@@ -32,9 +37,16 @@ import { PublicationHistoryService } from './publication-history.service';
     InstagramNewYearCronService,
     InstagramNewYearService,
     PublicationHistoryService,
+    InstagramContentLedgerService,
+    InstagramContentRecoveryService,
+    InstagramContentCronService,
   ],
-  // The short videos (social-videos) publish reels with the same client and
-  // pick from the same events.
-  exports: [InstagramGraphService, InstagramPostsDataService],
+  // The short videos (social-videos) publish reels with the same client,
+  // pick from the same events and record their reels in the same ledger.
+  exports: [
+    InstagramGraphService,
+    InstagramPostsDataService,
+    InstagramContentLedgerService,
+  ],
 })
 export class InstagramPostsModule {}

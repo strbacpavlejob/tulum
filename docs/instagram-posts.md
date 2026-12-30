@@ -20,6 +20,11 @@ so the weekly posts and the daily stories promote an event once: in a story
 or in a post. The campaign may show an event again after a cooldown. The
 code is in `apps/api/src/instagram-posts/`.
 
+Every post, story and reel the API publishes also gets a row in a ledger,
+with how long it stays up: weekly content until the Monday after its week,
+the campaign's until it is over, stories never taken down
+([instagram-content-lifecycle.md](instagram-content-lifecycle.md)).
+
 The daily Reels and TikTok videos reuse these pieces but keep their own
 history, so a reel may show an event a story showed:
 [social-videos.md](social-videos.md).
@@ -340,7 +345,11 @@ Looked at on 27 November 2026 through Apify:
   hourly run tries again. If `media_publish` gives no clear answer (a
   timeout or a server error), the post may have gone out: the record stays,
   so nothing posts twice. Look at the account, and delete the key to post
-  again. While Redis doesn't answer, nothing is posted.
+  again. While Redis doesn't answer, nothing is posted. The ledger's row
+  says the same (`unknown`), and the hourly recovery reads the post's
+  container to tell whether it went out
+  ([Unclear publications](instagram-content-lifecycle.md#unclear-publications));
+  it never touches the Redis record.
 - **Token.** Unified login's system-user token never expires, so the API
   never renews it; it stops working only if the app loses the account (the
   tester role or the business portfolio's access is removed). An Instagram
@@ -792,6 +801,10 @@ link and time.
   without the history, and the stories don't go out (each slot logs
   `not-configured` once, and the plan route says what to apply). Agents
   can't apply it; a maintainer runs it in the SQL editor.
+- **Not the ledger.** These rows record which events were promoted and go
+  with them; the media themselves, with their lifecycle and expiry, are in
+  `social_media_posts`, which keeps them after the events are gone
+  ([The ledger](instagram-content-lifecycle.md#the-ledger)).
 
 ## Setup
 
@@ -866,6 +879,7 @@ it again, or for another account:
 | `POST /instagram-stories/publish?dryRun=true` | Draws a run's stories and stores them to look at; posts nothing. Without `dryRun`, publishes a run now, outside the schedule, under the same rules (no event twice). |
 | `GET /instagram-new-year/plan` | The New Year campaign: its slots and the next ten, cooldowns, coverage (events available, shown, left, repeats, showings by format), each day's estimated API use and the account's last 24 hours, and what a carousel and a run of stories now would show and why. Changes nothing. |
 | `POST /instagram-new-year/publish?format=post\|story&dryRun=true` | Draws a campaign carousel or run of stories and stores it to look at; posts nothing, writes no history and uses no slot. Without `dryRun`, publishes now (a carousel once a day), under the same rules. |
+| `GET /instagram-content/posts` and the routes after it | The ledger of what the API published, and a person's answers for unclear publications ([instagram-content-lifecycle.md](instagram-content-lifecycle.md#admin-routes)). |
 
 ## Not built yet
 

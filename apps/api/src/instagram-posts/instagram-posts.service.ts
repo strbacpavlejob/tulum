@@ -36,6 +36,15 @@ import {
 } from './instagram-new-year-rules';
 import { InstagramNewYearService } from './instagram-new-year.service';
 import {
+  InstagramContentLedgerService,
+  ledgerEvent,
+} from './instagram-content-ledger.service';
+import {
+  ContentSpec,
+  newYearContent,
+  weeklyPostContent,
+} from './instagram-content-lifecycle';
+import {
   buildCaption,
   EventGroup,
   EventWindow,
@@ -230,6 +239,8 @@ interface CarouselPost {
   /** Its runs' key in the history and folder in R2, before a run's id. */
   runKey: string;
   folder: string;
+  /** What it is in the ledger: its lifecycle and expiry. */
+  content: ContentSpec;
   window: EventWindow;
   /** Events it leaves out: the New Year campaign's, for the weekly posts. */
   reserved: EventWindow | null;
@@ -306,6 +317,7 @@ export class InstagramPostsService {
     private readonly redisService: RedisService,
     private readonly history: PublicationHistoryService,
     private readonly newYear: InstagramNewYearService,
+    private readonly ledger: InstagramContentLedgerService,
   ) {}
 
   /**
@@ -529,6 +541,7 @@ export class InstagramPostsService {
       recordKey: `${RECORD_KEY_PREFIX}:${window.date}:${kind}`,
       runKey: `feed:${window.date}:${kind}`,
       folder: `${window.date}-${kind}`,
+      content: weeklyPostContent(kind, window.date),
       window,
       reserved: newYearReservation(now, newYearSchedules()),
       look: 'standard',
@@ -592,6 +605,7 @@ export class InstagramPostsService {
       recordKey: `${RECORD_KEY_PREFIX}:${slot?.key ?? date}:new-year`,
       runKey: `feed:new-year:${name}`,
       folder: `new-year-${name.replace(':', '')}`,
+      content: newYearContent('carousel', campaign, date),
       window,
       reserved: null,
       look: 'new-year',
@@ -764,8 +778,7 @@ export class InstagramPostsService {
       const slides = await this.storeSlides(
         `${PREVIEW_FOLDER}${post.folder}-${id}/`,
         post,
-        picked,
-        selection,
+        slidesOf(post, picked, selection),
       );
       return {
         ...run,
@@ -830,12 +843,23 @@ export class InstagramPostsService {
       run.caption = caption;
     }
 
+    const slides = slidesOf(post, picked, selection);
+    // The ledger has the post before it goes out; without the ledger, it
+    // goes out unrecorded, as before.
+    const entry = await this.ledger.begin({
+      content: post.content,
+      runKey,
+      caption,
+      events: picked.map(({ event }) => ledgerEvent(event)),
+      itemCount: slides.length,
+      startedAt: now,
+    });
     await this.graph.renewTokenIfDue(now);
     const folder = `${SLIDES_FOLDER}${post.folder}-${id}/`;
     let result: PublishResult;
     try {
-      const slides = await this.storeSlides(folder, post, picked, selection);
-      result = await this.graph.publishCarousel(slides, caption);
+      const stored = await this.storeSlides(folder, post, slides);
+      result = await this.graph.publishCarousel(stored, caption);
     } catch (error) {
       result = { status: 'failed', error: message(error) };
     } finally {
@@ -843,6 +867,7 @@ export class InstagramPostsService {
       await this.deleteSlides(folder);
     }
     await this.recordEvents(historyClaim, result);
+    await this.ledger.settle(entry, result);
     if (post.newYear && result.status !== 'failed') {
       await this.newYear.record(
         post.newYear.campaign,
@@ -1053,34 +1078,8 @@ export class InstagramPostsService {
   private async storeSlides(
     folder: string,
     post: CarouselPost,
-    picked: EventWithPicture[],
-    selection: PostSelection,
+    slides: SlideToStore[],
   ): Promise<CarouselSlide[]> {
-    const cover = post.cover(selection);
-    const events = picked.map(({ event }) => event);
-    const slides: SlideToStore[] = [
-      { slide: cover, venueHandle: null },
-      ...picked.map(
-        ({ event, picture }): SlideToStore => ({
-          slide: { type: 'event', event, picture },
-          venueHandle: event.instagramHandle,
-        }),
-      ),
-      ...(events.length >= MIN_RECAP_EVENTS && events.length <= MAX_RECAP_EVENTS
-        ? [
-            {
-              slide: {
-                type: 'recap',
-                heading: coverHeading(cover, post.language),
-                events,
-              },
-              venueHandle: null,
-            } satisfies SlideToStore,
-          ]
-        : []),
-      { slide: post.closing, venueHandle: null },
-    ];
-
     const stored: CarouselSlide[] = [];
     for (const [index, { slide, venueHandle }] of slides.entries()) {
       const jpeg = await renderSlide(
@@ -1135,6 +1134,39 @@ export class InstagramPostsService {
     }
     return schedule;
   }
+}
+
+/* A post's slides, in order: the cover, one per event, the list when it
+ * has enough events, and the closing one. */
+function slidesOf(
+  post: CarouselPost,
+  picked: EventWithPicture[],
+  selection: PostSelection,
+): SlideToStore[] {
+  const cover = post.cover(selection);
+  const events = picked.map(({ event }) => event);
+  return [
+    { slide: cover, venueHandle: null },
+    ...picked.map(
+      ({ event, picture }): SlideToStore => ({
+        slide: { type: 'event', event, picture },
+        venueHandle: event.instagramHandle,
+      }),
+    ),
+    ...(events.length >= MIN_RECAP_EVENTS && events.length <= MAX_RECAP_EVENTS
+      ? [
+          {
+            slide: {
+              type: 'recap',
+              heading: coverHeading(cover, post.language),
+              events,
+            },
+            venueHandle: null,
+          } satisfies SlideToStore,
+        ]
+      : []),
+    { slide: post.closing, venueHandle: null },
+  ];
 }
 
 /* The events a post can show: its slides less the cover, the list and the

@@ -109,12 +109,50 @@ interface AudioItem {
   download_url?: string;
 }
 
-export type PublishResult =
+export type PublishResult = (
   | { status: 'published'; mediaId: string; permalink: string | null }
   /** Nothing went out. */
   | { status: 'failed'; error: string }
   /** media_publish got no clear answer: the post may have gone out. */
-  | { status: 'unknown'; error: string };
+  | { status: 'unknown'; error: string }
+) &
+  PublishTarget;
+
+/**
+ * Where media_publish was called, once it was: the account, and the
+ * container it was asked to publish, which tells later whether it went out.
+ */
+export interface PublishTarget {
+  accountId?: string;
+  containerId?: string;
+}
+
+/** A post on the account, as Instagram lists it. */
+export interface AccountMedia {
+  mediaId: string;
+  /** When it went out, ISO 8601. */
+  timestamp: string | null;
+  permalink: string | null;
+  /** IMAGE, VIDEO or CAROUSEL_ALBUM. */
+  mediaType: string | null;
+  /** FEED, REELS or STORY. */
+  mediaProductType: string | null;
+  /** Undefined where the token can't read it. */
+  caption?: string;
+}
+
+interface MediaItem {
+  id?: string | number;
+  timestamp?: string;
+  permalink?: string;
+  media_type?: string;
+  media_product_type?: string;
+  caption?: string;
+  username?: string;
+}
+
+const MEDIA_FIELDS =
+  'id,timestamp,permalink,media_type,media_product_type,caption';
 
 export type TokenRenewal =
   | 'renewed'
@@ -452,40 +490,67 @@ export class InstagramGraphService {
   }
 
   /**
-   * The account's newest video posted since `since` whose caption starts
-   * with captionStart, for a reel whose media_publish gave no clear answer.
-   * The caption is compared only where the token can read it.
+   * The account's newest posts (stories aren't listed), newest first: what
+   * finds a post whose media_publish gave no clear answer
+   * (instagram-media-match.ts). A read.
    */
-  async findRecentVideo(
-    since: Date,
-    captionStart: string,
-  ): Promise<{ mediaId: string; permalink: string | null } | null> {
+  async recentMedia(limit = 25): Promise<AccountMedia[]> {
     const token = await this.requireToken();
     const accountId = await this.account(token);
-    const media = await this.get<{
-      data?: {
-        id?: string | number;
-        timestamp?: string;
-        permalink?: string;
-        media_type?: string;
-        caption?: string;
-      }[];
-    }>(
+    const media = await this.get<{ data?: MediaItem[] }>(
       `/${accountId}/media`,
-      { fields: 'id,timestamp,permalink,media_type,caption', limit: '10' },
+      { fields: MEDIA_FIELDS, limit: String(limit) },
       token,
     );
-    const match = (media.data ?? []).find(
-      (item) =>
-        item.id !== undefined &&
-        item.media_type === 'VIDEO' &&
-        item.timestamp !== undefined &&
-        Date.parse(item.timestamp) >= since.getTime() - 60_000 &&
-        (item.caption === undefined || item.caption.startsWith(captionStart)),
+    return (media.data ?? []).flatMap((item) => {
+      const found = accountMedia(item);
+      return found ? [found] : [];
+    });
+  }
+
+  /** How many items a carousel holds. A read. */
+  async childCount(mediaId: string): Promise<number> {
+    const token = await this.requireToken();
+    const children = await this.get<{ data?: unknown[] }>(
+      `/${mediaId}/children`,
+      { fields: 'id' },
+      token,
     );
-    return match?.id !== undefined
-      ? { mediaId: String(match.id), permalink: match.permalink ?? null }
-      : null;
+    return children.data?.length ?? 0;
+  }
+
+  /**
+   * A post by its ID, with the username of the account that made it, for a
+   * person confirming which post a publication made. Throws
+   * InstagramApiError (refused) for a post the token can't read: not the
+   * account's. A read.
+   */
+  async mediaDetails(
+    mediaId: string,
+  ): Promise<AccountMedia & { username: string | null }> {
+    const token = await this.requireToken();
+    const item = await this.get<MediaItem>(
+      `/${mediaId}`,
+      { fields: `${MEDIA_FIELDS},username` },
+      token,
+    );
+    const found = accountMedia(item);
+    if (!found) {
+      throw new InstagramApiError(`Instagram has no post ${mediaId}`, true);
+    }
+    return { ...found, username: item.username ?? null };
+  }
+
+  /** The account's own ID and username. A read. */
+  async accountProfile(): Promise<{ id: string; username: string | null }> {
+    const token = await this.requireToken();
+    const id = await this.account(token);
+    const profile = await this.get<{ username?: string }>(
+      `/${id}`,
+      { fields: 'username' },
+      token,
+    );
+    return { id, username: profile.username ?? null };
   }
 
   private async requireToken(): Promise<string> {
@@ -550,6 +615,7 @@ export class InstagramGraphService {
     containerId: string,
     token: string,
   ): Promise<PublishResult> {
+    const target: PublishTarget = { accountId, containerId };
     let mediaId: string;
     try {
       const published = await this.post<{ id?: string }>(
@@ -562,7 +628,11 @@ export class InstagramGraphService {
       mediaId = String(published.id);
     } catch (error) {
       const refused = error instanceof InstagramApiError && error.refused;
-      return { status: refused ? 'failed' : 'unknown', error: describe(error) };
+      return {
+        status: refused ? 'failed' : 'unknown',
+        error: describe(error),
+        ...target,
+      };
     }
 
     const permalink = await this.get<{ permalink?: string }>(
@@ -572,7 +642,7 @@ export class InstagramGraphService {
     )
       .then((media) => media.permalink ?? null)
       .catch(() => null);
-    return { status: 'published', mediaId, permalink };
+    return { status: 'published', mediaId, permalink, ...target };
   }
 
   /* A slide's or a story's container, with its tags and a slide's alt text
@@ -734,6 +804,18 @@ function graphUrl(path: string, token: string): string {
 
 function configuredToken(): string | null {
   return process.env.INSTAGRAM_ACCESS_TOKEN?.trim() || null;
+}
+
+function accountMedia(item: MediaItem): AccountMedia | null {
+  if (item.id === undefined) return null;
+  return {
+    mediaId: String(item.id),
+    timestamp: item.timestamp ?? null,
+    permalink: item.permalink ?? null,
+    mediaType: item.media_type ?? null,
+    mediaProductType: item.media_product_type ?? null,
+    ...(typeof item.caption === 'string' ? { caption: item.caption } : {}),
+  };
 }
 
 /* A token's hash, to recognise it without keeping it twice. */
