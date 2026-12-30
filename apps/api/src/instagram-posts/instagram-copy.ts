@@ -1,5 +1,5 @@
 import type { EventGroup, PostKind } from './instagram-post-rules';
-import type { NewYearTheme } from './instagram-new-year-rules';
+import type { NewYearOccasion, NewYearTheme } from './instagram-new-year-rules';
 
 /*
  * The words of Tulum's Instagram: the posts' slides and captions, the
@@ -432,3 +432,96 @@ export const COPY: Record<InstagramLanguage, InstagramCopy> = {
   sr: SR,
   ru: RU,
 };
+
+/* Serbian New Year's words, 13 and 14 January: New Year's, but for what
+ * names the night. */
+const SERBIAN_NEW_YEAR: Record<InstagramLanguage, NewYearCopy> = {
+  en: {
+    ...EN.newYear,
+    eveKicker: 'Serbian New Year in Belgrade',
+    dayKicker: '14 January in Belgrade',
+    eve: 'Serbian New Year',
+    day: '14 January',
+    themes: {
+      club: 'Serbian New Year: Clubs',
+      'dinner-drinks': 'Serbian New Year Dinner',
+      matinee: 'Serbian New Year Matinée',
+      'live-music': 'Live Music & Concerts',
+      'new-years-day': '14 January & Afterparties',
+      'last-minute': 'Last-Minute Serbian New Year',
+    },
+    eveHooks: [
+      'SAVE THIS FOR SERBIAN NEW YEAR 📌',
+      'SEND THIS TO WHOEVER WANTS TO CELEBRATE TWICE 🥂',
+      'READY TO RING IN {year} ONE MORE TIME? 🎆',
+    ],
+    eveHeading: 'Serbian New Year in Belgrade 🎆',
+    dayHeading: '14 January in Belgrade 🥂',
+    question:
+      "Made it to the last slide? Tell us where you're celebrating Serbian New Year 👇",
+    closingLine:
+      'Going out for Serbian New Year? Join your party on Tulum, check in when you get there and meet the people celebrating with you 👉 tulum-app.com',
+  },
+  sr: {
+    ...SR.newYear,
+    eveKicker: 'Srpska Nova godina u Beogradu',
+    dayKicker: '14. januar u Beogradu',
+    eve: 'Srpska Nova godina',
+    day: '14. januar',
+    themes: {
+      club: 'Srpska Nova u klubu',
+      'dinner-drinks': 'Srpska Nova uz večeru i piće',
+      matinee: 'Matine za Srpsku Novu',
+      'live-music': 'Muzika uživo i koncerti',
+      'new-years-day': '14. januar i afterparty',
+      'last-minute': 'Srpska Nova u poslednji čas',
+    },
+    eveHooks: [
+      'SAČUVAJ ZA SRPSKU NOVU GODINU 📌',
+      'POŠALJI ONOM KO HOĆE DA SLAVI JOŠ JEDNOM 🥂',
+      'GDE DOČEKUJEŠ SRPSKU NOVU GODINU? 🎆',
+    ],
+    eveHeading: 'Srpska Nova godina u Beogradu 🎆',
+    dayHeading: '14. januar u Beogradu 🥂',
+    question:
+      'Kraj liste! Napiši u komentaru gde dočekuješ Srpsku Novu godinu 👇',
+    closingLine:
+      'Izlaziš za Srpsku Novu godinu? Pridruži se svojoj žurci na Tulumu, potvrdi dolazak kad stigneš i upoznaj ljude koji slave s tobom 👉 tulum-app.com',
+  },
+  ru: {
+    ...RU.newYear,
+    eveKicker: 'Старый Новый год в Белграде',
+    dayKicker: '14 января в Белграде',
+    eve: 'Старый Новый год',
+    day: '14 января',
+    themes: {
+      club: 'Старый Новый год в клубе',
+      'dinner-drinks': 'Старый Новый год: ужин',
+      matinee: 'Старый Новый год днём',
+      'live-music': 'Живая музыка и концерты',
+      'new-years-day': '14 января и афтепати',
+      'last-minute': 'Старый Новый год: в последний момент',
+    },
+    eveHooks: [
+      'СОХРАНИТЕ НА СТАРЫЙ НОВЫЙ ГОД 📌',
+      'ОТПРАВЬТЕ ТОМУ, КТО ХОЧЕТ ОТМЕТИТЬ ЕЩЁ РАЗ 🥂',
+      'ГДЕ ВСТРЕЧАЕТЕ СТАРЫЙ НОВЫЙ ГОД? 🎆',
+    ],
+    eveHeading: 'Старый Новый год в Белграде 🎆',
+    dayHeading: '14 января в Белграде 🥂',
+    question:
+      'Долистали до конца? Напишите в комментариях, где встречаете Старый Новый год 👇',
+    closingLine:
+      'Идёте встречать Старый Новый год? Присоединяйтесь к своей вечеринке в Tulum, отметьтесь на месте и знакомьтесь с теми, кто празднует рядом 👉 tulum-app.com',
+  },
+};
+
+/** The campaign's words for the night it celebrates. */
+export function newYearCopy(
+  language: InstagramLanguage,
+  occasion: NewYearOccasion = 'new-year',
+): NewYearCopy {
+  return occasion === 'serbian-new-year'
+    ? SERBIAN_NEW_YEAR[language]
+    : COPY[language].newYear;
+}

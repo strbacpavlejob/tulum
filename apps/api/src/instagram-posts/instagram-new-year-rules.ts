@@ -3,7 +3,7 @@ import {
   calendarDateInZone,
   zonedTimeToUtc,
 } from '../scrape/shared/scraper.helpers';
-import { COPY, InstagramLanguage } from './instagram-copy';
+import { InstagramLanguage, newYearCopy } from './instagram-copy';
 import {
   byFollowers,
   byStart,
@@ -30,7 +30,8 @@ import {
 
 /*
  * The New Year campaign's rules: carousels and stories of the events on New
- * Year's Eve and New Year's Day, from early December. Unlike the weekly posts and the daily stories, the
+ * Year's Eve and New Year's Day, from early December, then of Serbian New
+ * Year's, 13 and 14 January (the Julian calendar's), from 2 January. Unlike the weekly posts and the daily stories, the
  * campaign may show an event again: first the events it hasn't shown, then
  * those a format hasn't shown, then, once a format's cooldown is over, the
  * ones shown longest ago. No I/O, so the specs cover all of it. Times are
@@ -44,38 +45,49 @@ const DAY_MS = 24 * HOUR_MS;
 /** The campaign's two formats, as the publishing history names them. */
 export type NewYearFormat = 'feed' | 'story';
 
+/** The nights the campaign celebrates: 31 December's, then 13 January's. */
+export type NewYearOccasion = 'new-year' | 'serbian-new-year';
+
 export interface NewYearCampaign {
-  /** The year that ends: 2026 for the night into 2027. */
+  occasion: NewYearOccasion;
+  /** The year that ends: 2026 for the night into 2027, for both nights. */
   year: number;
-  /** New Year's Eve, YYYY-MM-DD. */
+  /** 31 December, YYYY-MM-DD: the schedules count their days from it. */
+  anchor: string;
+  /** The night's eve, YYYY-MM-DD: 31 December or 13 January. */
   eve: string;
-  /** New Year's Day, YYYY-MM-DD. */
+  /** The day after it, YYYY-MM-DD: 1 or 14 January. */
   newYearsDay: string;
   /** The campaign shows events that start from the eve's 00:00… */
   from: Date;
-  /** …until New Year's Day ends, 2 January 00:00. */
+  /** …until the day after it ends, 2 or 15 January 00:00. */
   until: Date;
 }
 
 /**
  * The New Year a moment leads up to: this year's, or in January the one
- * just past.
+ * just past; until New Year's Day ends its eve, from 2 January Serbian New
+ * Year's.
  */
 export function newYearCampaign(now: Date): NewYearCampaign {
   const today = calendarDateInZone(now, POST_TIME_ZONE);
   const [year, month] = today.split('-').map(Number);
   const ending = month === 1 ? year - 1 : year;
-  const eve = `${ending}-12-31`;
+  const anchor = `${ending}-12-31`;
+  const serbian = today > addCalendarDays(anchor, 1);
+  const eve = serbian ? `${ending + 1}-01-13` : anchor;
   return {
+    occasion: serbian ? 'serbian-new-year' : 'new-year',
     year: ending,
+    anchor,
     eve,
-    newYearsDay: `${ending + 1}-01-01`,
+    newYearsDay: addCalendarDays(eve, 1),
     from: zonedTimeToUtc(eve, '00:00', POST_TIME_ZONE),
-    until: zonedTimeToUtc(`${ending + 1}-01-02`, '00:00', POST_TIME_ZONE),
+    until: zonedTimeToUtc(addCalendarDays(eve, 2), '00:00', POST_TIME_ZONE),
   };
 }
 
-/** Days from New Year's Eve to a moment's day: -3 on 28 December, 1 on New Year's Day. */
+/** Days from the campaign's eve to a moment's day: -3 on 28 December, 1 on New Year's Day; -3 on 10 January for Serbian New Year. */
 export function campaignDay(now: Date, campaign: NewYearCampaign): number {
   return daysBetween(campaign.eve, calendarDateInZone(now, POST_TIME_ZONE));
 }
@@ -86,21 +98,26 @@ export function campaignDay(now: Date, campaign: NewYearCampaign): number {
  * from 3 to 14 December. Instagram warned the account for automated
  * behaviour on 14 December, so from the 15th they go out four evenings a
  * week (2026's Tuesdays, Wednesdays, Saturdays and Sundays), one at noon on
- * the eve and one on New Year's Day. The weekly post steps aside on those
+ * the eve and one on New Year's Day. Serbian New Year's go out the same way
+ * from 5 January (2027's Tuesdays, Wednesdays, Saturdays and Sundays), at
+ * noon on the 13th and on the 14th. The weekly post steps aside on those
  * days, so the feed gets one post a day.
  */
 export const DEFAULT_NEW_YEAR_POSTS =
-  '12-03..12-14@20:00x5; 12-15,12-16,12-19,12-20,12-22,12-23,12-26,12-27,12-29,12-30@20:00x5; 12-31@12:00x5; 01-01@13:00x5';
+  '12-03..12-14@20:00x5; 12-15,12-16,12-19,12-20,12-22,12-23,12-26,12-27,12-29,12-30@20:00x5; 12-31@12:00x5; 01-01@13:00x5; ' +
+  '01-05,01-06,01-09,01-10,01-12@20:00x5; 01-13@12:00x5; 01-14@13:00x5';
 
 /**
  * When its stories go out and how many events a run shows, unless
  * INSTAGRAM_NEW_YEAR_STORIES says otherwise: one run an evening, of two
  * events (three from 11 to 14 December), then two runs on the eve and one
- * on New Year's Day. With the daily stories at 17:00 the account posts 3 or
- * 4 stories a day; before the warning of 14 December it was 8 to 10.
+ * on New Year's Day; the same for Serbian New Year from 5 January. With the
+ * daily stories at 17:00 the account posts 3 or 4 stories a day; before the
+ * warning of 14 December it was 8 to 10.
  */
 export const DEFAULT_NEW_YEAR_STORIES =
-  '12-03..12-10@19:00x2; 12-11..12-14@19:00x3; 12-15..12-30@19:00x2; 12-31@13:00,18:00x2; 01-01@16:00x2';
+  '12-03..12-10@19:00x2; 12-11..12-14@19:00x3; 12-15..12-30@19:00x2; 12-31@13:00,18:00x2; 01-01@16:00x2; ' +
+  '01-05..01-12@19:00x2; 01-13@13:00,18:00x2; 01-14@16:00x2';
 
 /* A run's events when an entry doesn't say: a carousel's five, a story
  * run's three. More than ten in one run would flood the account. */
@@ -110,7 +127,7 @@ const MAX_RUN_EVENTS = 10;
 
 /** A time the campaign publishes at, and how many events it shows then. */
 export interface NewYearTime {
-  /** Days from New Year's Eve: -3 is 28 December, 1 is New Year's Day. */
+  /** Days from 31 December: -3 is 28 December, 1 is New Year's Day, 13 is Serbian New Year's Eve. */
   day: number;
   /** "HH:MM" */
   time: string;
@@ -137,7 +154,7 @@ export interface NewYearSlot extends StorySlot {
 /**
  * Reads a schedule such as "12-03..12-10@19:00x2; 12-31@11:00,16:00x5":
  * entries separated by semicolons, each a list of days (MM-DD, or a range
- * MM-DD..MM-DD, from 1 December to New Year's Day), the times on them and,
+ * MM-DD..MM-DD, from 1 December to 14 January), the times on them and,
  * after an x, how many events a run then shows (`events` when left out).
  * Unset means `fallback`; "off" or an empty value means none.
  */
@@ -211,16 +228,20 @@ function campaignDays(text: string): number[] | null {
   return days;
 }
 
-/* "12-28" is 3 days before New Year's Eve, "01-01" the day after it. */
+/* "12-28" is 3 days before New Year's Eve, "01-01" the day after it and
+ * "01-14" the 14th. */
 function dayOfCampaign(text: string): number | null {
   const match = /^(\d{1,2})-(\d{1,2})$/.exec(text);
   if (!match) return null;
   const month = Number(match[1]);
   const day = Number(match[2]);
   if (month === 12 && day >= 1 && day <= 31) return day - 31;
-  if (month === 1 && day === 1) return 1;
+  if (month === 1 && day >= 1 && day <= LAST_JANUARY_DAY) return day;
   return null;
 }
+
+/* Serbian New Year's Day, the campaign's last. */
+const LAST_JANUARY_DAY = 14;
 
 /* "12:00,17:00" as "HH:MM" times; null if one is wrong. */
 function clockTimes(text: string): string[] | null {
@@ -244,7 +265,7 @@ export function newYearSlots(
 ): NewYearSlot[] {
   return times
     .map(({ day, time, events }) => {
-      const date = addCalendarDays(campaign.eve, day);
+      const date = addCalendarDays(campaign.anchor, day);
       const key = `${date}T${time}`;
       return {
         key,
@@ -304,10 +325,10 @@ export function hasNewYearPostOn(
 }
 
 /**
- * The events the campaign keeps to itself, New Year's Eve's and Day's: the
- * weekly posts and the daily stories leave them out, so they are shown the
- * campaign's way. Null when both its schedules are off, or once New Year's
- * Day is over.
+ * The events the campaign keeps to itself, its eve's and the day after's:
+ * the weekly posts and the daily stories leave them out, so they are shown
+ * the campaign's way. Null when both its schedules are off, or once Serbian
+ * New Year's Day is over.
  */
 export function newYearReservation(
   now: Date,
@@ -334,7 +355,7 @@ export function withoutReserved<T extends Pick<PostEvent, 'startsAt'>>(
   });
 }
 
-/** A campaign post's events: those that start from now until New Year's Day ends. */
+/** A campaign post's events: those that start from now until the campaign's day ends. */
 export function newYearPostWindow(
   now: Date,
   campaign: NewYearCampaign,
@@ -367,11 +388,11 @@ export interface NewYearCooldowns {
   feed: number;
   /** …or in a story again. */
   story: number;
-  /** From this day (days from New Year's Eve), both are one day: every last-minute plan can be shown again the next day. */
+  /** From this day (days from the campaign's eve), both are one day: every last-minute plan can be shown again the next day. */
   lastMinuteFrom: number;
 }
 
-/** Unless the environment says otherwise: a week, three days, and from 28 December a day. */
+/** Unless the environment says otherwise: a week, three days, and from 28 December (10 January) a day. */
 export const DEFAULT_NEW_YEAR_COOLDOWNS: NewYearCooldowns = {
   feed: 7,
   story: 3,
@@ -383,7 +404,8 @@ const MAX_COOLDOWN_DAYS = 30;
 /**
  * Reads INSTAGRAM_NEW_YEAR_POST_COOLDOWN_DAYS,
  * INSTAGRAM_NEW_YEAR_STORY_COOLDOWN_DAYS (1 to 30) and
- * INSTAGRAM_NEW_YEAR_LAST_MINUTE_FROM (MM-DD).
+ * INSTAGRAM_NEW_YEAR_LAST_MINUTE_FROM (MM-DD in December, read as days
+ * before the eve: "12-28" is three days before either night).
  */
 export function newYearCooldowns(
   env: Record<string, string | undefined> = process.env,
@@ -509,6 +531,10 @@ export function newYearTiers(
 const EVENING_HOUR = 17;
 const NIGHT_ENDS_HOUR = 5;
 
+/* The eves' and the days' MM-DD: New Year's and Serbian New Year's. */
+const EVES = ['-12-31', '-01-13'];
+const NEW_YEARS_DAYS = ['-01-01', '-01-14'];
+
 export type NewYearPart = 'matinee' | 'night' | 'new-years-day';
 
 /**
@@ -519,7 +545,7 @@ export function newYearPart(event: Pick<PostEvent, 'startsAt'>): NewYearPart {
   const day = calendarDateInZone(new Date(event.startsAt), POST_TIME_ZONE);
   const time = formatTime(event.startsAt);
   const hour = Number(time.slice(0, 2));
-  if (day.endsWith('-12-31')) {
+  if (EVES.some((eve) => day.endsWith(eve))) {
     return hour >= EVENING_HOUR || time === '00:00' ? 'night' : 'matinee';
   }
   return hour < NIGHT_ENDS_HOUR && time !== '00:00' ? 'night' : 'new-years-day';
@@ -580,7 +606,8 @@ export const NEW_YEAR_THEMES: Record<
   },
   'new-years-day': {
     emoji: '🎉',
-    fits: (event) => eventDate(event).endsWith('-01-01'),
+    fits: (event) =>
+      NEW_YEARS_DAYS.some((day) => eventDate(event).endsWith(day)),
   },
   'last-minute': {
     emoji: '⏰',
@@ -850,7 +877,7 @@ export function newYearCountdown(
   campaign: NewYearCampaign,
   language: InstagramLanguage = 'en',
 ): string | null {
-  const copy = COPY[language].newYear;
+  const copy = newYearCopy(language, campaign.occasion);
   const days = -campaignDay(now, campaign);
   if (days < 0) return null;
   if (days === 0) return copy.tonight;
@@ -858,7 +885,7 @@ export function newYearCountdown(
   return copy.daysToGo(days);
 }
 
-/** The days a campaign post covers: "31 Dec – 1 Jan", or "1 Jan" once the eve is over. */
+/** The days a campaign post covers: "31 Dec – 1 Jan" ("13 – 14 Jan"), or "1 Jan" once the eve is over. */
 export function newYearDateRange(
   window: EventWindow,
   campaign: NewYearCampaign,
@@ -875,18 +902,26 @@ export function newYearDateRange(
   );
 }
 
-/** What a campaign story calls its event's day: New Year's Eve or Day. */
+/** What a campaign story calls its event's day: New Year's Eve or Day, or Serbian New Year's. */
 export function newYearStoryDay(
   startsAt: string,
   language: InstagramLanguage = 'en',
+  occasion: NewYearOccasion = 'new-year',
 ): string {
-  const copy = COPY[language].newYear;
+  const copy = newYearCopy(language, occasion);
   return newYearPart({ startsAt }) === 'new-years-day' ? copy.day : copy.eve;
 }
 
 /* What Belgrade's venues tag their New Year's parties with, and their
  * nights out. */
-const NEW_YEAR_HASHTAGS = ['#novagodina', '#doceknovegodine', '#beogradnocu'];
+const NEW_YEAR_HASHTAGS: Record<NewYearOccasion, string[]> = {
+  'new-year': ['#novagodina', '#doceknovegodine', '#beogradnocu'],
+  'serbian-new-year': [
+    '#srpskanovagodina',
+    '#pravoslavnanovagodina',
+    '#beogradnocu',
+  ],
+};
 
 /**
  * A campaign post's caption: like a weekly post's (an ask, the heading, a
@@ -910,7 +945,7 @@ export function buildNewYearCaption(
     language?: InstagramLanguage;
   },
 ): string {
-  const copy = COPY[language].newYear;
+  const copy = newYearCopy(language, campaign.occasion);
   const range = newYearDateRange(window, campaign, language);
   const countdown = newYearCountdown(at, campaign, language);
   const titled = theme
@@ -928,7 +963,7 @@ export function buildNewYearCaption(
     opening = `${hook}\n${titled ?? copy.eveHeading} ${range}${countdown ? ` · ${countdown.toLowerCase()}` : ''}`;
   }
   const hashtags = hashtagLine(
-    NEW_YEAR_HASHTAGS,
+    NEW_YEAR_HASHTAGS[campaign.occasion],
     calendarDateInZone(at, POST_TIME_ZONE),
     language,
   );

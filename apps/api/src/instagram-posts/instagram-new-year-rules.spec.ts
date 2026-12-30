@@ -100,7 +100,9 @@ function seeded(seed = 1): () => number {
 describe('newYearCampaign', () => {
   it("covers New Year's Eve and Day in Belgrade, from December on", () => {
     expect(CAMPAIGN).toEqual({
+      occasion: 'new-year',
       year: 2026,
+      anchor: '2026-12-31',
       eve: '2026-12-31',
       newYearsDay: '2027-01-01',
       from: EVE_START,
@@ -129,7 +131,7 @@ describe('the schedules', () => {
 
   it('posts a carousel of five every evening to 14 December, then four evenings a week, at noon on the eve and once on New Year’s Day', () => {
     expect(posts.invalid).toEqual([]);
-    expect(posts.times).toHaveLength(24);
+    expect(posts.times).toHaveLength(31);
     expect(posts.times[0]).toEqual({ day: -28, time: '20:00', events: 5 });
     expect(perDay(posts.times, -17)).toEqual([
       { day: -17, time: '20:00', events: 5 },
@@ -183,8 +185,8 @@ describe('the schedules', () => {
     expect(perDay(stories.times, 1)).toEqual([
       { day: 1, time: '16:00', events: 2 },
     ]);
-    expect(stories.times).toHaveLength(31);
-    expect(stories.times.reduce((sum, time) => sum + time.events, 0)).toBe(66);
+    expect(stories.times).toHaveLength(42);
+    expect(stories.times.reduce((sum, time) => sum + time.events, 0)).toBe(88);
   });
 
   it('reads lists, ranges across the new year, times in any order and event counts', () => {
@@ -209,7 +211,7 @@ describe('the schedules', () => {
   it('reports the entries it leaves out', () => {
     expect(
       parseNewYearSchedule(
-        '12-30..12-28@20:00; 11-30@20:00; 12-31@25:00; 12-31; 01-02@10:00; 12-31@10:00x0; 12-31@10:00x11; 12-29@20:00x5',
+        '12-30..12-28@20:00; 11-30@20:00; 12-31@25:00; 12-31; 01-15@10:00; 12-31@10:00x0; 12-31@10:00x11; 12-29@20:00x5',
         '',
         5,
       ),
@@ -220,7 +222,7 @@ describe('the schedules', () => {
         '11-30@20:00',
         '12-31@25:00',
         '12-31',
-        '01-02@10:00',
+        '01-15@10:00',
         '12-31@10:00x0',
         '12-31@10:00x11',
       ],
@@ -237,7 +239,7 @@ describe('the schedules', () => {
     expect(
       newYearSchedules({ INSTAGRAM_NEW_YEAR_POSTS: 'off' }).posts.times,
     ).toEqual([]);
-    expect(newYearSchedules({}).stories.times).toHaveLength(31);
+    expect(newYearSchedules({}).stories.times).toHaveLength(42);
   });
 
   it('reads the cooldowns, and keeps the defaults for values out of range', () => {
@@ -300,8 +302,13 @@ describe('the slots', () => {
       nextNewYearSlots(new Date('2026-12-31T18:30:00Z'), stories, 3).map(
         (slot) => slot.key,
       ),
-    ).toEqual(['2027-01-01T16:00']);
-    expect(nextNewYearSlots(new Date('2027-01-01T15:30:00Z'), stories)).toEqual(
+    ).toEqual(['2027-01-01T16:00', '2027-01-05T19:00', '2027-01-06T19:00']);
+    expect(
+      nextNewYearSlots(new Date('2027-01-01T15:30:00Z'), stories).map(
+        (slot) => slot.key,
+      ),
+    ).toEqual(['2027-01-05T19:00']);
+    expect(nextNewYearSlots(new Date('2027-01-14T15:30:00Z'), stories)).toEqual(
       [],
     );
   });
@@ -317,7 +324,7 @@ describe('the slots', () => {
         (slot) => slot.key,
       ),
     ).toEqual(['2026-12-19T20:00', '2026-12-20T20:00']);
-    expect(newYearSlots(CAMPAIGN, posts)).toHaveLength(24);
+    expect(newYearSlots(CAMPAIGN, posts)).toHaveLength(31);
   });
 
   it('puts each slot its delay after its time, and runs it from then', () => {
@@ -381,7 +388,7 @@ describe('newYearReservation', () => {
     expect(newYearReservation(new Date('2026-12-28T09:00:00Z'), off)).toBe(
       null,
     );
-    expect(newYearReservation(new Date('2027-01-02T09:00:00Z'), on)).toBe(null);
+    expect(newYearReservation(new Date('2027-01-15T09:00:00Z'), on)).toBe(null);
   });
 });
 
@@ -778,12 +785,161 @@ describe('estimateDailyUsage', () => {
       weeklyPost: 0,
       total: 8,
     });
-    const fromThe15th = days.filter((day) => day.date >= '2026-12-15');
+    const fromThe15th = days.filter(
+      (day) => day.date >= '2026-12-15' && day.date <= '2027-01-01',
+    );
     expect(Math.max(...fromThe15th.map((day) => day.total))).toBe(8);
     expect(
       fromThe15th.every((day) => day.campaignPosts + day.weeklyPost <= 1),
     ).toBe(true);
-    expect(days).toHaveLength(30);
+    expect(days).toHaveLength(40);
+    const january = days.filter((day) => day.date >= '2027-01-02');
+    expect(january.map((day) => day.date)).toEqual([
+      '2027-01-05',
+      '2027-01-06',
+      '2027-01-07',
+      '2027-01-08',
+      '2027-01-09',
+      '2027-01-10',
+      '2027-01-11',
+      '2027-01-12',
+      '2027-01-13',
+      '2027-01-14',
+    ]);
+    expect(Math.max(...january.map((day) => day.total))).toBe(8);
+    expect(
+      january.every((day) => day.campaignPosts + day.weeklyPost <= 1),
+    ).toBe(true);
+  });
+});
+
+describe('Serbian New Year', () => {
+  // 13 and 14 January, the Julian calendar's New Year, from 2 January.
+  const SERBIAN = newYearCampaign(new Date('2027-01-05T12:00:00Z'));
+  const SERBIAN_EVE_START = new Date('2027-01-12T23:00:00Z');
+  const SERBIAN_DAY_END = new Date('2027-01-14T23:00:00Z');
+  const posts = parseNewYearSchedule(undefined, DEFAULT_NEW_YEAR_POSTS, 5);
+  const stories = parseNewYearSchedule(undefined, DEFAULT_NEW_YEAR_STORIES, 3);
+
+  it('follows New Year’s Day, counting the schedules from 31 December', () => {
+    expect(SERBIAN).toEqual({
+      occasion: 'serbian-new-year',
+      year: 2026,
+      anchor: '2026-12-31',
+      eve: '2027-01-13',
+      newYearsDay: '2027-01-14',
+      from: SERBIAN_EVE_START,
+      until: SERBIAN_DAY_END,
+    });
+    // New Year's Day is still the first night's; the 2nd is the second's.
+    expect(newYearCampaign(new Date('2027-01-01T22:30:00Z')).occasion).toBe(
+      'new-year',
+    );
+    expect(newYearCampaign(new Date('2027-01-01T23:30:00Z')).occasion).toBe(
+      'serbian-new-year',
+    );
+    expect(campaignDay(new Date('2027-01-10T12:00:00Z'), SERBIAN)).toBe(-3);
+  });
+
+  it('posts four evenings a week from 5 January, at noon on the eve and on the 14th', () => {
+    const january = newYearSlots(SERBIAN, posts.times).filter(
+      (slot) => slot.date >= '2027-01-02',
+    );
+    expect(january.map((slot) => slot.key)).toEqual([
+      '2027-01-05T20:00',
+      '2027-01-06T20:00',
+      '2027-01-09T20:00',
+      '2027-01-10T20:00',
+      '2027-01-12T20:00',
+      '2027-01-13T12:00',
+      '2027-01-14T13:00',
+    ]);
+    expect(
+      dueNewYearSlot(new Date('2027-01-13T11:10:00Z'), posts.times)?.key,
+    ).toBe('2027-01-13T12:00');
+    expect(
+      newYearSlots(SERBIAN, stories.times)
+        .filter((slot) => slot.date >= '2027-01-13')
+        .map((slot) => slot.key),
+    ).toEqual(['2027-01-13T13:00', '2027-01-13T18:00', '2027-01-14T16:00']);
+    expect(hasNewYearPostOn('2027-01-09', SERBIAN_EVE_START, posts.times)).toBe(
+      true,
+    );
+    expect(hasNewYearPostOn('2027-01-08', SERBIAN_EVE_START, posts.times)).toBe(
+      false,
+    );
+  });
+
+  it('keeps its own events from 2 January, then nothing after the 14th', () => {
+    const on = newYearSchedules({});
+    expect(newYearReservation(new Date('2027-01-02T09:00:00Z'), on)).toEqual({
+      from: SERBIAN_EVE_START,
+      until: SERBIAN_DAY_END,
+    });
+    expect(
+      newYearPostWindow(new Date('2027-01-05T19:00:00Z'), SERBIAN),
+    ).toEqual({ from: SERBIAN_EVE_START, until: SERBIAN_DAY_END });
+  });
+
+  it('tells its night from its day, and counts down to it', () => {
+    const part = (startsAt: string) => newYearPart({ startsAt });
+    expect(part('2027-01-13T12:00:00Z')).toBe('matinee');
+    expect(part('2027-01-13T21:00:00Z')).toBe('night');
+    expect(part('2027-01-14T01:00:00Z')).toBe('night');
+    expect(part('2027-01-14T18:00:00Z')).toBe('new-years-day');
+    expect(
+      themeOrder({ date: '2027-01-14', time: '13:00' }, 0, SERBIAN),
+    ).toEqual(['new-years-day']);
+    expect(
+      themeOrder({ date: '2027-01-13', time: '12:00' }, 0, SERBIAN)[0],
+    ).toBe('matinee');
+    expect(newYearCountdown(new Date('2027-01-10T19:00:00Z'), SERBIAN)).toBe(
+      '3 days to go',
+    );
+    expect(
+      newYearDateRange(
+        { from: SERBIAN_EVE_START, until: SERBIAN_DAY_END },
+        SERBIAN,
+      ),
+    ).toBe('13 – 14 Jan');
+    expect(
+      newYearStoryDay('2027-01-13T21:00:00Z', 'en', 'serbian-new-year'),
+    ).toBe('Serbian New Year');
+    expect(
+      newYearStoryDay('2027-01-14T18:00:00Z', 'sr', 'serbian-new-year'),
+    ).toBe('14. januar');
+    expect(
+      newYearStoryDay('2027-01-13T21:00:00Z', 'ru', 'serbian-new-year'),
+    ).toBe('Старый Новый год');
+  });
+
+  it('writes its captions with its own heading and hashtags', () => {
+    const events = [
+      event({ id: 'night', group: 'clubs', startsAt: '2027-01-13T21:00:00Z' }),
+      event({ id: 'day', startsAt: '2027-01-14T18:00:00Z' }),
+    ];
+    const window = { from: SERBIAN_EVE_START, until: SERBIAN_DAY_END };
+    const caption = buildNewYearCaption(events, {
+      campaign: SERBIAN,
+      window,
+      at: new Date('2027-01-10T19:00:00Z'),
+    });
+    expect(caption.split('\n')[1]).toBe(
+      'Serbian New Year in Belgrade 🎆 13 – 14 Jan · 3 days to go',
+    );
+    expect(caption.split('\n').at(-1)).toBe(
+      '#belgrade #tulumapp #srpskanovagodina #pravoslavnanovagodina #beogradnocu',
+    );
+    const serbian = buildNewYearCaption(events, {
+      campaign: SERBIAN,
+      window,
+      at: new Date('2027-01-10T19:00:00Z'),
+      theme: 'club',
+      language: 'sr',
+    });
+    expect(serbian.split('\n')[1]).toBe(
+      'Srpska Nova u klubu 🪩 13–14. jan · još 3 dana',
+    );
   });
 });
 

@@ -224,7 +224,7 @@ describe('InstagramNewYearService', () => {
       },
     });
     expect(overview.schedule.posts[0]).toBe('2026-12-03T20:00 ×5');
-    expect(overview.schedule.stories).toHaveLength(31);
+    expect(overview.schedule.stories).toHaveLength(42);
     expect(overview.upcoming[0]).toEqual({
       slot: '2026-12-12T19:00',
       format: 'story',

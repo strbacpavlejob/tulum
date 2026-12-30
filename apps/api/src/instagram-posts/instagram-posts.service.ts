@@ -8,7 +8,11 @@ import {
   InstagramGraphService,
   PublishResult,
 } from './instagram-graph.service';
-import { COPY, InstagramLanguage, instagramLanguage } from './instagram-copy';
+import {
+  InstagramLanguage,
+  instagramLanguage,
+  newYearCopy,
+} from './instagram-copy';
 import {
   buildNewYearCaption,
   DEFAULT_POST_EVENTS,
@@ -623,9 +627,12 @@ export class InstagramPostsService {
         buildNewYearCaption(events, { campaign, window, at, theme, language }),
       cover: ({ events, theme }) => ({
         type: 'new-year-cover',
+        occasion: campaign.occasion,
         year: campaign.year + 1,
         newYearsDay: isNewYearsDay(window.from, campaign),
-        theme: theme ? COPY[language].newYear.themes[theme] : null,
+        theme: theme
+          ? newYearCopy(language, campaign.occasion).themes[theme]
+          : null,
         dateRange: newYearDateRange(window, campaign, language),
         countdown: newYearCountdown(at, campaign, language),
         eventCount: events.length,

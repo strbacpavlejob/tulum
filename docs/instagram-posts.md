@@ -9,7 +9,8 @@ The API promotes events on Tulum's Instagram account in three ways:
 - **Stories:** one or two events of the next 48 hours, once a day, one
   story per event ([Stories](#stories)).
 - **The New Year campaign:** carousels and stories of New Year's Eve's and
-  Day's events from 3 December, with the capybaras in Santa hats
+  Day's events from 3 December, then of Serbian New Year's (13 and 14
+  January) from 5 January, with the capybaras in Santa hats
   ([New Year campaign](#new-year-campaign)).
 
 All of them stay within [how much the account publishes](#how-much-the-account-publishes),
@@ -486,6 +487,20 @@ comes back every December without a change. The rules are in
 `instagram-new-year.service.ts`, and the cron is
 `instagram-new-year-cron.service.ts`.
 
+### Serbian New Year
+
+Belgrade celebrates again on the night of 13 to 14 January, the Julian
+calendar's New Year. From 2 January the campaign is about that night:
+everything below applies to it as to 31 December, with 13 January as the
+eve and 14 January as the day after. The same Santa-hat capybaras, the
+same themes and cooldowns (one day from 10 January), its own words ("Serbian
+New Year in Belgrade", "Srpska Nova godina u Beogradu", in Russian "Старый
+Новый год") and hashtags (`#srpskanovagodina #pravoslavnanovagodina
+#beogradnocu`, unchecked). The weekly posts and daily stories leave 13 and
+14 January's events to it from 2 January. Its showings are kept apart
+(`instagram-new-year:<year>:serbian-new-year:showings`), so an act listed
+on both nights isn't held back on the second.
+
 ### Campaign times
 
 Belgrade time, by default:
@@ -497,9 +512,12 @@ Belgrade time, by default:
 | 15–30 December | at 20:00 on 15, 16, 19, 20, 22, 23, 26, 27, 29 and 30 December (Tuesdays, Wednesdays, Saturdays and Sundays) | up to 5 | 2 events at 19:00 |
 | 31 December | 12:00 | up to 5 | 2 events a run at 13:00 and 18:00 |
 | 1 January | 13:00 | up to 5 | 2 events at 16:00 |
+| 5–12 January | at 20:00 on 5, 6, 9, 10 and 12 January (2027's Tuesdays, Wednesdays, Saturdays and Sundays) | up to 5 | 2 events at 19:00 |
+| 13 January | 12:00 | up to 5 | 2 events a run at 13:00 and 18:00 |
+| 14 January | 13:00 | up to 5 | 2 events at 16:00 |
 
-That is 24 carousels (120 places for events) and 31 runs of stories (66
-stories). Each slot goes out 0 to 20 minutes after its time. The weekly
+That is 31 carousels (155 places for events) and 42 runs of stories (88
+stories), 7 and 11 (22 stories) of them for Serbian New Year. Each slot goes out 0 to 20 minutes after its time. The weekly
 post steps aside on a campaign carousel's day, and the daily stories go
 out at 17:00. Until 14 December the defaults were every evening, with 47
 runs of stories; the table above keeps what ran to then.
@@ -508,8 +526,9 @@ runs of stories; the table above keeps what ran to then.
   times and how many events each run shows: entries separated by
   semicolons, each the days, the times on them and, after an `x`, the
   events, e.g. `12-03..12-10@19:00x2; 12-31@11:00,16:00x5`. Days run from
-  1 December (`12-01`) to New Year's Day (`01-01`), and a range may cross
-  the new year (`12-30..01-01`). Without an `x` a carousel shows 5 events
+  1 December (`12-01`) to Serbian New Year's Day (`01-14`), and a range may
+  cross the new year (`12-30..01-01`). Setting either variable replaces its
+  whole default, January's times included. Without an `x` a carousel shows 5 events
   and a run of stories 3; a run shows 1 to 10 (a carousel also no more than
   `INSTAGRAM_POSTS_MAX_SLIDES` allows). `off` stops either one; entries
   that don't read are left out and logged.
@@ -529,7 +548,7 @@ runs of stories; the table above keeps what ran to then.
 
 - **The night's events:** active events at imported venues with a picture
   in R2, as for the weekly posts, that start on 31 December or 1 January
-  in Belgrade. A carousel shows events still to come; a story, events an
+  in Belgrade (from 2 January, on 13 or 14 January). A carousel shows events still to come; a story, events an
   hour or more ahead. Cancelled events (no longer `active`) and events that
   have started are never shown. Events the scrapers bring in are candidates
   from the next run on.
@@ -579,7 +598,8 @@ the campaign shows events again once every event has had its turn:
 - `INSTAGRAM_NEW_YEAR_POST_COOLDOWN_DAYS` and
   `INSTAGRAM_NEW_YEAR_STORY_COOLDOWN_DAYS` (1 to 30) change the cooldowns,
   and `INSTAGRAM_NEW_YEAR_LAST_MINUTE_FROM` (`12-28`) the day from which
-  both are a day, for last-minute plans.
+  both are a day, for last-minute plans. It counts back from either eve:
+  `12-28` is also 10 January.
 - Days are Belgrade's: an event in a carousel on the 5th can be in one again
   from the 12th.
 - Reels keep their own history and aren't counted
