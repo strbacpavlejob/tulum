@@ -11,8 +11,8 @@ Built in phases, one pull request each:
 
 | Phase | What | State |
 | ----- | ---- | ----- |
-| 1 | The ledger, lifecycles and expiries, recovery of unclear publications, the snapshot of older posts | this document |
-| 2 | Cleanup job: a manual removal list by default, API deletion behind a flag that is off, dry run, `INSTAGRAM_ENABLED` for every Instagram job | next |
+| 1 | The ledger, lifecycles and expiries, recovery of unclear publications, the snapshot of older posts | PR #73 |
+| 2 | Cleanup job: a manual removal list by default, API deletion behind a flag that is off, dry run, `INSTAGRAM_ENABLED` for every Instagram job | [Cleanup](#cleanup) |
 | 3 | Evergreen venue features, three a week | after the followers' migration |
 | 5 | Promotion history per channel and week, 3 promotions per venue a week | |
 | 4 | The weekly overview, grouped by venue, 10 slides | needs phase 5 |
@@ -141,6 +141,58 @@ newest video whose caption began the same way was taken). Otherwise the
 reel's publication is `published` without a media ID, and its ledger row
 `unknown` with the reels that could be it.
 
+## Cleanup
+
+`instagram-content-cleanup.service.ts` takes expired posts down. It is
+**off** until `INSTAGRAM_CLEANUP_ENABLED=true`, and with it on it only
+lists posts for a person until `INSTAGRAM_CLEANUP_METHOD=api`.
+
+- **When:** a 5-minute tick runs it once each
+  `INSTAGRAM_CLEANUP_INTERVAL_MINUTES` (60, 5 to 1440), marked in Redis
+  (`instagram-content:cleanup-run`), which also keeps two runs apart;
+  while Redis doesn't answer it doesn't run. `INSTAGRAM_ENABLED=false`
+  stops it with the other Instagram jobs.
+- **What:** up to `INSTAGRAM_CLEANUP_MAX_PER_RUN` (3, 1 to 10) posts that
+  are `scheduled` and past `expires_at`, oldest expiry first. Only weekly,
+  seasonal and daily posts that are up can be scheduled (the ledger's
+  checks); evergreen posts, stories and posts outside the ledger never get
+  here.
+- **The manual list (`manual`), the default:** each due post goes on it
+  with the reason. A person archives it in the Instagram app (open the
+  post, ⋯, Archive: it keeps its likes and insights, and comes back from
+  Your activity → Archived) or deletes it there, then records it with
+  `POST /instagram-content/posts/:id/removed`. `GET /instagram-content/posts?removal=manual`
+  is the list.
+- **Deleting through the API (`api`)** happens only when everything holds:
+  `INSTAGRAM_DELETE_ACCESS_TOKEN` is set
+  ([below](#deleting-through-instagrams-api)); the media ID came from
+  Instagram's answer or a person (a `recovered` one goes on the list); the
+  post was published on the current account (`INSTAGRAM_USER_ID`); and
+  just before the deletion Instagram shows the post to Tulum's token with
+  @tulum_app's username. Otherwise the post goes on the list, with why.
+- **Claims:** a run claims a post (`removing`, with a token) before it
+  deletes it, so two runs can't both take it. A claim older than 15
+  minutes lost its run: whether the deletion went through is unclear, so
+  the post goes on the list for a person to check.
+- **Instagram's answers:**
+  - deleted: `removed`, by `api`;
+  - "doesn't exist or can't be loaded" (code 100): the list. The same error
+    comes for a post the token can't read, so it never counts as removed
+    by itself;
+  - "Media Type Not Supported" (2207073), or another refusal: the list;
+  - a rate limit (4, 17, 32, 613), a server error or no answer: tried
+    again after 30 minutes, then 60, 120, … at most a day, up to
+    `INSTAGRAM_CLEANUP_MAX_ATTEMPTS` (5) tries, then the list;
+  - the delete token expired or lacks a permission (190, 10, 200,
+    2207005/6): the run stops, and the post is tried again later like a
+    rate limit.
+- **Dry run:** `GET /instagram-content/cleanup/plan` shows the settings
+  and what a run now would do with each due post. It changes nothing.
+- **By hand:** `POST /instagram-content/posts/:id/keep` keeps a post up
+  for good; `POST /instagram-content/posts/:id/delete?confirm=<media id>`
+  deletes one post through the API now, whether or not the cleanup is on,
+  for the first test.
+
 ## Admin routes
 
 | Route | What it does |
@@ -148,6 +200,11 @@ reel's publication is `published` without a media ID, and its ledger row
 | `GET /instagram-content/posts?status=&limit=` | The ledger, newest first (50 rows; 1 to 200). `status=unknown` lists the publications waiting for a person, with the container's status and the posts that could be theirs. Changes nothing. |
 | `POST /instagram-content/posts/:id/media?mediaId=` | A person names the post a publication made, or replaces a recovered one. Instagram must show the post to Tulum's token with @tulum_app's username, of the publication's kind, made after it started, and no other row may have it. It is then `confirmed`. |
 | `POST /instagram-content/posts/:id/not-published` | A person checked the account: an `unknown` or unfinished publication put nothing on it. It becomes `failed`. |
+| `GET /instagram-content/posts?removal=manual` | The manual list (also `scheduled`, `removed`, `kept`, …). Changes nothing. |
+| `GET /instagram-content/cleanup/plan` | The cleanup's dry run: its settings and what a run now would do with each due post. Changes nothing. |
+| `POST /instagram-content/posts/:id/removed` | A person archived or deleted the post in the app. Touches nothing on Instagram. |
+| `POST /instagram-content/posts/:id/keep` | A person keeps the post up: no run takes it down. |
+| `POST /instagram-content/posts/:id/delete?confirm=<media id>` | Deletes one weekly, seasonal or daily post through Instagram's API now, with its media ID repeated. Permanent. |
 
 ## Logs
 
@@ -155,7 +212,10 @@ One line per happening, `instagram-content.<name> {json}`:
 `ledger-missing` (once per process), `ledger-not-written` (with
 Instagram's answer, to put the row right by hand), `invalid-lifecycle`,
 `row-not-settled` (the recovery had settled it first), `recovery-run`,
-`recovery-failed`, `media-confirmed` and `marked-not-published`.
+`recovery-failed`, `media-confirmed`, `marked-not-published`,
+`cleanup-run` (each post's outcome, and why a run stopped),
+`cleanup-setting` (a value left at its default), `deleted-by-hand` and
+`removal-by-hand`.
 
 ## Posts from before the ledger
 
@@ -205,9 +265,9 @@ December and 10 reels (2 to 12 December).
 
 ## Deleting through Instagram's API
 
-Not built yet: phase 2 adds it behind a flag that stays off, after a
-manual removal list. Until a test deletion of a post you choose has
-worked, cleanup only lists posts to archive by hand.
+Built behind two switches that are off: `INSTAGRAM_CLEANUP_ENABLED` and
+`INSTAGRAM_CLEANUP_METHOD=api` ([Cleanup](#cleanup)). Until a test
+deletion of a post you choose has worked, keep the method `manual`.
 
 **Why Tulum's token can't delete.** `DELETE /<media-id>` is documented
 only for Instagram API with Facebook Login: a Facebook *user* access
@@ -255,12 +315,19 @@ accounts, and the token must never reach chat, files or the repo):
    `GET oauth/access_token?grant_type=fb_exchange_token`, needs the app
    secret.) A long-lived token lasts about 60 days and has to be made again
    before then.
-7. **Keep it for phase 2.** Once phase 2 is merged and deployed, set it
-   yourself as `INSTAGRAM_DELETE_ACCESS_TOKEN` on Railway's `tulum-api`
-   service. `INSTAGRAM_ACCESS_TOKEN` stays as it is for publishing.
-   Nothing reads the new variable before then.
-8. **One test deletion** of a post you name, through phase 2's single-post
-   route, before `INSTAGRAM_CLEANUP_METHOD=api` is ever set.
+7. **Set it on Railway** yourself, as `INSTAGRAM_DELETE_ACCESS_TOKEN` on
+   the `tulum-api` service. `INSTAGRAM_ACCESS_TOKEN` stays as it is for
+   publishing. Only deletions read the new variable.
+8. **One test deletion** of a post you name: an expired weekly post from
+   `GET /instagram-content/posts?removal=manual`, through
+   `POST /instagram-content/posts/:id/delete?confirm=<its media id>`. Check
+   on the account that it is gone, and that the row says `removed` by
+   `api`.
+9. **Only then** set `INSTAGRAM_CLEANUP_METHOD=api`, if you want runs to
+   delete by themselves. Make the token again before its 60 days are up:
+   once it expires, each run stops at its first deletion and logs
+   `instagram-content.cleanup-run` with "make a new
+   INSTAGRAM_DELETE_ACCESS_TOKEN".
 
 This Page and token would also allow collaborator posts and a location on
 posts, which Meta documents for Facebook Login only

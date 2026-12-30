@@ -207,7 +207,14 @@ token never expires; a token that stops working is reported in the logs.
 Everything published gets a row in the ledger (its migration above), whose
 expiries `INSTAGRAM_WEEKLY_EXPIRES_AT` (06:00) and
 `INSTAGRAM_SEASONAL_GRACE_HOURS` (6) set, and an hourly job settles the
-publications without a clear outcome; it only reads Instagram
+publications without a clear outcome; it only reads Instagram. Taking
+expired posts down is off until `INSTAGRAM_CLEANUP_ENABLED=true`, and then
+only lists them for a person until `INSTAGRAM_CLEANUP_METHOD=api` (with
+`INSTAGRAM_DELETE_ACCESS_TOKEN`, a Facebook Login user token; optional
+`INSTAGRAM_CLEANUP_INTERVAL_MINUTES`, `_MAX_PER_RUN`, `_MAX_ATTEMPTS`).
+`INSTAGRAM_ENABLED=false` stops every scheduled Instagram job at once:
+posts, stories, the New Year campaign, reels and the cleanup; the admin
+routes still work
 ([instagram-content-lifecycle.md](instagram-content-lifecycle.md)).
 
 Instagram warned the account for automated behaviour on 14 December 2026,

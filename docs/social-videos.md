@@ -554,6 +554,7 @@ made on the dashboard.
 | `SOCIAL_VIDEO_ENABLED` | `true` | Runs the daily reel; `false` stops it |
 | `SOCIAL_VIDEO_DRY_RUN` | `false` | Renders the day's video to `temp/previews/` only: no rows, no platform calls |
 | `SOCIAL_VIDEO_INSTAGRAM_ENABLED` | `true` | Publishes the daily video as a reel |
+| `INSTAGRAM_ENABLED` | `true` | `false` stops the scheduled renders and reels with every other Instagram job; the hourly sweep still deletes files |
 | `SOCIAL_VIDEO_REQUIRE_APPROVAL` | `false` | A reel waits for an admin's approval |
 | `SOCIAL_VIDEO_INSTAGRAM_MUSIC` | `true` | Reels get a track from Instagram's library |
 | `SOCIAL_VIDEO_INSTAGRAM_MUSIC_SEARCHES` | see [music](#music) | JSON: a style's searches, e.g. `{"tavern":["narodna"]}` |

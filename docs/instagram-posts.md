@@ -53,8 +53,10 @@ That morning the jobs were paused on Railway (`INSTAGRAM_POSTS_SCHEDULE`,
 `INSTAGRAM_STORIES_SCHEDULE`, `INSTAGRAM_NEW_YEAR_POSTS` and
 `INSTAGRAM_NEW_YEAR_STORIES` set to `off`, `SOCIAL_VIDEO_ENABLED` to
 `false`). Delete those variables to start again, once the lighter
-defaults below are deployed (before that, the old ones would run). From
-then on:
+defaults below are deployed (before that, the old ones would run). Since
+phase 2 of the [content lifecycle](instagram-content-lifecycle.md#cleanup),
+`INSTAGRAM_ENABLED=false` alone stops every scheduled Instagram job, and
+removing it starts them again with their own schedules. From then on:
 
 - **About one feed post a day:** a weekly carousel, or on the campaign's
   days its carousel instead ([the weekly post steps aside](#schedule)).

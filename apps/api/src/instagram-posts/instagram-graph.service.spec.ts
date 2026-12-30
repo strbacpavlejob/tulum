@@ -21,6 +21,7 @@ const ENV_KEYS = [
   'INSTAGRAM_ACCESS_TOKEN',
   'INSTAGRAM_USER_ID',
   'INSTAGRAM_GRAPH_API_VERSION',
+  'INSTAGRAM_DELETE_ACCESS_TOKEN',
 ];
 
 interface Call {
@@ -560,6 +561,52 @@ describe('InstagramGraphService', () => {
         error: 'ECONNABORTED',
         accountId: '1789',
         containerId: 'story',
+      });
+    });
+  });
+
+  describe('deleteMedia', () => {
+    it('deletes with the delete token, never the publishing one', async () => {
+      process.env.INSTAGRAM_DELETE_ACCESS_TOKEN = 'EAA-user-token';
+      const remove = jest
+        .spyOn(axios, 'delete')
+        .mockResolvedValue({ data: { success: true, deleted_id: 'm1' } });
+      const { service } = serviceWith();
+
+      expect(service.canDelete()).toBe(true);
+      await service.deleteMedia('m1');
+
+      expect(remove).toHaveBeenCalledTimes(1);
+      const [url, config] = remove.mock.calls[0] as [
+        string,
+        { params: Record<string, string> },
+      ];
+      expect(url).toBe('https://graph.facebook.com/v27.0/m1');
+      expect(config.params.access_token).toBe('EAA-user-token');
+    });
+
+    it('sends nothing without the delete token, and reports a refusal or an unclear answer', async () => {
+      const remove = jest.spyOn(axios, 'delete');
+      const { service } = serviceWith();
+
+      expect(service.canDelete()).toBe(false);
+      await expect(service.deleteMedia('m1')).rejects.toMatchObject({
+        message: 'INSTAGRAM_DELETE_ACCESS_TOKEN is not set',
+        refused: true,
+      });
+      expect(remove).not.toHaveBeenCalled();
+
+      process.env.INSTAGRAM_DELETE_ACCESS_TOKEN = 'EAA-user-token';
+      remove.mockRejectedValueOnce(
+        graphError(400, 'Media Type Not Supported', -1, 2207073),
+      );
+      await expect(service.deleteMedia('m1')).rejects.toMatchObject({
+        refused: true,
+        subcode: 2207073,
+      });
+      remove.mockResolvedValueOnce({ data: { success: false } });
+      await expect(service.deleteMedia('m1')).rejects.toMatchObject({
+        refused: false,
       });
     });
   });
