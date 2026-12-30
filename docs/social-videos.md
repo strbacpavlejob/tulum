@@ -430,10 +430,14 @@ neither waits for the other.
    then its link and its sound (`media_audio_type`) are read, and the MP4
    and cover are deleted from R2 in the same tick.
 5. **No clear answer** (a timeout, a server error) leaves it `unknown`. The
-   next tick reads the container: `PUBLISHED` means the reel is up (it is
-   looked up on the account for its link); `FINISHED` means it isn't, and the
-   same container is published again, which can't post twice; `ERROR` or
-   `EXPIRED` counts as a failed try.
+   next tick reads the container: `PUBLISHED` means the reel is up;
+   `FINISHED` means it isn't, and the same container is published again,
+   which can't post twice; `ERROR` or `EXPIRED` counts as a failed try. A
+   reel that is up is looked up on the account for its link, and taken only
+   when exactly one reel posted since the attempt started has its caption;
+   otherwise the publication is `published` without a media ID, and a
+   person confirms the reel in the ledger
+   ([Unclear publications](instagram-content-lifecycle.md#unclear-publications)).
 6. **Failed tries** wait 30, 60, then 120 minutes, up to
    `SOCIAL_VIDEO_MAX_RETRIES` (3), then the publication is `abandoned`.
 7. **Restarts:** every step is written before the next. A publication left
@@ -531,6 +535,10 @@ day and renders nothing, and TikTok videos can't be made; previews work.
 - Every status change is a compare-and-set update that names the statuses
   it moves from, so two runs can't take the same step.
 - Rows stay after their files are deleted: they are the publication history.
+- A reel that is up also gets a row in the ledger of what the API
+  published (`social_media_posts`), with its expiry: the night's reel the
+  next morning, the others the Monday after their week
+  ([instagram-content-lifecycle.md](instagram-content-lifecycle.md)).
 
 ## Settings
 

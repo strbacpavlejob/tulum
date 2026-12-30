@@ -68,6 +68,12 @@ review and check before merging.
   loaded can stay off that viewer's deck until it loads again from the start
   (a filter change or an app restart). To roll back, run `get_swipe_deck`
   from `20261111210742_paged_swipe_deck_and_guest_list.sql` again.
+- **Instagram ledger**: apply
+  `migrations/20261230134017_social_media_posts.sql` (the
+  `social_media_posts` table and its guard trigger). The API works before
+  it: posts, stories and reels go out unrecorded, and the log says
+  `instagram-content.ledger-missing` once per process. To roll back, the
+  migration's last lines drop the table and its function.
 - **Edge functions** `create-user` and `delete-user` (Clerk webhooks) live in
   `apps/host/supabase/functions` and are deployed by a maintainer with the
   Supabase CLI (`pnpm exec supabase functions deploy <name>`, the CLI is a root
@@ -198,6 +204,11 @@ data fix are applied. Setting it up, the optional variables
 `INSTAGRAM_PUBLISH_DELAY_MINUTES`) and the checks before the first post are
 in [instagram-posts.md](instagram-posts.md#setup). The app's Unified login
 token never expires; a token that stops working is reported in the logs.
+Everything published gets a row in the ledger (its migration above), whose
+expiries `INSTAGRAM_WEEKLY_EXPIRES_AT` (06:00) and
+`INSTAGRAM_SEASONAL_GRACE_HOURS` (6) set, and an hourly job settles the
+publications without a clear outcome; it only reads Instagram
+([instagram-content-lifecycle.md](instagram-content-lifecycle.md)).
 
 Instagram warned the account for automated behaviour on 14 December 2026,
 and the Instagram jobs were paused that morning with

@@ -10,6 +10,11 @@ import * as downloads from '../common/download-picture';
 import { R2Service } from '../r2/r2.service';
 import { RedisService } from '../redis/redis.service';
 import {
+  InstagramContentLedgerService,
+  LedgerEntry,
+  LedgerPublication,
+} from './instagram-content-ledger.service';
+import {
   InstagramGraphService,
   PublishResult,
   StoryImage,
@@ -104,6 +109,8 @@ interface Setup {
   quota?: PublishingQuota | null;
   /** The New Year campaign's showings so far. */
   shownBefore?: NewYearShowing[];
+  /** The content ledger can't take a row (its migration isn't applied). */
+  ledgerDown?: boolean;
 }
 
 function setup({
@@ -119,6 +126,7 @@ function setup({
   random = 0.99,
   quota = { used: 0, total: 50 },
   shownBefore = [],
+  ledgerDown = false,
 }: Setup = {}) {
   const store = new Map<string, unknown>();
   const redis = {
@@ -279,6 +287,24 @@ function setup({
     log: jest.fn(),
   };
 
+  // The ledger of what the API published: a row per story, and its answer.
+  let rowsBegun = 0;
+  const contentLedger = {
+    begin: jest.fn((publication: LedgerPublication) =>
+      Promise.resolve<LedgerEntry | null>(
+        ledgerDown
+          ? null
+          : {
+              id: `ledger-${++rowsBegun}`,
+              lifecycle: publication.content.lifecycle,
+            },
+      ),
+    ),
+    settle: jest.fn<
+      (entry: LedgerEntry | null, result: PublishResult) => Promise<void>
+    >(() => Promise.resolve()),
+  };
+
   const service = new InstagramStoriesService(
     data as unknown as InstagramPostsDataService,
     history as unknown as PublicationHistoryService,
@@ -286,11 +312,13 @@ function setup({
     r2 as unknown as R2Service,
     redis as unknown as RedisService,
     newYear as unknown as InstagramNewYearService,
+    contentLedger as unknown as InstagramContentLedgerService,
   );
   // 0.99 asks for 3 stories; the picks themselves are covered by the rules' specs.
   Object.assign(service, { random: () => random });
   return {
     service,
+    contentLedger,
     data,
     history,
     graph,
@@ -775,6 +803,71 @@ describe('InstagramStoriesService', () => {
     });
   });
 
+  describe('the ledger of what the API published', () => {
+    it('records each story as ephemeral before it goes out, and settles it', async () => {
+      const { service, graph, contentLedger } = setup();
+
+      const run = await service.publishDueStories(AT_10);
+
+      expect(contentLedger.begin).toHaveBeenCalledTimes(3);
+      const [first] = contentLedger.begin.mock.calls[0];
+      expect(first).toEqual({
+        content: {
+          contentType: 'story',
+          kind: null,
+          campaignId: null,
+          mediaFormat: 'story',
+          // Instagram removes it after 24 hours; Tulum never does.
+          lifecycle: 'ephemeral',
+          expiresAt: null,
+          contentDate: '2026-11-27',
+        },
+        runKey: expect.stringMatching(/^story:2026-11-27T10:00:[a-z0-9]+$/),
+        caption: null,
+        events: [expect.objectContaining({ id: run?.stories[0].eventId })],
+        startedAt: AT_10,
+      });
+      expect(contentLedger.begin.mock.invocationCallOrder[0]).toBeLessThan(
+        graph.publishStory.mock.invocationCallOrder[0],
+      );
+      expect(contentLedger.settle.mock.calls).toEqual([
+        [{ id: 'ledger-1', lifecycle: 'ephemeral' }, PUBLISHED(1)],
+        [{ id: 'ledger-2', lifecycle: 'ephemeral' }, PUBLISHED(2)],
+        [{ id: 'ledger-3', lifecycle: 'ephemeral' }, PUBLISHED(3)],
+      ]);
+    });
+
+    it('settles a story that failed, and records none for the skipped ones', async () => {
+      const failure: PublishResult = { status: 'failed', error: 'ERROR' };
+      const { service, contentLedger } = setup({ publishResults: [failure] });
+
+      await service.publishDueStories(AT_10);
+
+      expect(contentLedger.begin).toHaveBeenCalledTimes(1);
+      expect(contentLedger.settle).toHaveBeenCalledWith(
+        { id: 'ledger-1', lifecycle: 'ephemeral' },
+        failure,
+      );
+    });
+
+    it("publishes as before when the ledger can't take the stories", async () => {
+      const { service, graph } = setup({ ledgerDown: true });
+
+      await expect(service.publishDueStories(AT_10)).resolves.toMatchObject({
+        outcome: 'published',
+      });
+      expect(graph.publishStory).toHaveBeenCalledTimes(3);
+    });
+
+    it('records nothing for a dry run', async () => {
+      const { service, contentLedger } = setup();
+
+      await service.publish({ dryRun: true, now: AT_10 });
+
+      expect(contentLedger.begin).not.toHaveBeenCalled();
+    });
+  });
+
   describe('the New Year campaign', () => {
     // Thursday 3 December, 19:00 in Belgrade: the campaign's first stories.
     const FIRST = new Date('2026-12-03T18:00:00Z');
@@ -885,6 +978,24 @@ describe('InstagramStoriesService', () => {
         service.publishDueNewYearStories(new Date('2026-12-03T17:55:00Z')),
       ).resolves.toBeNull();
       expect(graph.publishStory).toHaveBeenCalledTimes(2);
+    });
+
+    it("records the campaign's stories as ephemeral, with the campaign", async () => {
+      const { service, contentLedger } = setup({ events: newYearEvents(16) });
+
+      await service.publishDueNewYearStories(FIRST);
+
+      expect(contentLedger.begin.mock.calls[0][0]).toMatchObject({
+        content: {
+          contentType: 'campaign_story',
+          kind: 'new-year',
+          campaignId: 'new-year-2026',
+          lifecycle: 'ephemeral',
+          expiresAt: null,
+          contentDate: '2026-12-03',
+        },
+        runKey: expect.stringMatching(/^story:new-year:2026-12-03T19:00:/),
+      });
     });
 
     it('shows three a run from 11 December', async () => {

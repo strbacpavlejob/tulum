@@ -16,6 +16,12 @@ import {
   jest,
 } from '@jest/globals';
 import {
+  InstagramContentLedgerService,
+  LedgerOutcome,
+  LedgerPublication,
+} from '../instagram-posts/instagram-content-ledger.service';
+import {
+  AccountMedia,
   InstagramApiError,
   InstagramGraphService,
   PublishResult,
@@ -322,10 +328,13 @@ interface Fakes {
       (id: string) => Promise<{ statusCode: string; status: string | null }>
     >;
     publishReadyContainer: jest.Mock<(id: string) => Promise<PublishResult>>;
-    findRecentVideo: jest.Mock<
-      () => Promise<{ mediaId: string; permalink: string | null } | null>
-    >;
+    recentMedia: jest.Mock<() => Promise<AccountMedia[]>>;
     mediaAudioType: jest.Mock<(id: string) => Promise<string | null>>;
+  };
+  ledger: {
+    record: jest.Mock<
+      (publication: LedgerPublication, outcome: LedgerOutcome) => Promise<void>
+    >;
   };
   r2: {
     deleted: string[];
@@ -368,11 +377,18 @@ function setup({
         permalink: 'https://www.instagram.com/reel/abc/',
       }),
     ),
-    findRecentVideo: jest.fn(() =>
-      Promise.resolve({
-        mediaId: 'media-found',
-        permalink: 'https://www.instagram.com/reel/found/',
-      }),
+    // The account's newest posts: the reel the tests publish at 12:10.
+    recentMedia: jest.fn(() =>
+      Promise.resolve<AccountMedia[]>([
+        {
+          mediaId: 'media-found',
+          permalink: 'https://www.instagram.com/reel/found/',
+          mediaType: 'VIDEO',
+          mediaProductType: 'REELS',
+          timestamp: '2026-12-01T11:12:00+0000',
+          caption: 'SAVE THIS FOR LATER 📌\nReel',
+        },
+      ]),
     ),
     mediaAudioType: jest.fn(() => Promise.resolve<string | null>('MUSIC')),
   };
@@ -412,10 +428,16 @@ function setup({
 
   const historyService = history as unknown as SocialVideoHistoryService;
   const graphService = graph as unknown as InstagramGraphService;
+  const ledger = {
+    record: jest.fn<
+      (publication: LedgerPublication, outcome: LedgerOutcome) => Promise<void>
+    >(() => Promise.resolve()),
+  };
   const publisher = new SocialVideoPublisherService(
     historyService,
     graphService,
     r2Service,
+    ledger as unknown as InstagramContentLedgerService,
   );
   Object.assign(publisher, { sleep: () => Promise.resolve() });
   const cleanup = new SocialVideoCleanupService(historyService, r2Service);
@@ -442,7 +464,7 @@ function setup({
     r2Service,
     graphService,
   );
-  return { history, generate, graph, r2, redis, service, cleanup };
+  return { history, generate, graph, ledger, r2, redis, service, cleanup };
 }
 
 /* Waits for the preview or TikTok video rendering in the background. */
@@ -759,8 +781,37 @@ describe('SocialVideosService', () => {
       expect(r2.deleted).toHaveLength(2);
     });
 
+    it('records a published reel in the ledger, until the Monday after its week', async () => {
+      const { service, ledger } = setup();
+      await service.tick(at('09:10'));
+
+      await service.tick(at('12:10'));
+
+      expect(ledger.record).toHaveBeenCalledTimes(1);
+      const [publication, outcome] = ledger.record.mock.calls[0];
+      expect(publication).toMatchObject({
+        content: {
+          contentType: 'reel',
+          mediaFormat: 'reel',
+          lifecycle: 'weekly',
+          expiresAt: new Date('2026-12-07T05:00:00Z'),
+          contentDate: '2026-12-01',
+        },
+        runKey: expect.stringMatching(/:instagram:1$/),
+        caption: 'SAVE THIS FOR LATER 📌\nReel',
+        events: [expect.objectContaining({ id: 'e1', venue: 'Dom' })],
+        startedAt: at('12:10'),
+      });
+      expect(outcome).toMatchObject({
+        status: 'published',
+        mediaId: 'media-1',
+        source: 'publish_response',
+        containerId: 'container-1',
+      });
+    });
+
     it('reconciles an unclear media_publish from the container instead of posting again', async () => {
-      const { service, history, graph } = setup({
+      const { service, history, graph, ledger } = setup({
         statuses: ['FINISHED', 'PUBLISHED'],
       });
       graph.publishReadyContainer.mockResolvedValueOnce({
@@ -779,6 +830,63 @@ describe('SocialVideosService', () => {
         permalink: 'https://www.instagram.com/reel/found/',
       });
       expect(graph.publishReadyContainer).toHaveBeenCalledTimes(1);
+      // Found by matching, so the ledger asks a person before any API removal.
+      expect(ledger.record.mock.calls[0][1]).toMatchObject({
+        status: 'published',
+        mediaId: 'media-found',
+        source: 'recovered',
+        containerId: 'container-1',
+      });
+    });
+
+    it('leaves the reel for a person when more than one could be it', async () => {
+      const { service, history, graph, ledger } = setup({
+        statuses: ['FINISHED', 'PUBLISHED'],
+      });
+      graph.publishReadyContainer.mockResolvedValueOnce({
+        status: 'unknown',
+        error: 'timeout of 30000ms exceeded',
+      });
+      const reel: AccountMedia = {
+        mediaId: 'media-a',
+        permalink: null,
+        mediaType: 'VIDEO',
+        mediaProductType: 'REELS',
+        timestamp: '2026-12-01T11:12:00+0000',
+        caption: 'SAVE THIS FOR LATER 📌\nReel',
+      };
+      graph.recentMedia.mockResolvedValue([
+        reel,
+        { ...reel, mediaId: 'media-b', timestamp: '2026-12-01T11:14:00+0000' },
+      ]);
+      await service.tick(at('09:10'));
+      await service.tick(at('12:10'));
+
+      await service.tick(at('12:20'));
+
+      expect(history.publication('instagram')).toMatchObject({
+        status: 'published',
+        mediaId: null,
+        error:
+          'Published; 2 reels on the account could be it: confirm one in the ledger',
+      });
+      expect(ledger.record.mock.calls[0][1]).toMatchObject({
+        status: 'unknown',
+        containerId: 'container-1',
+        recovery: {
+          container: 'PUBLISHED',
+          candidates: [
+            expect.objectContaining({
+              mediaId: 'media-a',
+              captionMatches: true,
+            }),
+            expect.objectContaining({
+              mediaId: 'media-b',
+              captionMatches: true,
+            }),
+          ],
+        },
+      });
     });
 
     it('publishes the same container again when the unclear media_publish did nothing', async () => {

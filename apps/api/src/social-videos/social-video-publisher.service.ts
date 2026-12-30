@@ -1,10 +1,20 @@
 import { Injectable, Logger } from '@nestjs/common';
 import {
+  InstagramContentLedgerService,
+  LedgerPublication,
+} from '../instagram-posts/instagram-content-ledger.service';
+import { reelContent } from '../instagram-posts/instagram-content-lifecycle';
+import {
   InstagramApiError,
   InstagramGraphService,
   instagramErrorMessage,
   PublishResult,
 } from '../instagram-posts/instagram-graph.service';
+import {
+  MediaCandidate,
+  mediaCandidates,
+  uniqueMatch,
+} from '../instagram-posts/instagram-media-match';
 import { R2Service } from '../r2/r2.service';
 import { SocialVideoConfig } from './social-video-config';
 import {
@@ -22,7 +32,9 @@ import { retryDelayMinutes } from './social-video-rules';
  * library the video was given, a poll of its status until Instagram has
  * processed it, then media_publish, the only call that posts. A
  * publication whose media_publish gave no clear answer is reconciled from
- * the container's status before anything is tried again. A reel goes out
+ * the container's status before anything is tried again. A reel that is up
+ * gets its row in the ledger of what the API published, which says when it
+ * expires (instagram-content-ledger.service.ts). A reel goes out
  * without its track rather than not at all: when Instagram refuses the
  * track, and on the last try after failed ones. TikTok's are posted by an
  * admin (see SocialVideosService.confirm), so nothing happens to them here.
@@ -68,6 +80,7 @@ export class SocialVideoPublisherService {
     private readonly history: SocialVideoHistoryService,
     private readonly graph: InstagramGraphService,
     private readonly r2Service: R2Service,
+    private readonly ledger: InstagramContentLedgerService,
   ) {}
 
   /** Takes a publication one step further, if one is due. */
@@ -343,13 +356,21 @@ export class SocialVideoPublisherService {
           next_attempt_at: null,
         },
       );
-      return done
-        ? this.step(
-            publication,
-            'published',
-            result.permalink ?? result.mediaId,
-          )
-        : null;
+      if (!done) return null;
+      await this.ledger.record(ledgerReel(video, publication), {
+        status: 'published',
+        mediaId: result.mediaId,
+        permalink: result.permalink,
+        source: 'publish_response',
+        publishedAt: now,
+        accountId: result.accountId,
+        containerId: result.containerId ?? containerId,
+      });
+      return this.step(
+        publication,
+        'published',
+        result.permalink ?? result.mediaId,
+      );
     }
     if (result.status === 'unknown') {
       // The reel may be up: reconcile before anything is tried again.
@@ -425,7 +446,10 @@ export class SocialVideoPublisherService {
     return null;
   }
 
-  /* The container is published: find the reel for its link. */
+  /* The container is published: find the reel for its link. A reel counts
+   * as found only when exactly one reel on the account, posted since the
+   * attempt started, has its caption (instagram-media-match.ts); otherwise
+   * a person confirms it in the ledger. */
   private async markFound(
     publication: PublicationRecord,
     video: VideoRecord,
@@ -435,21 +459,69 @@ export class SocialVideoPublisherService {
     const since = new Date(
       Date.parse(publication.attemptStartedAt ?? publication.createdAt),
     );
-    const firstLine = (publication.caption ?? '').split('\n')[0];
-    const found = await this.graph
-      .findRecentVideo(since, firstLine)
-      .catch(() => null);
+    const candidates: MediaCandidate[] = await this.graph
+      .recentMedia()
+      .then((media) =>
+        mediaCandidates(media, {
+          format: 'reel',
+          caption: publication.caption,
+          since,
+          until: now,
+        }),
+      )
+      .catch(() => []);
+    const found = uniqueMatch(candidates);
     if (found) await this.checkAudio(video, found.mediaId);
+    const unfound =
+      candidates.length === 0
+        ? 'Published; the reel was not found on the account'
+        : candidates.length === 1
+          ? "Published; 1 reel on the account could be it, but its caption doesn't match: confirm it in the ledger"
+          : `Published; ${candidates.length} reels on the account could be it: confirm one in the ledger`;
     const done = await this.history.updatePublication(publication.id, [from], {
       status: 'published',
       media_id: found?.mediaId ?? null,
       permalink: found?.permalink ?? null,
       published_at: now.toISOString(),
-      error: found ? null : 'Published; the reel was not found on the account',
+      error: found ? null : unfound,
     });
-    return done
-      ? this.step({ ...publication, status: from }, 'published', 'reconciled')
-      : null;
+    if (!done) return null;
+    const recovery = {
+      container: 'PUBLISHED',
+      candidates: candidates.map((candidate) => ({
+        mediaId: candidate.mediaId,
+        permalink: candidate.permalink,
+        timestamp: candidate.timestamp,
+        captionMatches: candidate.captionMatches,
+      })),
+    };
+    await this.ledger.record(
+      ledgerReel(video, publication),
+      found
+        ? {
+            status: 'published',
+            mediaId: found.mediaId,
+            permalink: found.permalink,
+            source: 'recovered',
+            publishedAt: found.timestamp ? new Date(found.timestamp) : now,
+            containerId: publication.containerId ?? undefined,
+            recovery: {
+              ...recovery,
+              note: 'The container was published, and exactly one reel on the account matches it',
+            },
+          }
+        : {
+            status: 'unknown',
+            error: unfound,
+            containerId: publication.containerId ?? undefined,
+            recovery: { ...recovery, note: unfound },
+          },
+    );
+    return this.step(
+      { ...publication, status: from },
+      'published',
+      'reconciled',
+    );
   }
 
   private async recoverInterrupted(
@@ -608,6 +680,28 @@ function reelAudio(
   }
   if (attempt > 1 && attempt >= config.maxRetries) return null;
   return music.audioId;
+}
+
+/* What the ledger keeps of a reel: the night's reel expires the next
+ * morning, the week's and a group's the Monday after their week. */
+function ledgerReel(
+  video: VideoRecord,
+  publication: PublicationRecord,
+): LedgerPublication {
+  return {
+    content: reelContent(video.theme, video.videoDate),
+    runKey: `${video.videoKey}:instagram:${publication.attempts}`,
+    caption: publication.caption,
+    events: video.events.map((event) => ({
+      id: event.id,
+      title: event.title,
+      venueId: event.venueId,
+      venue: event.venue,
+      startsAt: event.startsAt,
+    })),
+    videoId: video.id,
+    startedAt: new Date(publication.attemptStartedAt ?? publication.createdAt),
+  };
 }
 
 function isAudioRefusal(error: unknown): boolean {

@@ -41,6 +41,10 @@ interface GraphBehaviour {
   renewal?: 'fail';
   /** The account's media list, for reconciling a reel. */
   recentMedia?: object[];
+  /** Posts by ID, as GET /<id> answers them; a missing one is refused. */
+  media?: Record<string, object>;
+  /** A carousel's items, for GET /<id>/children. */
+  children?: number;
   /** content_publishing_limit answers without its config. */
   quotaWithoutConfig?: boolean;
 }
@@ -109,6 +113,31 @@ function graphApi(behaviour: GraphBehaviour = {}): Call[] {
           return Promise.resolve({
             data: { data: behaviour.recentMedia ?? [] },
           });
+        }
+        if (call.path === '/1789' && call.params.fields === 'username') {
+          return Promise.resolve({ data: { username: 'tulum_app' } });
+        }
+        if (call.path.endsWith('/children')) {
+          return Promise.resolve({
+            data: {
+              data: Array.from({ length: behaviour.children ?? 0 }, (_, i) => ({
+                id: `child-${i}`,
+              })),
+            },
+          });
+        }
+        if (call.params.fields?.endsWith(',username')) {
+          const item = behaviour.media?.[call.path.slice(1)];
+          return item
+            ? Promise.resolve({ data: item })
+            : Promise.reject(
+                graphError(
+                  400,
+                  'Object does not exist, cannot be loaded due to missing permissions',
+                  100,
+                  33,
+                ),
+              );
         }
         if (call.params.fields === 'permalink') {
           return Promise.resolve({
@@ -279,6 +308,8 @@ describe('InstagramGraphService', () => {
         status: 'published',
         mediaId: 'media-1',
         permalink: 'https://www.instagram.com/p/abc/',
+        accountId: '1789',
+        containerId: 'carousel',
       });
 
       expect(calls.map((call) => `${call.method} ${call.path}`)).toEqual([
@@ -415,13 +446,21 @@ describe('InstagramGraphService', () => {
       ).resolves.toEqual({
         status: 'failed',
         error: 'Too many posts [9/2207042]',
+        accountId: '1789',
+        containerId: 'carousel',
       });
       jest.restoreAllMocks();
 
+      // The container tells later whether the post went out.
       graphApi({ publish: 'timeout' });
       await expect(
         serviceWith().service.publishCarousel(SLIDES, 'caption'),
-      ).resolves.toEqual({ status: 'unknown', error: 'ECONNABORTED' });
+      ).resolves.toEqual({
+        status: 'unknown',
+        error: 'ECONNABORTED',
+        accountId: '1789',
+        containerId: 'carousel',
+      });
       jest.restoreAllMocks();
 
       graphApi({ publish: 'server-error' });
@@ -470,6 +509,8 @@ describe('InstagramGraphService', () => {
         status: 'published',
         mediaId: 'media-1',
         permalink: 'https://www.instagram.com/p/abc/',
+        accountId: '1789',
+        containerId: 'story',
       });
 
       expect(calls.map((call) => `${call.method} ${call.path}`)).toEqual([
@@ -517,6 +558,8 @@ describe('InstagramGraphService', () => {
       await expect(serviceWith().service.publishStory(STORY)).resolves.toEqual({
         status: 'unknown',
         error: 'ECONNABORTED',
+        accountId: '1789',
+        containerId: 'story',
       });
     });
   });
@@ -702,6 +745,8 @@ describe('InstagramGraphService', () => {
         status: 'published',
         mediaId: 'media-1',
         permalink: 'https://www.instagram.com/p/abc/',
+        accountId: '1789',
+        containerId: 'reel-container',
       });
       const publishes = calls.filter((call) =>
         call.path.endsWith('/media_publish'),
@@ -718,47 +763,81 @@ describe('InstagramGraphService', () => {
       ).resolves.toMatchObject({ status: 'unknown' });
     });
 
-    it('finds the reel a media_publish without an answer posted', async () => {
-      graphApi({
+    it("lists the account's newest posts, as the recovery reads them", async () => {
+      const calls = graphApi({
         recentMedia: [
-          {
-            id: 'older',
-            media_type: 'VIDEO',
-            timestamp: '2026-12-05T08:00:00+0000',
-            caption: REEL.caption,
-          },
-          {
-            id: 'carousel',
-            media_type: 'CAROUSEL_ALBUM',
-            timestamp: '2026-12-05T11:03:00+0000',
-          },
           {
             id: 'reel-1',
             media_type: 'VIDEO',
+            media_product_type: 'REELS',
             timestamp: '2026-12-05T11:02:00+0000',
             permalink: 'https://www.instagram.com/reel/xyz/',
             caption: REEL.caption,
           },
+          { id: 42, media_type: 'CAROUSEL_ALBUM' },
+          { media_type: 'IMAGE' },
         ],
       });
 
-      await expect(
-        serviceWith().service.findRecentVideo(
-          new Date('2026-12-05T11:00:00Z'),
-          'SAVE THIS FOR LATER 📌',
-        ),
-      ).resolves.toEqual({
-        mediaId: 'reel-1',
-        permalink: 'https://www.instagram.com/reel/xyz/',
+      await expect(serviceWith().service.recentMedia()).resolves.toEqual([
+        {
+          mediaId: 'reel-1',
+          timestamp: '2026-12-05T11:02:00+0000',
+          permalink: 'https://www.instagram.com/reel/xyz/',
+          mediaType: 'VIDEO',
+          mediaProductType: 'REELS',
+          caption: REEL.caption,
+        },
+        // A caption the token can't read stays undefined.
+        {
+          mediaId: '42',
+          timestamp: null,
+          permalink: null,
+          mediaType: 'CAROUSEL_ALBUM',
+          mediaProductType: null,
+        },
+      ]);
+      const list = calls.find((call) => call.path === '/1789/media');
+      expect(list?.method).toBe('get');
+      expect(list?.params).toMatchObject({
+        fields: 'id,timestamp,permalink,media_type,media_product_type,caption',
+        limit: '25',
       });
     });
 
-    it('finds nothing when no video was posted since the attempt', async () => {
-      graphApi({ recentMedia: [] });
+    it("counts a carousel's items, and reads a post with its account's username", async () => {
+      graphApi({
+        children: 10,
+        media: {
+          'media-9': {
+            id: 'media-9',
+            media_type: 'CAROUSEL_ALBUM',
+            media_product_type: 'FEED',
+            timestamp: '2026-12-28T17:19:30+0000',
+            username: 'tulum_app',
+          },
+        },
+      });
+      const { service } = serviceWith();
+
+      await expect(service.childCount('media-9')).resolves.toBe(10);
+      await expect(service.mediaDetails('media-9')).resolves.toMatchObject({
+        mediaId: 'media-9',
+        mediaType: 'CAROUSEL_ALBUM',
+        username: 'tulum_app',
+      });
+      await expect(service.accountProfile()).resolves.toEqual({
+        id: '1789',
+        username: 'tulum_app',
+      });
+    });
+
+    it("refuses a post the token can't read: it isn't the account's", async () => {
+      graphApi({ media: {} });
 
       await expect(
-        serviceWith().service.findRecentVideo(new Date(), 'x'),
-      ).resolves.toBeNull();
+        serviceWith().service.mediaDetails('someone-elses'),
+      ).rejects.toMatchObject({ refused: true, code: 100 });
     });
 
     it('refuses without a token, and says so without sending anything', async () => {

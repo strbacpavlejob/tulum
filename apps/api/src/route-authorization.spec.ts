@@ -34,6 +34,9 @@ import { EventsCrudService } from './events/events-crud.service';
 import { EventsFeedService } from './events/events-feed.service';
 import { EventsController } from './events/events.controller';
 import { InstagramScraperController } from './instagram/instagram-scraper.controller';
+import { InstagramContentController } from './instagram-posts/instagram-content.controller';
+import { InstagramContentLedgerService } from './instagram-posts/instagram-content-ledger.service';
+import { InstagramContentRecoveryService } from './instagram-posts/instagram-content-recovery.service';
 import { InstagramPostsController } from './instagram-posts/instagram-posts.controller';
 import { InstagramPostsService } from './instagram-posts/instagram-posts.service';
 import { InstagramStoriesController } from './instagram-posts/instagram-stories.controller';
@@ -199,6 +202,11 @@ const instagramStoriesService = {
   publishNewYearStories: resolved({}),
 };
 const instagramNewYearService = { overview: resolved({}) };
+const instagramContentLedgerService = { list: resolved([]) };
+const instagramContentRecoveryService = {
+  confirmMedia: resolved({}),
+  markNotPublished: resolved({}),
+};
 
 const socialVideosService = {
   plan: resolved({}),
@@ -255,6 +263,7 @@ describe('Route authorization (BUG-004)', () => {
         InstagramPostsController,
         InstagramStoriesController,
         InstagramNewYearController,
+        InstagramContentController,
         SocialVideosController,
         StickerScansController,
       ],
@@ -293,6 +302,14 @@ describe('Route authorization (BUG-004)', () => {
         { provide: InstagramPostsService, useValue: instagramPostsService },
         { provide: InstagramStoriesService, useValue: instagramStoriesService },
         { provide: InstagramNewYearService, useValue: instagramNewYearService },
+        {
+          provide: InstagramContentLedgerService,
+          useValue: instagramContentLedgerService,
+        },
+        {
+          provide: InstagramContentRecoveryService,
+          useValue: instagramContentRecoveryService,
+        },
         { provide: SocialVideosService, useValue: socialVideosService },
         { provide: StickerScansService, useValue: stickerScansService },
       ],
@@ -727,6 +744,12 @@ describe('Route authorization (BUG-004)', () => {
       ['post', '/instagram-stories/publish?dryRun=true'],
       ['get', '/instagram-new-year/plan'],
       ['post', '/instagram-new-year/publish?format=post&dryRun=true'],
+      ['get', '/instagram-content/posts?status=unknown'],
+      [
+        'post',
+        `/instagram-content/posts/${EVENT_ID}/media?mediaId=18121314686157336`,
+      ],
+      ['post', `/instagram-content/posts/${EVENT_ID}/not-published`],
       // Reels and TikTok videos
       ['get', '/social-videos/plan'],
       ['get', '/social-videos'],

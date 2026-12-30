@@ -10,6 +10,11 @@ import * as downloads from '../common/download-picture';
 import { R2Service } from '../r2/r2.service';
 import { RedisService } from '../redis/redis.service';
 import {
+  InstagramContentLedgerService,
+  LedgerEntry,
+  LedgerPublication,
+} from './instagram-content-ledger.service';
+import {
   CarouselSlide,
   InstagramGraphService,
   PublishResult,
@@ -93,6 +98,8 @@ function setup({
   quota = FREE_QUOTA,
   /** The New Year campaign's showings so far. */
   shownBefore = [] as NewYearShowing[],
+  /** The content ledger can't take a row (its migration isn't applied). */
+  ledgerDown = false,
 } = {}) {
   const store = new Map<string, unknown>();
   const redis = {
@@ -215,6 +222,20 @@ function setup({
     log: jest.fn(),
   };
 
+  // The ledger of what the API published: rows begun, and their answers.
+  const contentLedger = {
+    begin: jest.fn((publication: LedgerPublication) =>
+      Promise.resolve<LedgerEntry | null>(
+        ledgerDown
+          ? null
+          : { id: 'ledger-1', lifecycle: publication.content.lifecycle },
+      ),
+    ),
+    settle: jest.fn<
+      (entry: LedgerEntry | null, result: PublishResult) => Promise<void>
+    >(() => Promise.resolve()),
+  };
+
   const service = new InstagramPostsService(
     data as unknown as InstagramPostsDataService,
     graph as unknown as InstagramGraphService,
@@ -222,9 +243,11 @@ function setup({
     redis as unknown as RedisService,
     history as unknown as PublicationHistoryService,
     newYear as unknown as InstagramNewYearService,
+    contentLedger as unknown as InstagramContentLedgerService,
   );
   return {
     service,
+    contentLedger,
     data,
     graph,
     r2,
@@ -710,6 +733,115 @@ describe('InstagramPostsService', () => {
     });
   });
 
+  describe('the ledger of what the API published', () => {
+    it("records the week's post before it goes out, and settles it with Instagram's answer", async () => {
+      const { service, graph, contentLedger } = setup();
+
+      const run = await service.publish('week', { now: MONDAY });
+
+      expect(contentLedger.begin).toHaveBeenCalledTimes(1);
+      const [publication] = contentLedger.begin.mock.calls[0];
+      expect(publication).toEqual({
+        content: {
+          contentType: 'weekly_post',
+          kind: 'week',
+          campaignId: null,
+          mediaFormat: 'carousel',
+          lifecycle: 'weekly',
+          // The Monday after the week, at 06:00 in Belgrade.
+          expiresAt: new Date('2026-12-07T05:00:00Z'),
+          contentDate: '2026-11-30',
+        },
+        runKey: expect.stringMatching(/^feed:2026-11-30:week:[a-z0-9]+$/),
+        caption: run.caption,
+        events: WEEK.map((event) =>
+          expect.objectContaining({
+            id: event.id,
+            title: event.title,
+            venue: event.venueName,
+          }),
+        ),
+        // The cover, four events, the list and the closing slide.
+        itemCount: 7,
+        startedAt: MONDAY,
+      });
+      expect(contentLedger.begin.mock.invocationCallOrder[0]).toBeLessThan(
+        graph.publishCarousel.mock.invocationCallOrder[0],
+      );
+      expect(contentLedger.settle).toHaveBeenCalledWith(
+        { id: 'ledger-1', lifecycle: 'weekly' },
+        PUBLISHED,
+      );
+    });
+
+    it("keeps a group's post until the Monday after its week", async () => {
+      const { service, contentLedger } = setup({
+        events: WEEK.map((e) => ({
+          ...e,
+          group: 'bars' as const,
+          startsAt: '2026-12-05T21:00:00Z',
+        })),
+      });
+
+      await service.publish('bars', { now: SATURDAY });
+
+      expect(contentLedger.begin.mock.calls[0][0].content).toMatchObject({
+        contentType: 'weekly_post',
+        kind: 'bars',
+        lifecycle: 'weekly',
+        expiresAt: new Date('2026-12-07T05:00:00Z'),
+        contentDate: '2026-12-05',
+      });
+    });
+
+    it('settles a failed post and one that may have gone out as Instagram answered', async () => {
+      const failed: PublishResult = {
+        status: 'failed',
+        error: 'Container is ERROR',
+      };
+      const unclear: PublishResult = {
+        status: 'unknown',
+        error: 'ECONNABORTED',
+        containerId: 'carousel',
+      };
+      const { service, contentLedger } = setup({
+        publishResults: [failed, unclear],
+      });
+
+      await service.publish('week', { now: MONDAY });
+      await service.publish('week', { now: MONDAY });
+
+      expect(
+        contentLedger.settle.mock.calls.map(([, result]) => result),
+      ).toEqual([failed, unclear]);
+    });
+
+    it("posts as before when the ledger can't take the post", async () => {
+      const { service, graph, contentLedger } = setup({ ledgerDown: true });
+
+      await expect(
+        service.publish('week', { now: MONDAY }),
+      ).resolves.toMatchObject({ outcome: 'published', mediaId: 'media-1' });
+      expect(graph.publishCarousel).toHaveBeenCalledTimes(1);
+      expect(contentLedger.settle).toHaveBeenCalledWith(null, PUBLISHED);
+    });
+
+    it("records nothing for a dry run, or a post that doesn't go out", async () => {
+      const preview = setup({ instagramConfigured: false });
+      await preview.service.publish('week', { dryRun: true, now: MONDAY });
+      expect(preview.contentLedger.begin).not.toHaveBeenCalled();
+
+      const tooFew = setup({ events: WEEK.slice(0, 2) });
+      await tooFew.service.publish('week', { now: MONDAY });
+      expect(tooFew.contentLedger.begin).not.toHaveBeenCalled();
+
+      const twice = setup();
+      await twice.service.publish('week', { now: MONDAY });
+      await twice.service.publish('week', { now: MONDAY });
+      expect(twice.contentLedger.begin).toHaveBeenCalledTimes(1);
+    });
+  });
+
   describe('the New Year campaign', () => {
     // Thursday 3 December, 20:00 in Belgrade: the campaign's first carousel.
     const FIRST = new Date('2026-12-03T19:00:00Z');
@@ -842,6 +974,29 @@ describe('InstagramPostsService', () => {
       expect(graph.publishCarousel).toHaveBeenCalledTimes(1);
       // The lock it shares with the stories is let go.
       expect(redis.store.has('instagram-stories:lock')).toBe(false);
+    });
+
+    it('records its carousels as seasonal, until 06:00 the day after New Year’s Day', async () => {
+      const { service, contentLedger } = setup({ events: newYearEvents(20) });
+
+      await service.publishDueNewYearPost(FIRST);
+
+      expect(contentLedger.begin.mock.calls[0][0]).toMatchObject({
+        content: {
+          contentType: 'campaign_post',
+          kind: 'new-year',
+          campaignId: 'new-year-2026',
+          mediaFormat: 'carousel',
+          lifecycle: 'seasonal',
+          expiresAt: new Date('2027-01-02T05:00:00Z'),
+          contentDate: '2026-12-03',
+        },
+        runKey: expect.stringMatching(/^feed:new-year:2026-12-03T20:00:/),
+      });
+      expect(contentLedger.settle).toHaveBeenCalledWith(
+        { id: 'ledger-1', lifecycle: 'seasonal' },
+        PUBLISHED,
+      );
     });
 
     it('keeps events the history has, and records only their first showing there', async () => {

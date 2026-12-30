@@ -23,6 +23,7 @@ build, test and ship it. App READMEs only point here.
 | [images-and-storage.md](images-and-storage.md) | Picture sizes, the upload path and Cloudflare R2                     |
 | [moderation-runbook.md](moderation-runbook.md) | Handling guest reports before and during an event                    |
 | [instagram-posts.md](instagram-posts.md) | The weekly Instagram carousels, the daily Stories, the New Year campaign, the publishing history they share, and their setup |
+| [instagram-content-lifecycle.md](instagram-content-lifecycle.md) | What becomes of everything the API publishes on Instagram: lifecycles and expiries, the ledger, unclear publications, the posts from before the ledger, and deleting through Meta's API |
 | [social-videos.md](social-videos.md) | The daily Reels (published with Instagram's music) and the TikTok videos made on the dashboard: Remotion rendering, music, capybaras, publishing, cleanup and settings |
 
 Tool-specific instructions live next to the tools: [loadtest/README.md](../loadtest/README.md)

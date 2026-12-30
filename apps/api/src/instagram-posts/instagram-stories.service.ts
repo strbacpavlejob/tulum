@@ -2,6 +2,17 @@ import { Injectable, Logger } from '@nestjs/common';
 import { downloadPicture } from '../common/download-picture';
 import { R2Service } from '../r2/r2.service';
 import { RedisService } from '../redis/redis.service';
+import { calendarDateInZone } from '../scrape/shared/scraper.helpers';
+import {
+  InstagramContentLedgerService,
+  LedgerEntry,
+  ledgerEvent,
+} from './instagram-content-ledger.service';
+import {
+  ContentSpec,
+  newYearContent,
+  storyContent,
+} from './instagram-content-lifecycle';
 import {
   InstagramGraphService,
   PublishResult,
@@ -32,6 +43,7 @@ import {
   byStart,
   EventGroup,
   EventWindow,
+  POST_TIME_ZONE,
   PostEvent,
   venueTagsEnabled,
   withoutPromoted,
@@ -208,6 +220,8 @@ interface StoryRunSpec {
   /** The run's key in the history and folder in R2, before its id. */
   runKey: string;
   folder: string;
+  /** What its stories are in the ledger: ephemeral. */
+  content: ContentSpec;
   window: EventWindow;
   /** Events it leaves out: the New Year campaign's, for the daily stories. */
   reserved: EventWindow | null;
@@ -272,6 +286,7 @@ export class InstagramStoriesService {
     private readonly r2Service: R2Service,
     private readonly redisService: RedisService,
     private readonly newYear: InstagramNewYearService,
+    private readonly ledger: InstagramContentLedgerService,
   ) {}
 
   /**
@@ -477,6 +492,7 @@ export class InstagramStoriesService {
       slot,
       runKey: `story:${slot}`,
       folder: slot.replace(':', ''),
+      content: storyContent(calendarDateInZone(now, POST_TIME_ZONE)),
       window: storyWindow(now, windowHours()),
       reserved: newYearReservation(now, newYearSchedules()),
       count: () => storyCount(eventRange(), this.random),
@@ -498,6 +514,11 @@ export class InstagramStoriesService {
       slot: `new-year:${key}`,
       runKey: `story:new-year:${key}`,
       folder: `new-year-${key.replace(':', '')}`,
+      content: newYearContent(
+        'story',
+        campaign,
+        calendarDateInZone(now, POST_TIME_ZONE),
+      ),
       window: newYearStoryWindow(now, campaign),
       reserved: null,
       count: () => events,
@@ -888,6 +909,7 @@ export class InstagramStoriesService {
       }
 
       let result: PublishResult;
+      let entry: LedgerEntry | null = null;
       try {
         const jpeg = await renderStory(
           { event, picture, day: story.day },
@@ -904,6 +926,15 @@ export class InstagramStoriesService {
           story.imageUrl = imageUrl;
           continue;
         }
+        // The ledger has the story before it goes out; without the ledger,
+        // it goes out unrecorded, as before.
+        entry = await this.ledger.begin({
+          content: spec.content,
+          runKey,
+          caption: null,
+          events: [ledgerEvent(event)],
+          startedAt: now,
+        });
         result = await this.graph.publishStory({
           imageUrl,
           mentions: venueTagsEnabled(process.env.INSTAGRAM_VENUE_TAGS)
@@ -916,6 +947,7 @@ export class InstagramStoriesService {
       } catch (error) {
         result = { status: 'failed', error: message(error) };
       }
+      await this.ledger.settle(entry, result);
 
       story.status = result.status;
       if (result.status === 'published') {
