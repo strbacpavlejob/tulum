@@ -212,9 +212,13 @@ expired posts down is off until `INSTAGRAM_CLEANUP_ENABLED=true`, and then
 only lists them for a person until `INSTAGRAM_CLEANUP_METHOD=api` (with
 `INSTAGRAM_DELETE_ACCESS_TOKEN`, a Facebook Login user token; optional
 `INSTAGRAM_CLEANUP_INTERVAL_MINUTES`, `_MAX_PER_RUN`, `_MAX_ATTEMPTS`).
+Venue features (one evergreen post per venue, three a week by default,
+`INSTAGRAM_VENUE_FEATURES_SCHEDULE`, `off` to stop) need the ledger's
+migration and go out only then; apply the followers' migration and data
+fix first for the most-followed venues to come first.
 `INSTAGRAM_ENABLED=false` stops every scheduled Instagram job at once:
-posts, stories, the New Year campaign, reels and the cleanup; the admin
-routes still work
+posts, stories, the New Year campaign, reels, venue features and the
+cleanup; the admin routes still work
 ([instagram-content-lifecycle.md](instagram-content-lifecycle.md)).
 
 Instagram warned the account for automated behaviour on 14 December 2026,

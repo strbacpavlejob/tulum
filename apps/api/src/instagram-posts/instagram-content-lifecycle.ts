@@ -34,7 +34,9 @@ export type ContentType =
   | 'story'
   /** A seasonal campaign's story. */
   | 'campaign_story'
-  | 'reel';
+  | 'reel'
+  /** One venue, its picture and address: stays up for good. */
+  | 'venue_feature';
 
 /** How the content is shaped on Instagram. */
 export type MediaFormat = 'carousel' | 'image' | 'story' | 'reel';
@@ -207,6 +209,19 @@ export function newYearContent(
         expiresAt: null,
         contentDate: date,
       };
+}
+
+/** A venue feature, made on `date`: it stays up for good. */
+export function venueFeatureContent(date: string): ContentSpec {
+  return {
+    contentType: 'venue_feature',
+    kind: null,
+    campaignId: null,
+    mediaFormat: 'image',
+    lifecycle: 'evergreen',
+    expiresAt: null,
+    contentDate: date,
+  };
 }
 
 /** A daily story, made on `date`: Instagram removes it after 24 hours. */

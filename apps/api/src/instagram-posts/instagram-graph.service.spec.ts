@@ -496,6 +496,33 @@ describe('InstagramGraphService', () => {
     });
   });
 
+  describe('publishImage', () => {
+    it('makes one container with the caption and alt text, then publishes it', async () => {
+      const calls = graphApi();
+      const { service } = serviceWith();
+
+      await expect(
+        service.publishImage(
+          'https://img.tulum-app.com/instagram-venue-features/x/01.jpg',
+          '📍 Meet KPTM',
+          'A place to know: KPTM',
+        ),
+      ).resolves.toMatchObject({ status: 'published', mediaId: 'media-1' });
+
+      const containers = calls.filter((call) => call.path === '/1789/media');
+      expect(containers).toHaveLength(1);
+      expect(containers[0].params).toMatchObject({
+        image_url:
+          'https://img.tulum-app.com/instagram-venue-features/x/01.jpg',
+        caption: '📍 Meet KPTM',
+        alt_text: 'A place to know: KPTM',
+      });
+      expect(
+        calls.filter((call) => call.path.endsWith('/media_publish')),
+      ).toHaveLength(1);
+    });
+  });
+
   describe('publishStory', () => {
     const STORY: StoryImage = {
       imageUrl: 'https://img.tulum-app.com/instagram-stories/x/01.jpg',
