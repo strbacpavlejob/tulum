@@ -1,8 +1,9 @@
 #!/usr/bin/env bash
 # Runs the SQL tests in this folder, each on a fresh database in a throwaway
 # Postgres container: schema.sql (the tables the functions read), then the
-# migrations the test names on its "-- migrations:" line, in that order, then
-# the test itself, whose ASSERTs stop it at the first failure. Needs Docker;
+# migrations the test names on its "-- migrations:" line, in that order
+# (a "test-fixtures:<name>" there runs fixtures/<name>.sql at that point, for
+# rows a later migration changes), then the test itself, whose ASSERTs stop it at the first failure. Needs Docker;
 # the container is removed when the run ends. Nothing reaches Supabase.
 #
 #   pnpm --filter tulum-api test:sql        every *.test.sql
@@ -40,7 +41,10 @@ for test in "$here"/${1:-*}.test.sql; do
   psql -c "CREATE DATABASE $db"
   psql -d "$db" < "$here/schema.sql"
   for migration in $(sed -n 's/^-- migrations: //p' "$test"); do
-    psql -d "$db" < "$migrations/$migration"
+    case "$migration" in
+      test-fixtures:*) psql -d "$db" < "$here/fixtures/${migration#test-fixtures:}.sql" ;;
+      *) psql -d "$db" < "$migrations/$migration" ;;
+    esac
   done
   if psql -d "$db" < "$test"; then
     echo "PASS $name"

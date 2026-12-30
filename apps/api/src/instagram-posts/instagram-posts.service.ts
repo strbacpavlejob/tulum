@@ -80,6 +80,15 @@ import {
 } from './instagram-slides';
 import { retryAt } from './instagram-story-rules';
 import {
+  belowVenueLimit,
+  postChannel,
+  promotedIn,
+  venuePromotionCounts,
+  venueWeeklyLimit,
+  WeekPromotion,
+} from './instagram-promotion-rules';
+import {
+  ClaimChannel,
   PublicationHistoryMissingError,
   PublicationHistoryService,
 } from './publication-history.service';
@@ -238,6 +247,10 @@ interface CarouselPost {
   recordKey: string;
   /** Its runs' key in the history and folder in R2, before a run's id. */
   runKey: string;
+  /** Where its events count as promoted (instagram-promotion-rules.ts). */
+  channel: ClaimChannel;
+  /** Whether it leaves out venues at their weekly limit: the groups' posts. */
+  venueLimit: boolean;
   folder: string;
   /** What it is in the ledger: its lifecycle and expiry. */
   content: ContentSpec;
@@ -350,15 +363,7 @@ export class InstagramPostsService {
     const schedule = this.schedule();
     const planned = kind ?? schedule.byWeekday.get(window.weekday) ?? null;
     const post = planned ? this.weeklyPost(planned, now) : null;
-    const selection = post
-      ? post.pick(
-          await this.candidates(
-            post.window,
-            post.reserved,
-            Boolean(post.newYear),
-          ),
-        )
-      : null;
+    const selection = post ? post.pick(await this.candidates(post, now)) : null;
 
     return {
       date: window.date,
@@ -509,7 +514,7 @@ export class InstagramPostsService {
     try {
       const promotions = await this.newYear.promotions(newYearCampaign(now));
       const post = this.newYearPost(now, slot ?? next, promotions, schedule);
-      const candidates = await this.candidates(post.window, null, true);
+      const candidates = await this.candidates(post, now);
       const selection = post.pick(candidates);
       return {
         ...plan,
@@ -540,6 +545,9 @@ export class InstagramPostsService {
       name: `${kind} post for ${window.date}`,
       recordKey: `${RECORD_KEY_PREFIX}:${window.date}:${kind}`,
       runKey: `feed:${window.date}:${kind}`,
+      channel: postChannel(kind),
+      // Monday's overview shows the whole week and doesn't count.
+      venueLimit: postChannel(kind) === 'feed',
       folder: `${window.date}-${kind}`,
       content: weeklyPostContent(kind, window.date),
       window,
@@ -604,6 +612,9 @@ export class InstagramPostsService {
       name: `New Year post for ${slot?.key ?? date}`,
       recordKey: `${RECORD_KEY_PREFIX}:${slot?.key ?? date}:new-year`,
       runKey: `feed:new-year:${name}`,
+      // The campaign keeps its own rules (instagram-new-year-rules.ts).
+      channel: 'feed',
+      venueLimit: false,
       folder: `new-year-${name.replace(':', '')}`,
       content: newYearContent('carousel', campaign, date),
       window,
@@ -737,7 +748,7 @@ export class InstagramPostsService {
       }
     }
 
-    let { picked, selection } = await this.pickWithPictures(post);
+    let { picked, selection } = await this.pickWithPictures(post, now);
     run.events = picked.map(({ event }) => plannedEvent(event));
     if (post.newYear) {
       Object.assign(run, {
@@ -811,7 +822,9 @@ export class InstagramPostsService {
     try {
       historyClaim = await this.claimEvents(
         picked.map(({ event }) => event.id),
+        post.channel,
         runKey,
+        now,
       );
     } catch (error) {
       // Without the claim, a story could show the same events meanwhile.
@@ -906,10 +919,12 @@ export class InstagramPostsService {
    * table, which the posts can do without. */
   private async claimEvents(
     eventIds: string[],
+    channel: ClaimChannel,
     runKey: string,
+    now: Date,
   ): Promise<HistoryClaim | null> {
     try {
-      const claimed = await this.history.claim(eventIds, 'feed', runKey);
+      const claimed = await this.history.claim(eventIds, channel, runKey, now);
       return { runKey, eventIds: eventIds.filter((id) => claimed.has(id)) };
     } catch (error) {
       if (error instanceof PublicationHistoryMissingError) return null;
@@ -995,24 +1010,34 @@ export class InstagramPostsService {
     return { ...run, outcome: 'failed', error: result.error };
   }
 
-  /* The window's events with a picture stored in R2, less the reserved
-   * ones and, unless the post may show events again, those a story or an
-   * earlier post promoted. */
+  /* The post's window's events with a picture stored in R2, less the
+   * reserved ones and, unless the post may show events again (the
+   * campaign's), those its channel promoted and those at venues at their
+   * weekly limit. */
   private async candidates(
-    window: EventWindow,
-    reserved: EventWindow | null,
-    keepPromoted: boolean,
+    post: CarouselPost,
+    now: Date,
   ): Promise<PostEvent[]> {
-    const [events, promoted] = await Promise.all([
+    const { window, reserved } = post;
+    const keepPromoted = Boolean(post.newYear);
+    const [events, promoted, week] = await Promise.all([
       this.data.fetchEvents(window.from, window.until),
       keepPromoted ? Promise.resolve([]) : this.promoted(window),
+      post.venueLimit ? this.weekPromotions(now) : Promise.resolve([]),
     ]);
-    return withoutPromoted(
+    const eligible = withoutPromoted(
       withoutReserved(events, reserved).filter(
         (event) => this.r2Service.extractKeyFromUrl(event.pictureUrl) !== null,
       ),
-      promoted,
+      promotedIn(promoted, post.channel),
     );
+    return post.venueLimit
+      ? belowVenueLimit(
+          eligible,
+          venuePromotionCounts(week),
+          venueWeeklyLimit(process.env.INSTAGRAM_VENUE_WEEKLY_LIMIT),
+        )
+      : eligible;
   }
 
   /* The window's promoted events. Until the history's migration is applied
@@ -1027,16 +1052,23 @@ export class InstagramPostsService {
     }
   }
 
+  /* The week's promotions, for the venue limit; none without the history. */
+  private async weekPromotions(now: Date): Promise<WeekPromotion[]> {
+    try {
+      return await this.history.weekPromotions(now);
+    } catch (error) {
+      if (!(error instanceof PublicationHistoryMissingError)) throw error;
+      return [];
+    }
+  }
+
   /* The post's events with their pictures. An event whose picture won't
    * download is swapped for the next pick. */
   private async pickWithPictures(
     post: CarouselPost,
+    now: Date,
   ): Promise<{ picked: EventWithPicture[]; selection: PostSelection }> {
-    let candidates = await this.candidates(
-      post.window,
-      post.reserved,
-      Boolean(post.newYear),
-    );
+    let candidates = await this.candidates(post, now);
     for (let round = 1; ; round++) {
       const selection = post.pick(candidates);
       const downloads = await Promise.all(

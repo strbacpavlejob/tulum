@@ -34,9 +34,10 @@ import { InstagramPostsService, PostRecord } from './instagram-posts.service';
 import { PublishingQuota } from './instagram-publishing-budget';
 import * as slides from './instagram-slides';
 import { COPY } from './instagram-copy';
+import { WeekPromotion } from './instagram-promotion-rules';
 import {
+  ClaimChannel,
   Publication,
-  PublicationFormat,
   PublicationHistoryMissingError,
   PublicationHistoryService,
 } from './publication-history.service';
@@ -91,6 +92,8 @@ function setup({
   missingPictures = [] as string[],
   redisDown = false,
   promoted = [] as Publication[],
+  /** The week's promotions, for the venue limit. */
+  weekPromotions = [] as WeekPromotion[],
   /** Events a story claims between the post's pick and its claim. */
   takenByStories = [] as string[],
   history: historyState = 'ok',
@@ -174,9 +177,12 @@ function setup({
     promotedEvents: jest.fn(() =>
       historyState === 'missing' ? failure() : Promise.resolve(promoted),
     ),
+    weekPromotions: jest.fn(() =>
+      historyState === 'missing' ? failure() : Promise.resolve(weekPromotions),
+    ),
     claim: jest.fn(
-      (ids: readonly string[], format: PublicationFormat, runKey: string) => {
-        void format;
+      (ids: readonly string[], channel: ClaimChannel, runKey: string) => {
+        void channel;
         void runKey;
         return historyState === 'ok'
           ? Promise.resolve(
@@ -265,6 +271,7 @@ function promotedEvent(eventId: string, title: string): Publication {
     title,
     venueId: `venue-${eventId}`,
     format: 'story',
+    channel: 'story',
     status: 'published',
     runKey: 'story:2026-11-30T10:00:abc',
     createdAt: '2026-11-30T09:01:00Z',
@@ -627,12 +634,15 @@ describe('InstagramPostsService', () => {
     expect(uploads).toHaveLength(0);
   });
   describe('the history it shares with the Stories', () => {
-    it('leaves out events a story or an earlier post promoted, and their titles', async () => {
+    it('leaves out events its channel promoted, and their titles, but not those of a story', async () => {
       const { service } = setup({
         events: [...WEEK, event({ id: 'bar-2', title: 'Event gig' })],
         promoted: [
-          promotedEvent('club', 'Event club'),
-          promotedEvent('elsewhere', 'Event gig'),
+          { ...promotedEvent('club', 'Event club'), channel: 'overview' },
+          // From before the channels: out of every channel.
+          { ...promotedEvent('elsewhere', 'Event gig'), channel: null },
+          // A story's event can still be in the week's post.
+          promotedEvent('dinner', 'Event dinner'),
         ],
       });
 
@@ -646,9 +656,10 @@ describe('InstagramPostsService', () => {
 
       await service.publish('week', { now: MONDAY });
 
-      const [ids, format, runKey] = history.claim.mock.calls[0];
+      const [ids, channel, runKey] = history.claim.mock.calls[0];
       expect(ids).toEqual(['bar', 'gig', 'dinner', 'club']);
-      expect(format).toBe('feed');
+      // Monday's post is the week's overview.
+      expect(channel).toBe('overview');
       expect(runKey).toMatch(/^feed:2026-11-30:week:[a-z0-9]+$/);
       expect(history.markPublished).toHaveBeenCalledWith(ids, runKey, {
         mediaId: 'media-1',
@@ -674,6 +685,78 @@ describe('InstagramPostsService', () => {
         'ECONNABORTED',
       );
       expect(unknown.history.release).not.toHaveBeenCalled();
+    });
+
+    describe('the weekly venue limit', () => {
+      afterEach(() => {
+        delete process.env.INSTAGRAM_VENUE_WEEKLY_LIMIT;
+      });
+
+      const atLimit = (venueId: string, count: number): WeekPromotion[] =>
+        Array.from({ length: count }, (_, i) => ({
+          venueId,
+          channel: i % 2 ? 'feed' : 'story',
+          runKey: `story:2026-11-30T17:00:${i}`,
+        }));
+
+      it("leaves a group's post without the venues promoted three times this week", async () => {
+        const { service } = setup({
+          events: [
+            ...WEEK.map((e) => ({ ...e, group: 'bars' as const })),
+            event({ id: 'bar-2' }),
+          ],
+          weekPromotions: [
+            ...atLimit('venue-bar', 3),
+            ...atLimit('venue-gig', 2),
+          ],
+        });
+
+        const plan = await service.plan('bars', MONDAY);
+
+        expect(plan.events.map((e) => e.id)).not.toContain('bar');
+        expect(plan.events.map((e) => e.id)).toContain('gig');
+      });
+
+      it('counts neither the overview nor the New Year campaign, and follows INSTAGRAM_VENUE_WEEKLY_LIMIT', async () => {
+        const weekPromotions: WeekPromotion[] = [
+          {
+            venueId: 'venue-bar',
+            channel: 'overview',
+            runKey: 'feed:x:week:1',
+          },
+          {
+            venueId: 'venue-bar',
+            channel: 'feed',
+            runKey: 'feed:new-year:a:1',
+          },
+          { venueId: 'venue-bar', channel: 'story', runKey: 'story:a:1' },
+        ];
+        const events = WEEK.map((e) => ({ ...e, group: 'bars' as const }));
+
+        const counted = await setup({ events, weekPromotions }).service.plan(
+          'bars',
+          MONDAY,
+        );
+        expect(counted.events.map((e) => e.id)).toContain('bar');
+
+        process.env.INSTAGRAM_VENUE_WEEKLY_LIMIT = '1';
+        const limited = await setup({ events, weekPromotions }).service.plan(
+          'bars',
+          MONDAY,
+        );
+        expect(limited.events.map((e) => e.id)).not.toContain('bar');
+      });
+
+      it("doesn't apply to the week's overview", async () => {
+        const { service, history } = setup({
+          weekPromotions: atLimit('venue-bar', 5),
+        });
+
+        const plan = await service.plan('week', MONDAY);
+
+        expect(plan.events.map((e) => e.id)).toContain('bar');
+        expect(history.weekPromotions).not.toHaveBeenCalled();
+      });
     });
 
     it('posts without the events a story claimed meanwhile', async () => {
@@ -772,6 +855,16 @@ describe('InstagramPostsService', () => {
         { id: 'ledger-1', lifecycle: 'weekly' },
         PUBLISHED,
       );
+    });
+
+    it("claims a group's post's events as feed promotions", async () => {
+      const { service, history } = setup({
+        events: WEEK.map((e) => ({ ...e, group: 'bars' as const })),
+      });
+
+      await service.publish('bars', { now: MONDAY });
+
+      expect(history.claim.mock.calls[0][1]).toBe('feed');
     });
 
     it("keeps a group's post until the Monday after its week", async () => {

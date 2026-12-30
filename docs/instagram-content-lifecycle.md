@@ -14,7 +14,7 @@ Built in phases, one pull request each:
 | 1 | The ledger, lifecycles and expiries, recovery of unclear publications, the snapshot of older posts | PR #73 |
 | 2 | Cleanup job: a manual removal list by default, API deletion behind a flag that is off, dry run, `INSTAGRAM_ENABLED` for every Instagram job | [Cleanup](#cleanup) |
 | 3 | Evergreen venue features, three a week | [Venue features](#venue-features) |
-| 5 | Promotion history per channel and week, 3 promotions per venue a week | |
+| 5 | Promotion history per channel and week, 3 promotions per venue a week | [Promotion history](#promotion-history) |
 | 4 | The weekly overview, grouped by venue, 10 slides | needs phase 5 |
 | 6 | Seasonal and brand reels in the ledger (reels stay off in production) | |
 | 7 | Seasonal campaigns in general | after 15 January 2027 |
@@ -234,6 +234,55 @@ single 1080×1350 picture that stays up for good (`evergreen`).
 - **Venue names** are the ones the scrapers keep, which are sometimes an
   Instagram profile's long name ("speakeasy bar on the 2nd floor of a
   strange building"); look at the plan's next ten before turning it on.
+
+## Promotion history
+
+Which events were promoted, and where, is kept apart from the ledger in
+`social_media_publications`
+([instagram-posts.md](instagram-posts.md#publishing-history)). Migration
+`20261230203512_social_media_publications_channels.sql` adds a channel and
+a week to each row (`instagram-promotion-rules.ts`):
+
+| Channel | What | Counts toward the venue limit |
+| ------- | ---- | ----------------------------- |
+| `story` | The daily Stories | Yes |
+| `feed` | A group's weekly post (Tuesday's culture, ...) | Yes |
+| `overview` | Monday's week post, the weekly overview from phase 4 | No |
+| `reel` | Reels, from phase 6 | Yes, from phase 6 |
+
+The New Year campaign's stories and carousels are `story` and `feed` rows
+but count toward nothing: the campaign shows events again and keeps its own
+rules.
+
+- **Once per channel.** An event is promoted once in each channel, so an
+  event in Monday's overview can still have its story and be in its group's
+  post. Another event with a promoted event's title stays out of that
+  channel too. The database's unique key is (event, platform, channel,
+  week), the week being the Monday, Belgrade time, of the week the
+  promotion was made in; the API is stricter and leaves out an event its
+  channel promoted in any week. A run whose result was unclear (`unknown`)
+  still keeps its events out, and nothing is retried.
+- **3 promotions per venue a week.** The Stories and the groups' posts
+  leave out the venues that already had `INSTAGRAM_VENUE_WEEKLY_LIMIT`
+  promotions (1 to 20, default 3) that week, Monday to Sunday in Belgrade:
+  stories and group posts together, whatever their status. The overview and
+  the campaign don't count and aren't limited. A run adds at most one
+  promotion per venue (never two of a venue's events in one post or story
+  run), so a venue can't go over the limit; two runs at the same moment
+  could, by one. Venue features (phase 3) are about the venue, not its
+  events, and aren't counted.
+- **Stories: the soonest first.** A story run takes tonight's events before
+  tomorrow's (an event before 05:00 belongs to the night before), then the
+  most-followed venues, then a group and a venue at random, as before.
+- **Reels** keep their own history (`social_media_videos`) and don't read
+  or write these rows yet. Their generator also makes the TikTok videos,
+  which stay as they are; phase 6 brings the reels in.
+- **Before the migration** the API claims and reads rows as it did:
+  without a channel, an event is promoted once, in any channel, and the
+  venue limit tells the week's post apart by its run key
+  (`feed:<date>:week:`). Deploy the API first, then apply the migration:
+  the API before this one claims with the old key, which the migration
+  removes, so its stories and posts would fail.
 
 ## Admin routes
 

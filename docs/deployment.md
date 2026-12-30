@@ -216,6 +216,13 @@ Venue features (one evergreen post per venue, three a week by default,
 `INSTAGRAM_VENUE_FEATURES_SCHEDULE`, `off` to stop) need the ledger's
 migration and go out only then; apply the followers' migration and data
 fix first for the most-followed venues to come first.
+The promotion history's channels
+(`20261230203512_social_media_publications_channels.sql`) go after the API
+that knows them is deployed, never before: the API before it claims with
+the key the migration removes. Until it is applied an event is promoted
+once in any channel, as before. `INSTAGRAM_VENUE_WEEKLY_LIMIT` (1 to 20,
+default 3) caps a venue's stories and group posts a week
+([instagram-content-lifecycle.md](instagram-content-lifecycle.md#promotion-history)).
 `INSTAGRAM_ENABLED=false` stops every scheduled Instagram job at once:
 posts, stories, the New Year campaign, reels, venue features and the
 cleanup; the admin routes still work
