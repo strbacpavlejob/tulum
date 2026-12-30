@@ -154,9 +154,19 @@ export interface LedgerPost {
   recoveryCheckedAt: string | null;
   expiresAt: string | null;
   removalStatus: RemovalStatus;
+  removalMethod: RemovalMethod | null;
+  removalAttempts: number;
+  nextRemovalAt: string | null;
+  removalClaimToken: string | null;
+  removalClaimedAt: string | null;
+  removalError: string | null;
+  removedAt: string | null;
   createdAt: string;
   updatedAt: string;
 }
+
+/** How a post was taken down. */
+export type RemovalMethod = 'api' | 'manual' | 'already_gone';
 
 /** What a compare-and-set update expects the row to be. */
 export interface LedgerExpectation {
@@ -164,6 +174,9 @@ export interface LedgerExpectation {
   /** The media ID it has; null for none. */
   mediaId: string | null;
   recoveryAttempts?: number;
+  removalStatus?: RemovalStatus[];
+  /** The removal claim it holds; null for none. */
+  removalClaimToken?: string | null;
 }
 
 /** The table isn't there yet: its migration isn't applied. */
@@ -207,6 +220,13 @@ interface PostRow {
   recovery_checked_at: string | null;
   expires_at: string | null;
   removal_status: RemovalStatus;
+  removal_method: RemovalMethod | null;
+  removal_attempts: number;
+  next_removal_at: string | null;
+  removal_claim_token: string | null;
+  removal_claimed_at: string | null;
+  removal_error: string | null;
+  removed_at: string | null;
   created_at: string;
   updated_at: string;
 }
@@ -392,8 +412,45 @@ export class InstagramContentLedgerService {
     return ((data ?? []) as PostRow[]).map(toPost);
   }
 
-  /** The ledger's rows, newest first; of one publication status if given. */
-  async list(status?: PublicationStatus, limit = 50): Promise<LedgerPost[]> {
+  /**
+   * Removable posts whose expiry has passed and that are waiting to be
+   * taken down, oldest expiry first. A failed deletion's row waits for its
+   * next try, which the caller checks.
+   */
+  async dueRemovals(now: Date, limit: number): Promise<LedgerPost[]> {
+    const { data, error } = await this.db
+      .from(TABLE)
+      .select('*')
+      .eq('platform', PLATFORM)
+      .eq('removal_status', 'scheduled')
+      .lte('expires_at', now.toISOString())
+      .order('expires_at', { ascending: true })
+      .limit(limit);
+    if (error) throw ledgerError(error, 'read the due removals');
+    return ((data ?? []) as PostRow[]).map(toPost);
+  }
+
+  /** Removals a cleanup run claimed before `before` and never finished. */
+  async staleRemovals(before: Date): Promise<LedgerPost[]> {
+    const { data, error } = await this.db
+      .from(TABLE)
+      .select('*')
+      .eq('platform', PLATFORM)
+      .eq('removal_status', 'removing')
+      .lt('removal_claimed_at', before.toISOString());
+    if (error) throw ledgerError(error, 'read the unfinished removals');
+    return ((data ?? []) as PostRow[]).map(toPost);
+  }
+
+  /**
+   * The ledger's rows, newest first; of one publication status or removal
+   * status if given.
+   */
+  async list(
+    status?: PublicationStatus,
+    limit = 50,
+    removal?: RemovalStatus,
+  ): Promise<LedgerPost[]> {
     let query = this.db
       .from(TABLE)
       .select('*')
@@ -401,6 +458,7 @@ export class InstagramContentLedgerService {
       .order('created_at', { ascending: false })
       .limit(limit);
     if (status) query = query.eq('publication_status', status);
+    if (removal) query = query.eq('removal_status', removal);
     const { data, error } = await query;
     if (error) throw ledgerError(error, 'read the posts');
     return ((data ?? []) as PostRow[]).map(toPost);
@@ -447,6 +505,15 @@ export class InstagramContentLedgerService {
         : query.eq('media_id', expect.mediaId);
     if (expect.recoveryAttempts !== undefined) {
       query = query.eq('recovery_attempts', expect.recoveryAttempts);
+    }
+    if (expect.removalStatus) {
+      query = query.in('removal_status', expect.removalStatus);
+    }
+    if (expect.removalClaimToken !== undefined) {
+      query =
+        expect.removalClaimToken === null
+          ? query.is('removal_claim_token', null)
+          : query.eq('removal_claim_token', expect.removalClaimToken);
     }
     const { data, error } = await query.select('id');
     if (error) {
@@ -582,6 +649,13 @@ function toPost(row: PostRow): LedgerPost {
     recoveryCheckedAt: row.recovery_checked_at,
     expiresAt: row.expires_at,
     removalStatus: row.removal_status,
+    removalMethod: row.removal_method ?? null,
+    removalAttempts: row.removal_attempts ?? 0,
+    nextRemovalAt: row.next_removal_at ?? null,
+    removalClaimToken: row.removal_claim_token ?? null,
+    removalClaimedAt: row.removal_claimed_at ?? null,
+    removalError: row.removal_error ?? null,
+    removedAt: row.removed_at ?? null,
     createdAt: row.created_at,
     updatedAt: row.updated_at,
   };

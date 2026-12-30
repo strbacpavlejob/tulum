@@ -2,6 +2,7 @@ import { Module } from '@nestjs/common';
 import { R2Module } from '../r2/r2.module';
 import { SupabaseModule } from '../supabase/supabase.module';
 import { UsersModule } from '../users/users.module';
+import { InstagramContentCleanupService } from './instagram-content-cleanup.service';
 import { InstagramContentController } from './instagram-content.controller';
 import { InstagramContentCronService } from './instagram-content-cron.service';
 import { InstagramContentLedgerService } from './instagram-content-ledger.service';
@@ -39,6 +40,7 @@ import { PublicationHistoryService } from './publication-history.service';
     PublicationHistoryService,
     InstagramContentLedgerService,
     InstagramContentRecoveryService,
+    InstagramContentCleanupService,
     InstagramContentCronService,
   ],
   // The short videos (social-videos) publish reels with the same client,

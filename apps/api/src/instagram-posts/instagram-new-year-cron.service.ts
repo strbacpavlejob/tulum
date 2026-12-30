@@ -1,6 +1,6 @@
 import { Injectable, Logger } from '@nestjs/common';
 import { Cron } from '@nestjs/schedule';
-import { POST_TIME_ZONE } from './instagram-post-rules';
+import { instagramEnabled, POST_TIME_ZONE } from './instagram-post-rules';
 import { InstagramPostsService } from './instagram-posts.service';
 import { InstagramStoriesService } from './instagram-stories.service';
 
@@ -23,6 +23,7 @@ export class InstagramNewYearCronService {
     timeZone: POST_TIME_ZONE,
   })
   async publishDue(): Promise<void> {
+    if (!instagramEnabled(process.env.INSTAGRAM_ENABLED)) return;
     try {
       const run = await this.instagramPostsService.publishDueNewYearPost();
       if (run?.outcome === 'not-configured') {
