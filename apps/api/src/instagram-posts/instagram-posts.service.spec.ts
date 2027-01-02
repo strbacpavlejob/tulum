@@ -382,7 +382,7 @@ describe('InstagramPostsService', () => {
 
       expect(plan.overview).toMatchObject({ slides: 4 });
       expect(plan.overview?.more).toBeGreaterThan(0);
-      expect(plan.caption).toContain('This week in Belgrade');
+      expect(plan.caption).toMatch(/^\d+ things to do in Belgrade this week/);
       expect(render).not.toHaveBeenCalled();
     });
   });
@@ -405,7 +405,7 @@ describe('InstagramPostsService', () => {
       'dinner',
       'club',
     ]);
-    expect(run.caption).toContain('This week in Belgrade');
+    expect(run.caption).toContain('things to do in Belgrade this week');
     expect(graph.renewTokenIfDue).toHaveBeenCalledWith(MONDAY);
     expect(redis.store.get(RECORD_KEY)).toMatchObject({
       status: 'published',
@@ -426,7 +426,9 @@ describe('InstagramPostsService', () => {
     const serbian = setup();
     const run = await serbian.service.publish('week', { now: MONDAY });
 
-    expect(run.caption).toContain('Ove nedelje u Beogradu ✨ 30. nov – 6. dec');
+    expect(run.caption).toContain(
+      'Gde izaći u Beogradu ove nedelje: 4 događaja (30. nov - 6. dec)',
+    );
     expect(serbian.render.mock.calls[0][0]).toMatchObject({
       type: 'cover',
       dateRange: '30. nov – 6. dec',
@@ -441,7 +443,7 @@ describe('InstagramPostsService', () => {
     const inRussian = await russian.service.publish('week', { now: MONDAY });
 
     expect(inRussian.caption).toContain(
-      'На этой неделе в Белграде ✨ 30 нояб. – 6 дек.',
+      'Куда сходить в Белграде на этой неделе: 4 события (30 нояб. - 6 дек.)',
     );
     expect(russian.render.mock.calls.every((call) => call[3] === 'ru')).toBe(
       true,
@@ -1096,7 +1098,7 @@ describe('InstagramPostsService', () => {
         repeats: 0,
       });
       expect(run?.events).toHaveLength(5);
-      expect(run?.caption).toContain('31 Dec – 1 Jan · 28 days to go');
+      expect(run?.caption).toContain('31 Dec - 1 Jan, 28 days to go');
       expect(data.fetchEvents).toHaveBeenCalledWith(
         new Date('2026-12-30T23:00:00Z'),
         new Date('2027-01-01T23:00:00Z'),

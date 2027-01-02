@@ -17,6 +17,7 @@ import {
   isVenueType,
   MAX_CAPTION_LENGTH,
   MAX_MENTIONS,
+  plainTypography,
   POST_TIME_ZONE,
   PostEvent,
   postWindow,
@@ -380,6 +381,26 @@ export function reelAsk(
   return captionHook(date, reelHooks(theme, language));
 }
 
+/* The caption's asks that ask to save the reel, not to send it. */
+const SAVE_ASK = /^(save|sačuvaj|сохраните)/i;
+
+/**
+ * What the card before the outro says: the caption's ask, in six words or
+ * fewer, as on-screen text is read at arm's length before it is heard (the
+ * instagram-agent skill's ig-reel): "Send this to your crew", or "Save this
+ * for later" on the days the caption asks to save.
+ */
+export function reelAskCard(
+  theme: VideoTheme,
+  date: string,
+  language: InstagramLanguage = 'en',
+): string {
+  const { askCard } = REEL_COPY[language];
+  return SAVE_ASK.test(reelAsk(theme, date, language))
+    ? askCard.save
+    : askCard.send;
+}
+
 export interface CaptionEvent {
   title: string;
   venueName: string;
@@ -390,10 +411,12 @@ export interface CaptionEvent {
 }
 
 /**
- * The reel's caption, in the carousels' style: an ask to send it to someone
- * or save it, the title and days, a line per event with the venue tagged
- * (with `tagVenues`; otherwise named), a question, how Tulum works, the
- * music's credit when its license asks for one, and five hashtags. Event
+ * The reel's caption. The video carries the hook, so the caption opens with
+ * its one ask, to send it to someone or save it (the instagram-agent
+ * skill's "job A"); then what it shows and when, in the words people
+ * search with (the weekly posts' first line), a line per event with the
+ * venue tagged (with `tagVenues`; otherwise named), how Tulum works, the
+ * music's credit when its license asks for one, and four hashtags. Event
  * lines past Instagram's limits are dropped.
  */
 export function buildReelCaption(
@@ -406,7 +429,13 @@ export function buildReelCaption(
   tagVenues = true,
 ): string {
   const copy = REEL_COPY[language];
-  const opening = `${reelAsk(theme, date, language)}\n${copy.themes[theme]} ${THEME_EMOJI[theme]} ${subtitle}`;
+  const heading =
+    theme === 'tonight'
+      ? copy.tonightLine(subtitle)
+      : theme === 'week'
+        ? COPY[language].weekHook(events.length, subtitle)
+        : COPY[language].groupHook(theme, events.length, subtitle);
+  const opening = `${reelAsk(theme, date, language)}\n${heading}`;
   const separator = COPY[language].venueSeparator;
   let mentions = 0;
   const lines = events.map((event) => {
@@ -416,16 +445,15 @@ export function buildReelCaption(
     const venue = tagged
       ? `@${event.instagramHandle}`
       : captionText(event.venueName);
-    return `${GROUP_EMOJI[event.group]} ${event.day} · ${captionText(event.title)}${separator}${venue}`;
+    return `${event.day} - ${captionText(event.title)}${separator}${venue}`;
   });
   const tail = [
-    copy.question,
     COPY[language].closingLine,
     musicCredit ? `🎵 ${musicCredit}` : null,
     hashtagLine(THEME_HASHTAGS[theme], date, language),
   ].filter((part): part is string => part !== null);
   const caption = (eventLines: string[]) =>
-    [opening, eventLines.join('\n'), ...tail].join('\n\n');
+    plainTypography([opening, eventLines.join('\n'), ...tail].join('\n\n'));
   while (lines.length > 0 && caption(lines).length > MAX_CAPTION_LENGTH) {
     lines.pop();
   }

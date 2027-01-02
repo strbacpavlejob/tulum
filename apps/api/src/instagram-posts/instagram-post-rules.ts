@@ -464,7 +464,7 @@ const CITY_HASHTAG: Record<InstagramLanguage, string> = {
 const BRAND_HASHTAG = '#tulumapp';
 
 /* The tags Belgrade's venues give such events. A post takes the first and
- * two of the others, after the city's and ours. */
+ * one of the others, after the city's and ours. */
 const HASHTAGS: Record<PostKind, readonly string[]> = {
   week: ['#beogradnocu', '#gdeizaci', '#belgradenightlife', '#livemusic'],
   bars: ['#belgradebars', '#beogradnocu', '#belgradenightlife', '#gdeizaci'],
@@ -475,13 +475,14 @@ const HASHTAGS: Record<PostKind, readonly string[]> = {
 };
 
 /* Topic tags a post has besides the first of its list. */
-const ROTATING_HASHTAG_COUNT = 2;
+const ROTATING_HASHTAG_COUNT = 1;
 
 /**
- * A post's five hashtags: the city's, Tulum's, and three topic tags from
- * `topics`, the first always. Instagram reads one set repeated on every post
- * as automated, so with more than three topics the other two move along by
- * one each week (`date` is YYYY-MM-DD).
+ * A post's four hashtags: the city's, Tulum's, and two topic tags from
+ * `topics`, the first always. Instagram caps a post at five and reads them
+ * as labels, not reach; five or more reads as a wall of tags. Instagram
+ * reads one set repeated on every post as automated, so the second topic
+ * tag moves along by one each week (`date` is YYYY-MM-DD).
  */
 export function hashtagLine(
   topics: readonly string[],
@@ -503,33 +504,34 @@ export function hashtagLine(
 }
 
 /**
- * The post's caption: an ask to send it to someone or save it, what it
- * covers, a line per event with its venue, a question to answer in the
- * comments, how Tulum works, and hashtags.
- * docs/instagram-posts.md says where the style comes from.
+ * The post's caption, as the instagram-agent skill shapes a carousel's
+ * (docs/instagram-posts.md): a first line that says what the post lists,
+ * how many and when, in the words people search with; a line per event
+ * with its venue; how Tulum works; one ask, to send the post to someone
+ * or save it; and four hashtags. `total` is what the first line counts:
+ * the week's events, for Monday's overview, which lists only some.
  */
 export function buildCaption(
   kind: PostKind,
   events: readonly PostEvent[],
   window: PostWindow,
   language: InstagramLanguage = 'en',
+  total = events.length,
 ): string {
   const copy = COPY[language];
   const range = formatDateRange(window, language);
-  const heading =
+  const hook =
     kind === 'week'
-      ? copy.weekHeading(range)
-      : copy.groupHeading(kind, GROUP_EMOJI[kind], range);
-  // One line break, so that the feed shows the heading under the ask.
-  const opening = `${captionHook(window.date, copy.captionHooks[kind])}\n${heading}`;
-  // The question asks for a swipe to the end and a comment. It doesn't ask
-  // for tags: Instagram ranks "tag a friend" asks down as engagement bait.
+      ? copy.weekHook(total, range)
+      : copy.groupHook(kind, total, range);
+  // One ask: a second one (a question for the comments) halves both. It
+  // doesn't ask for tags: Instagram ranks "tag a friend" down as bait.
   return captionWithEvents(
-    opening,
+    hook,
     events,
     [
-      copy.question,
       copy.closingLine,
+      captionHook(window.date, copy.captionHooks[kind]),
       hashtagLine(HASHTAGS[kind], window.date, language),
     ],
     language,
@@ -539,8 +541,9 @@ export function buildCaption(
 /**
  * A caption: its opening, a line per event with its venue's name, then the
  * rest, each part a paragraph. An event's line names its day ("Fri 4 Dec"),
- * or what `when` gives. Event lines past Instagram's limit are left to the
- * slides.
+ * or what `when` gives, without an emoji in front: a list of emoji bullets
+ * is what makes a caption read as a template. Event lines past Instagram's
+ * limit are left to the slides.
  *
  * The venues aren't @-mentioned: each is tagged on its event's slide, and a
  * mention as well would notify it twice. Instagram warned the account for
@@ -558,15 +561,31 @@ export function captionWithEvents(
   const separator = COPY[language].venueSeparator;
   const lines = events.map(
     (event) =>
-      `${GROUP_EMOJI[event.group]} ${when(event)} · ${captionText(event.title)}${separator}${captionText(event.venueName)}`,
+      `${when(event)} - ${captionText(event.title)}${separator}${captionText(event.venueName)}`,
   );
 
   const caption = (eventLines: string[]) =>
-    [opening, eventLines.join('\n'), ...rest].join('\n\n');
+    plainTypography([opening, eventLines.join('\n'), ...rest].join('\n\n'));
   while (lines.length > 0 && caption(lines).length > MAX_CAPTION_LENGTH) {
     lines.pop();
   }
   return caption(lines);
+}
+
+/**
+ * A caption's characters as a phone keyboard types them: straight quotes
+ * and apostrophes, a hyphen between the days of a range ("4-10 Jan") and
+ * for other en dashes. Typeset characters nobody types are what makes
+ * generated text look generated (the instagram-agent skill's ig-human).
+ * The slides keep their typography: they are pictures.
+ */
+export function plainTypography(text: string): string {
+  return text
+    .replace(/[\u2018\u2019\u201A]/g, "'")
+    .replace(/[\u201C\u201D\u201E\u00AB\u00BB]/g, '"')
+    .replace(/(\d)\s*\u2013\s*(\d)/g, '$1-$2')
+    .replace(/\u2013/g, '-')
+    .replace(/\u2026/g, '...');
 }
 
 /**
@@ -588,6 +607,6 @@ export function captionHook(date: string, hooks: readonly string[]): string {
 export function captionText(value: string): string {
   const text = value.replace(/[@#]/g, '').replace(/\s+/g, ' ').trim();
   return text.length > MAX_TITLE_LENGTH
-    ? `${text.slice(0, MAX_TITLE_LENGTH - 1).trimEnd()}…`
+    ? `${text.slice(0, MAX_TITLE_LENGTH - 3).trimEnd()}...`
     : text;
 }

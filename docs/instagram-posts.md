@@ -174,6 +174,9 @@ for its venue.
   ([Weekly overview](instagram-content-lifecycle.md#weekly-overview)). With
   `INSTAGRAM_WEEKLY_OVERVIEW=off` it is a post like the groups', below.
 - 1080×1350 JPEGs (4:5), sRGB, 150–300 KB each.
+- Every slide's header has Tulum's logo, @tulum_app and the slide's number
+  ("3/10"): a screenshot of a slide travels without the post, and the
+  handle says where it is from.
 - [Satori](https://github.com/vercel/satori) lays a slide out and turns its
   text into shapes, and sharp draws it, so Railway needs no fonts installed.
   The font is Nunito (`@fontsource/nunito`), one file per alphabet. Each
@@ -213,18 +216,18 @@ for its venue.
 ### Caption
 
 Modelled on [@belgradish](https://www.instagram.com/belgradish/)'s venue
-lists and on the venues' own posts ([why](#where-the-caption-style-comes-from)):
+lists and on the venues' own posts ([why](#where-the-caption-style-comes-from)),
+and shaped since 2 January 2027 by the instagram-agent skill
+([what changed](#what-the-social-media-skills-changed)):
 
-- An ask in capitals to send the post to someone or save it, with the
-  heading under it, so the feed shows both within its first 125 characters,
-  before "more": "SEND THIS TO THE FRIEND WHO NEVER LEAVES BEFORE 5 🪩",
-  "Clubs & nightlife in Belgrade this week 🪩 4 – 6 Dec". Each kind has two
-  send asks and a save ask (`captionHooks` in `instagram-copy.ts`), which
-  take turns by day. A send ask names whom to send the post to: a reader
-  who can picture that person sends it more often than one asked to send
-  it to "your crew", and sends are what brings a post to people who don't
-  follow the account ([why](#what-the-social-media-skills-changed)).
-- A line per event with its venue's name. The venue is tagged on its
+- A first line that says what the post lists, how many and when, in the
+  words people search Instagram with, so the feed shows it whole before
+  "more": "Clubs & nightlife in Belgrade this week: 7 picks (4-6 Dec)",
+  "Gde izaći u Beogradu ove nedelje: 56 događaja (4-10. jan)" for Monday's
+  overview, which counts the whole week (`weekHook`, `groupHook` in
+  `instagram-copy.ts`). No emoji in front of it.
+- A line per event with its day and venue ("Fri 4 Dec - Jazz Night at
+  KPTM"), without an emoji bullet in front of each. The venue is tagged on its
   event's slide while `INSTAGRAM_VENUE_TAGS` is on (it is off by default,
   [why](#how-much-the-account-publishes)); until 14 December 2026 the
   caption @-mentioned it as well,
@@ -232,20 +235,29 @@ lists and on the venues' own posts ([why](#where-the-caption-style-comes-from)):
   Meta's docs don't say whether a carousel's slides take user tags, so a
   slide whose tags are refused is posted untagged; the slides of the first
   posts showed the tags.
-- "Made it to the last slide? Tell us which one you're going to 👇". It
-  asks for a comment, not a tag: Instagram ranks "tag a friend" asks down
-  as engagement bait.
-- A line on how Tulum works, with tulum-app.com.
-- Five hashtags: the city's (#beograd in Serbian, #belgrade in English and
+- A line on how Tulum works, which says what it does instead of asking,
+  and no link: a caption's links can't be tapped, and the profile has it.
+- One ask, to send the post to someone or save it, in sentence case
+  ("Send this to the friend who never leaves before 5 🪩"). Each kind has
+  two send asks and a save ask (`captionHooks`), which take turns by day.
+  A send ask names whom to send the post to: a reader who can picture
+  that person sends it more often than one asked to send it to "your
+  crew", and sends are what brings a post to people who don't follow the
+  account. There is no second ask: until 2 January a question for the
+  comments and a "join" line followed it, and two asks work as none. It
+  never asks for tags: Instagram ranks "tag a friend" down as bait.
+- Four hashtags: the city's (#beograd in Serbian, #belgrade in English and
   Russian), #tulumapp, the kind's own (#belgradebars, #kafana,
   #belgradenightlife, #belgradefood, #koncert; #beogradnocu for the week)
-  and two more from its list (`HASHTAGS` in `instagram-post-rules.ts`),
-  which move along each Monday, so that no set repeats on every post.
+  and one more from its list (`HASHTAGS` in `instagram-post-rules.ts`),
+  which moves along each Monday, so that no set repeats on every post.
 
-It keeps within Instagram's limits: 2,200 characters and 5 hashtags
-(Instagram has allowed 5 since December 2025; the API still took the first
-post's 8, but past 5 they may not count). A title's own @ and # are
-dropped, so the caption tags nobody.
+It keeps within Instagram's limits: 2,200 characters (event lines past it
+are left to the slides; the ask stays) and 5 hashtags (Instagram has
+allowed 5 since December 2025). A title's own @ and # are dropped, so the
+caption tags nobody. Its characters are the ones a phone keyboard types:
+straight quotes, a hyphen in date ranges ("4-10 Jan"), three dots
+(`plainTypography`); the slides keep their typography.
 
 Each slide also has alt text, which screen readers read out and Instagram's
 search reads: the cover's heading and count ("Bars in Belgrade this week
@@ -268,7 +280,8 @@ published sets of Instagram agent skills: vyralcontent's
 (social) and
 [ScrapeAtlas/social-media-agent-skills](https://github.com/ScrapeAtlas/social-media-agent-skills).
 They agree that sends, then saves and comments, decide a post's reach to
-non-followers, and that hashtags are labels rather than reach. What changed:
+non-followers, and that hashtags are labels rather than reach. What changed
+then (the third pass, on 2 January 2027, is below):
 
 - Send asks name a recipient ("the friend who never leaves before 5")
   instead of "your crew" or "your group chat".
@@ -310,6 +323,56 @@ venue mentioned, until 14 December); what else they ask for, stickers, polls, li
 reshares of a post, needs the app. Posting times stay until the account's
 insights can say when its audience is online: the token has no insights
 permission.
+
+On 2 January 2027 the captions, slides, stories and reels were checked
+against Jake Schincariol's
+[instagram-agent skill](https://github.com/Jakeschincariol/instagram-agent-skill)
+alone (its ig-caption, ig-carousel, ig-story, ig-reel and ig-human), with
+its own linters (`caption.py`, `detect.py`, `humanize.py`) on the
+generated captions. Its ig-comment, ig-dm and ig-reply automate replies
+and messages, which Tulum's API doesn't do ([why](#how-much-the-account-publishes)).
+What changed:
+
+- **A carousel's caption opens with what it lists**, in the words people
+  search with (the skill's "job B": the caption is the content), and ends
+  on its one ask. Search reads the caption: "Bars in Belgrade this week: 7
+  picks (4-6 Dec)" is found by "bars in Belgrade", a capitals ask was not.
+- **One ask.** The question for the comments and the imperative "join"
+  line with tulum-app.com went: two asks work as none, and a caption's
+  link is dead text. The "how Tulum works" line stays, as a description.
+- **No shouting, no emoji bullets, no typeset characters**: the asks are
+  in sentence case, the event lines lost their emoji, the ✨ in the heading
+  went, and quotes, dashes and ellipses are typed ones. The skill's
+  ig-human names these the most template-looking things in a caption.
+- **Four hashtags**, not five: up to five are allowed, and five or more
+  reads as a wall.
+- **Reels** (the skill's "job A": the video hooks the viewer) keep the ask
+  as their first line and get the same second line as the carousels; the
+  card before the outro says the ask in six words or fewer ("Send this to
+  your crew", "Save this for later"), as on-screen text is read before it
+  is heard ([social videos](social-videos.md#the-video)).
+- **Venue features** open with "Meet {venue}" without the pin emoji in
+  front, then "Bars in Belgrade, {address}".
+- **@tulum_app on every slide**, in the header by the slide's number: a
+  screenshot travels without the post.
+- **A story's text ends above y = 1600**, where the reply field starts on
+  many phones; the picture card is a little smaller to make room.
+
+Measured with the skill's `detect.py` on the English samples (70 or more
+with no check under 55 passes): a group's post 72 (it was 57), a venue
+feature 92 (57), a reel 64 (52) and the week's post 61 (55); every
+structural tell it flags (capitals, emoji bullets, the ✨, the hashtag
+wall) is gone. What holds the last two under 70 is "burstiness": a list of
+events reads as even sentences, and it is data, not prose. `caption.py`
+passes them on length, the first line, hashtags, links, emoji and the
+search words; it reports "no call to action" because its patterns know
+"save this" and "share this" but not "send this".
+
+Left for later: the reels' safe area (the skill keeps text above y = 1440
+and out of the right 230 px; the reels use 1480 and 150, and moving them
+needs every scene re-rendered) and the closing slide's three short lines
+("Discover events. Meet people. Find your vibe."), which the skill's
+ig-human flags as a rule-of-three but which are Tulum's own words.
 
 #### Where the caption style comes from
 
@@ -453,10 +516,10 @@ Looked at on 27 November 2026 through Apify:
   and venue, the venue type's capybara, and a *Join on tulum-app.com* button.
 - Instagram covers a story's top 250 px with the account and the progress
   bars, so the text starts below them (`STORY_SAFE_TOP` in
-  `instagram-slides.ts`). The button and the capybara sit at the bottom: on
-  today's tall phones Instagram shows the reply field under the story, not
-  over it. A 16:9 phone, such as the iPhone SE, still lays it over the
-  story's bottom, and the button with it.
+  `instagram-slides.ts`), and on many phones the reply field covers its
+  bottom, so the text, the button included, ends at y = 1600
+  (`STORY_SAFE_BOTTOM`); a three-line title still fits. The capybara may go
+  lower, into the bottom band: it is a picture, not text.
 - Instagram's API can't add stickers (a link, a poll, a location), so the
   call to action is part of the picture. A story mentions its venue's
   account (a mention takes no position on a story) only while

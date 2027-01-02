@@ -44,10 +44,14 @@ export const STORY_WIDTH = 1080;
 export const STORY_HEIGHT = 1920;
 
 /* Instagram covers a story's top with the account and the progress bars,
- * so text stays out of this band. On today's tall phones the reply field
- * sits under the story, not over it, so the call to action and the capybara
- * go to the bottom (a 16:9 phone, such as the iPhone SE, still covers it). */
+ * so text stays out of this band. */
 export const STORY_SAFE_TOP = 250;
+
+/* The reply field covers a story's bottom on many phones (and on a 16:9
+ * one, such as the iPhone SE, always), so the text ends this far above the
+ * bottom edge, at y = 1600, as the instagram-agent skill asks. The capybara
+ * may go lower: it is a picture, not text. */
+export const STORY_SAFE_BOTTOM = 320;
 
 /** Where on an event's slide its venue is tagged: the picture's middle. */
 export const VENUE_TAG_POSITION = { x: 0.5, y: 0.44 };
@@ -126,6 +130,11 @@ export interface SlidePage {
 const CARD_WIDTH = 840;
 const CARD_HEIGHT = 630;
 
+/* A story's, a little smaller, so that a three-line title and a two-line
+ * call to action still end above STORY_SAFE_BOTTOM. */
+const STORY_CARD_WIDTH = 780;
+const STORY_CARD_HEIGHT = 585;
+
 const PADDING = 64;
 
 /* The width a slide's text has between its sides' padding. */
@@ -135,6 +144,10 @@ const CONTENT_WIDTH = SLIDE_WIDTH - 2 * PADDING;
 const STORY_CALL_WIDTH = 600;
 
 const WEBSITE = 'tulum-app.com';
+
+/* Tulum's Instagram account, on every carousel slide: a screenshot of a
+ * slide travels without the post, and the handle says where it is from. */
+const HANDLE = '@tulum_app';
 
 /* The capybara on an event's slide, by its venue's type; a group's cover
  * shows its first type's. The week's cover and the closing slide have the
@@ -1166,8 +1179,9 @@ function newYearClosingSlide(
 /*
  * A story: the event's picture over a blur of it, its group, title, day and
  * time and venue, its venue type's capybara, and the call to action. The
- * text starts below STORY_SAFE_TOP, and the call to action and the capybara
- * sit at the bottom. The New Year look adds confetti and a gold day.
+ * text sits between STORY_SAFE_TOP and STORY_SAFE_BOTTOM, the call to
+ * action at its foot; the capybara sits at the bottom. The New Year look
+ * adds confetti and a gold day.
  */
 function storyFrame(
   { event, day }: Story,
@@ -1180,7 +1194,7 @@ function storyFrame(
 
   return canvas(
     STORY_SIZE,
-    `${STORY_SAFE_TOP}px ${PADDING}px ${PADDING}px`,
+    `${STORY_SAFE_TOP}px ${PADDING}px ${STORY_SAFE_BOTTOM}px`,
     NIGHT,
     [
       image(picture.backdrop, {
@@ -1224,9 +1238,9 @@ function storyFrame(
     ),
     image(picture.card, {
       alignSelf: 'center',
-      marginTop: 40,
-      width: CARD_WIDTH,
-      height: CARD_HEIGHT,
+      marginTop: 28,
+      width: STORY_CARD_WIDTH,
+      height: STORY_CARD_HEIGHT,
       borderRadius: 34,
       border: `10px solid ${WHITE}`,
       transform: 'rotate(-2deg)',
@@ -1317,15 +1331,19 @@ function header(page: SlidePage, logo: string): SlideNode {
     },
     brand(logo),
     box(
-      {
-        display: 'flex',
-        padding: '10px 24px',
-        borderRadius: 999,
-        backgroundColor: 'rgba(10, 4, 30, 0.55)',
-        fontSize: 30,
-        fontWeight: 800,
-      },
-      `${page.number}/${page.total}`,
+      { display: 'flex', alignItems: 'center', gap: 20 },
+      box({ fontSize: 32, fontWeight: 800, color: LILAC }, HANDLE),
+      box(
+        {
+          display: 'flex',
+          padding: '10px 24px',
+          borderRadius: 999,
+          backgroundColor: 'rgba(10, 4, 30, 0.55)',
+          fontSize: 30,
+          fontWeight: 800,
+        },
+        `${page.number}/${page.total}`,
+      ),
     ),
   );
 }

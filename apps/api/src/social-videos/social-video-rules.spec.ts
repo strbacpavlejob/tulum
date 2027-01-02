@@ -14,6 +14,7 @@ import {
   pickVariation,
   pickVideoEvents,
   reelAsk,
+  reelAskCard,
   retryDelayMinutes,
   sceneDay,
   themeEvents,
@@ -253,7 +254,7 @@ describe('captions', () => {
     },
   ];
 
-  it('opens with an ask, tags venues and ends with five hashtags', () => {
+  it('opens with its one ask, says what it shows in the words people search for, tags venues and ends with four hashtags', () => {
     const caption = buildReelCaption(
       'clubs',
       '2026-12-04',
@@ -263,12 +264,18 @@ describe('captions', () => {
     );
 
     const lines = caption.split('\n');
-    expect(lines[0]).toMatch(/^[A-Z ]+ /);
-    expect(lines[1]).toBe('Clubs & nightlife 🪩 4 – 6 Dec');
-    expect(caption).toContain('🪩 Fri 4 Dec · Techno 1 night at @hangar.bg');
-    expect(caption).toContain('🍺 Sat 5 Dec · Jazz at Kafana');
-    expect(caption.match(/#\w+/g)).toHaveLength(5);
+    // In sentence case: capitals read as shouting.
+    expect(lines[0]).toMatch(/^[A-Z][a-z]+ /);
+    expect(lines[1]).toBe(
+      'Clubs & nightlife in Belgrade this week: 2 picks (4-6 Dec)',
+    );
+    expect(caption).toContain('Fri 4 Dec - Techno 1 night at @hangar.bg');
+    expect(caption).toContain('Sat 5 Dec - Jazz at Kafana');
+    expect(caption.match(/#\w+/g)).toHaveLength(4);
     expect(caption).not.toContain('🎵');
+    // One ask: no question for the comments, and no link.
+    expect(caption).not.toContain('👇');
+    expect(caption).not.toContain('tulum-app.com');
   });
 
   it('names the venues without tags when venue tags are off', () => {
@@ -281,19 +288,19 @@ describe('captions', () => {
       'en',
       false,
     );
-    expect(caption).toContain('🪩 Fri 4 Dec · Techno 1 night at Hangar');
+    expect(caption).toContain('Fri 4 Dec - Techno 1 night at Hangar');
     expect(caption).not.toContain('@');
   });
 
   it("opens with the weekly posts' ask for the same events, and tonight's own", () => {
     expect(
       buildReelCaption('clubs', '2026-11-30', 'x', events, null).split('\n')[0],
-    ).toBe('SEND THIS TO THE FRIEND WHO NEVER LEAVES BEFORE 5 🪩');
+    ).toBe('Send this to the friend who never leaves before 5 🪩');
     expect(
       buildReelCaption('tonight', '2026-11-30', 'x', events, null).split(
         '\n',
       )[0],
-    ).toBe("SEND THIS TO THE FRIEND WHO ASKS WHAT WE'RE DOING TONIGHT 👀");
+    ).toBe("Send this to the friend who asks what we're doing tonight 👀");
   });
 
   it('says the same ask on the card before the outro, a different one the next day', () => {
@@ -312,9 +319,7 @@ describe('captions', () => {
       buildReelCaption('week', '2026-11-30', 'x', events, null, language)
         .split('\n')
         .at(-1);
-    expect(tags('en')).toBe(
-      '#belgrade #tulumapp #beogradnocu #gdeizaci #belgradenightlife',
-    );
+    expect(tags('en')).toBe('#belgrade #tulumapp #beogradnocu #gdeizaci');
     expect(tags('sr')).toMatch(/^#beograd #tulumapp /);
     expect(
       buildTikTokCaption('week', 'x', events, null).split('\n').at(-1),
@@ -341,7 +346,7 @@ describe('captions', () => {
     const caption = buildReelCaption('week', '2026-11-30', 'x', many, null);
 
     expect(caption.length).toBeLessThanOrEqual(2200);
-    expect(caption).toContain('tulum-app.com');
+    expect(caption).toContain("On Tulum you can see who's going");
   });
 
   it('writes the captions in Serbian, with a pin before each venue', () => {
@@ -358,12 +363,44 @@ describe('captions', () => {
       'sr',
     );
 
-    expect(caption.split('\n')[1]).toBe('Klubovi i noćni život 🪩 4–6. dec');
-    expect(caption).toContain('🪩 Pet 4. dec · Techno 1 night 📍 @hangar.bg');
-    expect(caption).toContain('Na koji ideš? 👇');
+    expect(caption.split('\n')[1]).toBe(
+      'Klubovi i noćni život u Beogradu ove nedelje: 2 događaja (4-6. dec)',
+    );
+    expect(caption).toContain('Pet 4. dec - Techno 1 night 📍 @hangar.bg');
+    expect(caption).not.toContain('👇');
     expect(
       buildTikTokCaption('clubs', '4–6. dec', serbian, null, 'sr'),
     ).toContain('🍺 Sub 5. dec · Jazz 📍 Kafana');
+  });
+
+  it("opens the week's and tonight's with the words people search for", () => {
+    const second = (theme: 'week' | 'tonight', language: 'en' | 'sr') =>
+      buildReelCaption(theme, '2026-11-30', 'x', events, null, language).split(
+        '\n',
+      )[1];
+    expect(second('week', 'en')).toBe(
+      '2 things to do in Belgrade this week (x)',
+    );
+    expect(second('tonight', 'en')).toBe('Where to go tonight in Belgrade (x)');
+    expect(second('tonight', 'sr')).toBe('Gde izaći večeras u Beogradu (x)');
+  });
+
+  it("puts the caption's ask on the card before the outro in six words or fewer", () => {
+    expect(reelAskCard('clubs', '2026-11-30')).toBe('Send this to your crew');
+    expect(reelAskCard('clubs', '2026-12-01')).toBe('Save this for later');
+    expect(reelAsk('clubs', '2026-12-01')).toMatch(/^Save/);
+    expect(reelAskCard('tonight', '2026-12-01', 'sr')).toBe(
+      'Pošalji ovo ekipi',
+    );
+    expect(reelAskCard('week', '2026-12-01', 'ru')).toBe('Сохраните на потом');
+    for (const language of ['en', 'sr', 'ru'] as const) {
+      for (const date of ['2026-11-30', '2026-12-01', '2026-12-02']) {
+        for (const theme of ['week', 'bars', 'tonight'] as const) {
+          const card = reelAskCard(theme, date, language);
+          expect(card.split(/\s+/).length).toBeLessThanOrEqual(6);
+        }
+      }
+    }
   });
 
   it("doesn't @-tag on TikTok, where the venues' names are unknown", () => {

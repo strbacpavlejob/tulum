@@ -10,7 +10,6 @@ import { describe, expect, it, jest } from '@jest/globals';
 import {
   GROUP_VENUE_TYPES,
   PostEvent,
-  slideText,
 } from '../instagram-posts/instagram-post-rules';
 import { InstagramPostsDataService } from '../instagram-posts/instagram-posts-data.service';
 import type { WeekPromotion } from '../instagram-posts/instagram-promotion-rules';
@@ -289,11 +288,12 @@ describe('SocialVideoGeneratorService', () => {
     if (result.outcome !== 'rendered') throw new Error(result.outcome);
     // Venue tags are off unless INSTAGRAM_VENUE_TAGS says on.
     expect(result.video.captions.instagram).not.toContain('@handle.a');
-    // The card before the outro says the caption's first line.
+    // The card before the outro says the caption's first line, the ask, in
+    // six words or fewer: a send ask as "Pošalji ovo ekipi".
+    const ask = result.video.captions.instagram.split('\n')[0];
     expect(serbian.props().ask).toBe(
-      slideText(result.video.captions.instagram.split('\n')[0]),
+      ask.startsWith('Sačuvaj') ? 'Sačuvaj za kasnije' : 'Pošalji ovo ekipi',
     );
-    expect(serbian.props().ask).toMatch(/^(POŠALJI|SAČUVAJ) /);
 
     process.env.INSTAGRAM_LANGUAGE = 'EN';
     try {
