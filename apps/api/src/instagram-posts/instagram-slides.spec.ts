@@ -73,6 +73,63 @@ describe('renderSlide', () => {
     );
   }, 60_000);
 
+  it("draws the weekly overview's list, with Cyrillic and long names, and its closing slide", async () => {
+    const event = (id: string, title: string, startsAt: string): PostEvent => ({
+      id,
+      title,
+      startsAt,
+      pictureUrl: '',
+      venueId: 'v1',
+      venueName: 'Народно позориште у Београду',
+      venueType: 'event_venue',
+      group: 'culture',
+      instagramHandle: null,
+      guestCount: 0,
+    });
+    for (const language of ['en', 'sr', 'ru'] as const) {
+      await expectInstagramJpeg(
+        await renderSlide(
+          {
+            type: 'venue-list',
+            heading: 'This week in Belgrade 4 – 10 Jan',
+            venues: [
+              {
+                venueId: 'v1',
+                venueName: 'Народно позориште у Београду',
+                venueType: 'event_venue',
+                group: 'culture',
+                events: [
+                  event(
+                    'e1',
+                    '🎉 Đorđe Balašević tribute – Београд ноћ ✨',
+                    '2027-01-04T19:00:00Z',
+                  ),
+                  event(
+                    'e2',
+                    'A very long title '.repeat(6),
+                    '2027-01-05T23:00:00Z',
+                  ),
+                ],
+                hidden: 4,
+              },
+            ],
+          },
+          { number: 2, total: 3 },
+          'standard',
+          language,
+        ),
+      );
+      await expectInstagramJpeg(
+        await renderSlide(
+          { type: 'overview-closing', more: 21 },
+          { number: 3, total: 3 },
+          'standard',
+          language,
+        ),
+      );
+    }
+  }, 60_000);
+
   it.each<[VenueType, EventGroup]>([
     ['bar', 'bars'],
     ['tavern', 'taverns'],
@@ -400,6 +457,36 @@ describe('slideAltText', () => {
     );
     expect(slideAltText({ type: 'closing' })).toBe(
       'Discover events. Meet people. Find your vibe. tulum-app.com',
+    );
+  });
+
+  it("lists the overview's venues and their events, and counts the rest", () => {
+    expect(
+      slideAltText({
+        type: 'venue-list',
+        heading: 'This week in Belgrade 30 Nov – 6 Dec',
+        venues: [
+          {
+            venueId: 'v1',
+            venueName: 'Bitef Art Cafe',
+            venueType: 'bar',
+            group: 'bars',
+            events: [event],
+            hidden: 0,
+          },
+        ],
+      }),
+    ).toBe(
+      'This week in Belgrade 30 Nov – 6 Dec: Bitef Art Cafe: Jazz night, Fri 4 Dec 22:00',
+    );
+    expect(slideAltText({ type: 'overview-closing', more: 1 })).toBe(
+      'Discover 1 more event this week on Tulum tulum-app.com',
+    );
+    expect(slideAltText({ type: 'overview-closing', more: 21 }, 'sr')).toBe(
+      'Otkrij još 21 događaj ove nedelje na Tulumu tulum-app.com',
+    );
+    expect(slideAltText({ type: 'overview-closing', more: 5 }, 'ru')).toBe(
+      'Ещё 5 событий на этой неделе в Tulum tulum-app.com',
     );
   });
 

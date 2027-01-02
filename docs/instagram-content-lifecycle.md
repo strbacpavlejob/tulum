@@ -15,7 +15,7 @@ Built in phases, one pull request each:
 | 2 | Cleanup job: a manual removal list by default, API deletion behind a flag that is off, dry run, `INSTAGRAM_ENABLED` for every Instagram job | [Cleanup](#cleanup) |
 | 3 | Evergreen venue features, three a week | [Venue features](#venue-features) |
 | 5 | Promotion history per channel and week, 3 promotions per venue a week | [Promotion history](#promotion-history) |
-| 4 | The weekly overview, grouped by venue, 10 slides | needs phase 5 |
+| 4 | The weekly overview, grouped by venue, 10 slides | [Weekly overview](#weekly-overview) |
 | 6 | Seasonal and brand reels in the ledger (reels stay off in production) | |
 | 7 | Seasonal campaigns in general | after 15 January 2027 |
 | 8 | Remaining tests and rollout | |
@@ -234,6 +234,42 @@ single 1080×1350 picture that stays up for good (`evergreen`).
 - **Venue names** are the ones the scrapers keep, which are sometimes an
   Instagram profile's long name ("speakeasy bar on the 2nd floor of a
   strange building"); look at the plan's next ten before turning it on.
+
+## Weekly overview
+
+Monday's post lists the rest of the week by venue
+(`instagram-overview-rules.ts`), in place of the picks an event a slide it
+showed before. It is a `weekly` post, so it comes down the Monday after,
+at 06:00, like the groups' posts, and its events are `overview`
+promotions ([Promotion history](#promotion-history)).
+
+- **Slides:** the week's cover, then list slides, then a closing slide:
+  "Otkrij još 42 događaja ove nedelje na Tulumu" ("Discover 42 more events
+  this week on Tulum"), the number counted when it publishes. When every
+  event fits, the usual closing slide instead. The cover counts the whole
+  week's events.
+- **The list:** each venue with its group's icon and name, then its events
+  in date order with their day and time, at most three (then "+ još 2").
+  The same title twice at a venue counts once. A venue is never split
+  across slides; one that doesn't fit goes whole onto the next slide.
+- **Order:** the venues with the most Instagram followers first, then those
+  with more events that week, then the soonest. Without the followers'
+  migration every venue has none, and busier venues come first.
+- **Events:** those of the rest of the week (Monday 18:05 to Sunday) at the
+  posts' venues, less the New Year campaign's reserved days. Unlike the
+  other posts, they need no picture in R2: the list shows none. The
+  overview is never limited by the venues' weekly limit and doesn't count
+  toward it.
+- **Size:** `INSTAGRAM_POSTS_MAX_SLIDES` (10 by default) less the cover and
+  the closing slide: eight list slides, about 50 events. 20 only once a
+  20-slide post has gone through, after you approve a test post; the
+  variable stays at 10 until then.
+- **Venues aren't tagged** on the list slides, and the caption lists the
+  shown events by date, as the other posts' captions do, up to Instagram's
+  2,200 characters.
+- **Back to the old post:** `INSTAGRAM_WEEKLY_OVERVIEW=off`.
+- **Copy:** the Serbian closing line is yours; the English and Russian
+  ones (and "+ još N" / "+N more" / "ещё N") need approval.
 
 ## Promotion history
 

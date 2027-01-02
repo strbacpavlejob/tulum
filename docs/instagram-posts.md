@@ -104,7 +104,7 @@ for its venue.
 
 | Day (Belgrade) | Post                                          | Venue types            |
 | -------------- | --------------------------------------------- | ---------------------- |
-| Monday         | This week in Belgrade: every group, in turns  | all below              |
+| Monday         | This week in Belgrade: the [weekly overview](instagram-content-lifecycle.md#weekly-overview), every venue by followers | all below              |
 | Tuesday        | Concerts & culture                            | `event_venue`          |
 | Wednesday      | Restaurants & cafés                           | `restaurant`, `cafe`   |
 | Thursday       | Bars                                          | `bar`                  |
@@ -168,6 +168,10 @@ for its venue.
 
 ### Slides
 
+- Monday's post is the weekly overview: a cover, list slides of venues and
+  their events, and a closing slide with the week's other events
+  ([Weekly overview](instagram-content-lifecycle.md#weekly-overview)). With
+  `INSTAGRAM_WEEKLY_OVERVIEW=off` it is a post like the groups', below.
 - 1080×1350 JPEGs (4:5), sRGB, 150–300 KB each.
 - [Satori](https://github.com/vercel/satori) lays a slide out and turns its
   text into shapes, and sharp draws it, so Railway needs no fonts installed.
