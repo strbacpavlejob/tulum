@@ -282,9 +282,12 @@ describe('InstagramPostsService', () => {
   // Most tests read the English copy; the language's own tests unset it.
   // The campaign's carousels go out at their exact times, but in the
   // delay's own test.
+  // Most tests read Monday's post as an event a slide; the overview's own
+  // tests turn it back on.
   beforeEach(() => {
     process.env.INSTAGRAM_LANGUAGE = 'EN';
     process.env.INSTAGRAM_PUBLISH_DELAY_MINUTES = '0';
+    process.env.INSTAGRAM_WEEKLY_OVERVIEW = 'off';
   });
 
   afterEach(() => {
@@ -296,6 +299,92 @@ describe('InstagramPostsService', () => {
     delete process.env.INSTAGRAM_PUBLISH_DELAY_MINUTES;
     delete process.env.INSTAGRAM_DAILY_LIMIT;
     delete process.env.INSTAGRAM_VENUE_TAGS;
+    delete process.env.INSTAGRAM_WEEKLY_OVERVIEW;
+    delete process.env.INSTAGRAM_POSTS_MAX_SLIDES;
+  });
+
+  describe("Monday's overview", () => {
+    beforeEach(() => {
+      delete process.env.INSTAGRAM_WEEKLY_OVERVIEW;
+    });
+
+    /* The week's events at n venues, venue i with i + 1 followers and
+     * (i % 4) + 1 events, none with a picture in R2. */
+    const busyWeek = (venues: number): PostEvent[] =>
+      Array.from({ length: venues }, (_, i) =>
+        Array.from({ length: (i % 4) + 1 }, (_, j) =>
+          event({
+            id: `v${i}-e${j}`,
+            venueId: `venue-${i}`,
+            venueName: `Venue ${i}`,
+            venueFollowers: i + 1,
+            startsAt: `2026-12-0${1 + j}T19:00:00Z`,
+            pictureUrl: 'https://elsewhere.example/picture.jpg',
+          }),
+        ),
+      ).flat();
+
+    it('lists the week by venue on text slides, and counts the rest on the last', async () => {
+      const { service, graph, render, history } = setup({
+        events: busyWeek(40),
+      });
+
+      const run = await service.publish('week', { now: MONDAY });
+
+      expect(run.outcome).toBe('published');
+      const slides = render.mock.calls.map(([slide]) => slide);
+      // A cover, eight list slides and the closing one: INSTAGRAM_POSTS_MAX_SLIDES' 10.
+      expect(slides).toHaveLength(10);
+      expect(slides[0]).toMatchObject({ type: 'cover', kind: 'week' });
+      const lists = slides.slice(1, 9);
+      expect(lists.every((slide) => slide.type === 'venue-list')).toBe(true);
+      const venues = lists.flatMap((slide) =>
+        slide.type === 'venue-list' ? slide.venues : [],
+      );
+      // The most-followed first, and each venue on one slide only.
+      expect(venues[0].venueId).toBe('venue-39');
+      expect(new Set(venues.map((v) => v.venueId)).size).toBe(venues.length);
+      const shown = venues.reduce((sum, v) => sum + v.events.length, 0);
+      expect(slides[9]).toEqual({
+        type: 'overview-closing',
+        more: busyWeek(40).length - shown,
+      });
+      // The cover counts the whole week; no picture was downloaded.
+      expect(slides[0]).toMatchObject({ eventCount: busyWeek(40).length });
+      expect(
+        graph.publishCarousel.mock.calls[0][0].every(
+          (slide) => slide.userTags.length === 0,
+        ),
+      ).toBe(true);
+      const [ids, channel] = history.claim.mock.calls[0];
+      expect(channel).toBe('overview');
+      expect(ids).toHaveLength(shown);
+    });
+
+    it('ends with the usual closing slide when every event fits', async () => {
+      const { service, render } = setup();
+
+      await service.publish('week', { now: MONDAY });
+
+      const slides = render.mock.calls.map(([slide]) => slide);
+      expect(slides.map((slide) => slide.type)).toEqual([
+        'cover',
+        'venue-list',
+        'closing',
+      ]);
+    });
+
+    it('shows its slides and the rest of the week in the plan', async () => {
+      process.env.INSTAGRAM_POSTS_MAX_SLIDES = '6';
+      const { service, render } = setup({ events: busyWeek(40) });
+
+      const plan = await service.plan('week', MONDAY);
+
+      expect(plan.overview).toMatchObject({ slides: 4 });
+      expect(plan.overview?.more).toBeGreaterThan(0);
+      expect(plan.caption).toContain('This week in Belgrade');
+      expect(render).not.toHaveBeenCalled();
+    });
   });
 
   it("publishes the day's post once, however many runs try", async () => {

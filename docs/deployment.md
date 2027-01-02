@@ -221,8 +221,10 @@ The promotion history's channels
 that knows them is deployed, never before: the API before it claims with
 the key the migration removes. Until it is applied an event is promoted
 once in any channel, as before. `INSTAGRAM_VENUE_WEEKLY_LIMIT` (1 to 20,
-default 3) caps a venue's stories and group posts a week
-([instagram-content-lifecycle.md](instagram-content-lifecycle.md#promotion-history)).
+default 3) caps a venue's stories and group posts a week. Monday's post is
+the weekly overview, venues and their events on list slides, unless
+`INSTAGRAM_WEEKLY_OVERVIEW=off`
+([instagram-content-lifecycle.md](instagram-content-lifecycle.md#weekly-overview)).
 `INSTAGRAM_ENABLED=false` stops every scheduled Instagram job at once:
 posts, stories, the New Year campaign, reels, venue features and the
 cleanup; the admin routes still work

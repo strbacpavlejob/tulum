@@ -71,6 +71,13 @@ export interface InstagramCopy {
   recap: [string, string];
   /** The closing slide: two lines, then "Find [your vibe.]". */
   closing: [string, string, string, string];
+  /**
+   * The weekly overview's closing slide, the same way: "Discover", "42 more
+   * events", then "this week on [Tulum]".
+   */
+  overviewMore: (count: number) => [string, string, string, string];
+  /** Under a venue on the overview, its events past the list: "+2 more". */
+  moreAtVenue: (count: number) => string;
   /** A story's button, before the website: "Join on". */
   join: string;
   /** What a story calls its event's day, besides a weekday. */
@@ -147,6 +154,13 @@ const EN: InstagramCopy = {
   weekKicker: 'THIS WEEK IN BELGRADE',
   recap: ['Save', 'the list'],
   closing: ['Discover events.', 'Meet people.', 'Find', 'your vibe.'],
+  overviewMore: (count) => [
+    'Discover',
+    counted('en', count, { one: 'more event', other: 'more events' }),
+    'this week on',
+    'Tulum',
+  ],
+  moreAtVenue: (count) => `+${count} more`,
   join: 'Join on',
   tonight: 'Tonight',
   today: 'Today',
@@ -247,6 +261,13 @@ const SR: InstagramCopy = {
   weekKicker: 'OVE NEDELJE U BEOGRADU',
   recap: ['Sačuvaj', 'listu'],
   closing: ['Otkrij događaje.', 'Upoznaj ljude.', 'Pronađi', 'svoj vajb.'],
+  overviewMore: (count) => [
+    'Otkrij još',
+    counted('sr', count, { one: 'događaj', other: 'događaja' }),
+    'ove nedelje na',
+    'Tulumu',
+  ],
+  moreAtVenue: (count) => `+ još ${count}`,
   join: 'Pridruži se na',
   tonight: 'Večeras',
   today: 'Danas',
@@ -348,6 +369,18 @@ const RU: InstagramCopy = {
   weekKicker: 'НА ЭТОЙ НЕДЕЛЕ В БЕЛГРАДЕ',
   recap: ['Сохраните', 'список'],
   closing: ['Находите события.', 'Знакомьтесь.', 'Найдите', 'свой вайб.'],
+  overviewMore: (count) => [
+    'Ещё',
+    counted('ru', count, {
+      one: 'событие',
+      few: 'события',
+      many: 'событий',
+      other: 'события',
+    }),
+    'на этой неделе в',
+    'Tulum',
+  ],
+  moreAtVenue: (count) => `ещё ${count}`,
   join: 'Присоединяйтесь на',
   tonight: 'Сегодня вечером',
   today: 'Сегодня',
