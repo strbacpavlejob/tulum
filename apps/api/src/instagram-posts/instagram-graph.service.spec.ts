@@ -48,6 +48,10 @@ interface GraphBehaviour {
   children?: number;
   /** content_publishing_limit answers without its config. */
   quotaWithoutConfig?: boolean;
+  /** The account's media list page by page, each after the last's cursor. */
+  mediaPages?: object[][];
+  /** GET /<id>/insights answers by post; a missing post lacks permission. */
+  insights?: Record<string, object>;
 }
 
 function graphError(
@@ -110,10 +114,37 @@ function graphApi(behaviour: GraphBehaviour = {}): Call[] {
             },
           });
         }
+        if (call.path === '/1789/media' && behaviour.mediaPages) {
+          const page = Number(call.params.after ?? 0);
+          const more = page + 1 < behaviour.mediaPages.length;
+          return Promise.resolve({
+            data: {
+              data: behaviour.mediaPages[page] ?? [],
+              paging: more
+                ? {
+                    cursors: { after: String(page + 1) },
+                    next: 'https://graph.facebook.com/v27.0/1789/media?after=next',
+                  }
+                : { cursors: { after: 'last' } },
+            },
+          });
+        }
         if (call.path === '/1789/media') {
           return Promise.resolve({
             data: { data: behaviour.recentMedia ?? [] },
           });
+        }
+        if (call.path.endsWith('/insights')) {
+          const answer = behaviour.insights?.[call.path.split('/')[1]];
+          return answer
+            ? Promise.resolve({ data: answer })
+            : Promise.reject(
+                graphError(
+                  400,
+                  '(#10) Application does not have permission for this action',
+                  10,
+                ),
+              );
         }
         if (call.path === '/1789' && call.params.fields === 'username') {
           return Promise.resolve({ data: { username: 'tulum_app' } });
@@ -944,6 +975,91 @@ describe('InstagramGraphService', () => {
       await expect(
         serviceWith().service.mediaAudioType('media-1'),
       ).resolves.toBe('MUSIC');
+    });
+  });
+
+  describe('insights', () => {
+    const item = (id: number) => ({
+      id,
+      timestamp: '2026-12-30T19:16:22+0000',
+      permalink: `https://www.instagram.com/p/${id}/`,
+      media_type: 'CAROUSEL_ALBUM',
+      media_product_type: 'FEED',
+    });
+
+    it('lists every post, following the pages', async () => {
+      const calls = graphApi({
+        mediaPages: [[item(1), item(2)], [item(3)], [item(4)]],
+      });
+
+      const media = await serviceWith().service.allMedia(1000);
+
+      expect(media.map((m) => m.mediaId)).toEqual(['1', '2', '3', '4']);
+      expect(media[0]).toEqual({
+        mediaId: '1',
+        timestamp: '2026-12-30T19:16:22+0000',
+        permalink: 'https://www.instagram.com/p/1/',
+        mediaType: 'CAROUSEL_ALBUM',
+        mediaProductType: 'FEED',
+      });
+      const pages = calls.filter((call) => call.path === '/1789/media');
+      expect(pages.map((call) => call.params.after)).toEqual([
+        undefined,
+        '1',
+        '2',
+      ]);
+      expect(pages[0].params).toMatchObject({
+        fields: 'id,timestamp,permalink,media_type,media_product_type',
+        limit: '100',
+      });
+    });
+
+    it('stops at the most it was asked for', async () => {
+      const calls = graphApi({ mediaPages: [[item(1), item(2)], [item(3)]] });
+
+      const media = await serviceWith().service.allMedia(2);
+
+      expect(media.map((m) => m.mediaId)).toEqual(['1', '2']);
+      expect(calls.filter((call) => call.path === '/1789/media')).toHaveLength(
+        1,
+      );
+    });
+
+    it("reads a post's insights as metric name to number", async () => {
+      const calls = graphApi({
+        insights: {
+          '18088561820541087': {
+            data: [
+              { name: 'reach', period: 'lifetime', values: [{ value: 61 }] },
+              { name: 'shares', period: 'lifetime', values: [{ value: 2 }] },
+            ],
+          },
+        },
+      });
+
+      await expect(
+        serviceWith().service.mediaInsights('18088561820541087', [
+          'reach',
+          'shares',
+        ]),
+      ).resolves.toEqual({ reach: 61, shares: 2 });
+      expect(calls.at(-1)).toMatchObject({
+        method: 'get',
+        path: '/18088561820541087/insights',
+        params: { metric: 'reach,shares', access_token: TOKEN },
+      });
+    });
+
+    it('passes on the refusal of a token without the insights permission', async () => {
+      graphApi();
+
+      await expect(
+        serviceWith().service.mediaInsights('18088561820541087', ['reach']),
+      ).rejects.toMatchObject({
+        code: 10,
+        refused: true,
+        message: '(#10) Application does not have permission for this action',
+      });
     });
   });
 

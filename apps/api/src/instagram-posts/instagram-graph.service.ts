@@ -2,6 +2,7 @@ import { createHash } from 'node:crypto';
 import { Injectable, Logger } from '@nestjs/common';
 import axios, { AxiosResponse } from 'axios';
 import { RedisService } from '../redis/redis.service';
+import { parseInsights } from './instagram-insights-rules';
 import { PublishingQuota } from './instagram-publishing-budget';
 
 /*
@@ -153,6 +154,12 @@ interface MediaItem {
 
 const MEDIA_FIELDS =
   'id,timestamp,permalink,media_type,media_product_type,caption';
+
+/* A listing of every post needs no captions. */
+const LISTING_FIELDS = 'id,timestamp,permalink,media_type,media_product_type';
+
+/* Posts per page of the account's media; Instagram gives at most 100. */
+const MEDIA_PAGE_SIZE = 100;
 
 export type TokenRenewal =
   | 'renewed'
@@ -537,6 +544,58 @@ export class InstagramGraphService {
       const found = accountMedia(item);
       return found ? [found] : [];
     });
+  }
+
+  /**
+   * Every post on the account (stories aren't listed), newest first, up to
+   * `max`, page by page: what the insights job reads. A read.
+   */
+  async allMedia(max: number): Promise<AccountMedia[]> {
+    const token = await this.requireToken();
+    const accountId = await this.account(token);
+    const media: AccountMedia[] = [];
+    let after: string | undefined;
+    while (media.length < max) {
+      const page = await this.get<{
+        data?: MediaItem[];
+        paging?: { cursors?: { after?: string }; next?: string };
+      }>(
+        `/${accountId}/media`,
+        {
+          fields: LISTING_FIELDS,
+          limit: String(Math.min(MEDIA_PAGE_SIZE, max - media.length)),
+          ...(after ? { after } : {}),
+        },
+        token,
+      );
+      for (const item of page.data ?? []) {
+        const found = accountMedia(item);
+        if (found) media.push(found);
+      }
+      // Only a page with a next one carries a cursor worth following.
+      after = page.paging?.next ? page.paging.cursors?.after : undefined;
+      if (!after || !page.data?.length) break;
+    }
+    return media.slice(0, max);
+  }
+
+  /**
+   * A post's insights, metric name to number (Media Insights). Needs
+   * instagram_manage_insights; without it Instagram answers code 10, as it
+   * does for a post with too few viewers, and code 100 for a metric the
+   * post doesn't support. A read.
+   */
+  async mediaInsights(
+    mediaId: string,
+    metrics: readonly string[],
+  ): Promise<Record<string, number>> {
+    const token = await this.requireToken();
+    const body = await this.get<unknown>(
+      `/${mediaId}/insights`,
+      { metric: metrics.join(',') },
+      token,
+    );
+    return parseInsights(body);
   }
 
   /** How many items a carousel holds. A read. */

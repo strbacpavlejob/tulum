@@ -8,6 +8,8 @@ import { InstagramContentCronService } from './instagram-content-cron.service';
 import { InstagramContentLedgerService } from './instagram-content-ledger.service';
 import { InstagramContentRecoveryService } from './instagram-content-recovery.service';
 import { InstagramGraphService } from './instagram-graph.service';
+import { InstagramInsightsController } from './instagram-insights.controller';
+import { InstagramInsightsService } from './instagram-insights.service';
 import { InstagramNewYearController } from './instagram-new-year.controller';
 import { InstagramNewYearCronService } from './instagram-new-year-cron.service';
 import { InstagramNewYearService } from './instagram-new-year.service';
@@ -31,6 +33,7 @@ import { PublicationHistoryService } from './publication-history.service';
     InstagramNewYearController,
     InstagramContentController,
     InstagramVenueFeaturesController,
+    InstagramInsightsController,
   ],
   providers: [
     InstagramPostsService,
@@ -48,6 +51,7 @@ import { PublicationHistoryService } from './publication-history.service';
     InstagramContentCronService,
     InstagramVenueFeaturesService,
     InstagramVenueFeaturesCronService,
+    InstagramInsightsService,
   ],
   // The short videos (social-videos) publish reels with the same client,
   // pick from the same events, record their reels in the same ledger and
