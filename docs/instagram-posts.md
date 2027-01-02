@@ -320,9 +320,10 @@ and skills) and checked again, for what the first pass didn't change:
 Left as they are: the stories already follow what the skills ask of one
 that the API can make (one idea a frame, text below the top band, the
 venue mentioned, until 14 December); what else they ask for, stickers, polls, links and
-reshares of a post, needs the app. Posting times stay until the account's
-insights can say when its audience is online: the token has no insights
-permission.
+reshares of a post, needs the app. Posting times stay as they are: the
+[insights job](#insights) reads each post's numbers once the token has the
+insights permission, but when the audience is online (`online_followers`)
+needs 100 followers and isn't read.
 
 On 2 January 2027 the captions, slides, stories and reels were checked
 against Jake Schincariol's
@@ -913,6 +914,59 @@ id, link and time.
   `social_media_posts`, which keeps them after the events are gone
   ([The ledger](instagram-content-lifecycle.md#the-ledger)).
 
+## Insights
+
+Instagram's own numbers for each post, so that posts can be compared by
+how many people they reached, sent them on, saved them or followed,
+rather than by likes. The audit of 2 January 2027 had only likes to go on
+(0 to 6 a post) and the dashboard's totals.
+
+- **What is read.** Every feed post and reel on the account, whether the
+  API or a person made it: for a feed post (a carousel or an image)
+  `views`, `reach`, `saved`, `shares`, `likes`, `comments`,
+  `total_interactions`, `follows` and `profile_visits`; for a reel the
+  same without the last two, plus `ig_reels_avg_watch_time`
+  (milliseconds) and `reels_skip_rate`. Stories aren't read: Meta keeps
+  their numbers for 24 hours. Meta gives no follower and non-follower
+  split per post.
+- **When.** Daily at 05:20 (`instagram-insights` in
+  `instagram-content-cron.service.ts`), each post twice: 50 hours after it
+  went up (`day2`; Instagram's numbers lag up to 48 hours) and a week after
+  (`day7`). A post already a week old when first seen is read once, as
+  `day7`, so the first run reads every post so far: Meta keeps a post's
+  insights for two years. A run reads at most 60 posts, oldest first, and
+  leaves the rest to the next. A post with too few viewers for Instagram
+  to show any (under 5) gets an empty capture.
+- **Where.** `social_media_post_insights`
+  (`migrations/20270102150000_social_media_post_insights.sql`): a row per
+  post and capture, with the post's kind, link and time and the metrics
+  as JSON. Each capture is written once and never changed; the API may
+  add and read rows, not change or delete them.
+- **What it needs.** The token's configuration must include
+  `instagram_manage_insights` ([Setup](#setup), step 4), and the migration
+  must be applied. Without the permission every read is refused with
+  `(#10) Application does not have permission for this action`, and a run
+  stops at the first with `instagram-insights.no-permission` in the logs;
+  without the migration it does nothing and asks Instagram nothing.
+- **It only reads.** The job reads Instagram and writes only its own
+  table: nothing is published, changed or taken down.
+  `INSTAGRAM_INSIGHTS=off` stops it, and so does `INSTAGRAM_ENABLED=false`.
+- **Logs.** `instagram-insights.run {"checked":…,"stored":…,"left":…}`,
+  `.read-failed`, `.store-failed` and `.no-permission`.
+
+Comparing posts, in the SQL editor:
+
+```sql
+SELECT published_at::date, media_product_type, capture,
+  (metrics->>'reach')::int AS reach, (metrics->>'shares')::int AS shares,
+  (metrics->>'saved')::int AS saved, (metrics->>'follows')::int AS follows,
+  round((metrics->>'shares')::numeric / nullif((metrics->>'reach')::int, 0), 3) AS shares_per_reach,
+  permalink
+FROM social_media_post_insights
+WHERE capture = 'day7'
+ORDER BY shares_per_reach DESC NULLS LAST;
+```
+
 ## Setup
 
 Done on 26 November 2026: the Meta app **Tulum Posts**, owned by the
@@ -932,9 +986,12 @@ it again, or for another account:
 4. **Configuration.** In step 1 of that page, create the configuration from
    the template. Then, under Facebook Login for Business → Configurations →
    Edit, keep only the Instagram accounts asset and the permissions
-   `instagram_basic` and `instagram_content_publish`; the template also asks
-   for ads, comments and messages. Its token is a system-user token that
-   never expires.
+   `instagram_basic`, `instagram_content_publish` and
+   `instagram_manage_insights` (for the [insights job](#insights)); the
+   template also asks for ads, comments and messages. Its token is a
+   system-user token that never expires. Until 2 January 2027 the
+   configuration had only the first two: adding the third takes a new
+   token (step 6) in `INSTAGRAM_ACCESS_TOKEN`.
 5. **Tester.** App roles → Roles → Add People → Instagram Tester → the
    account. Then, in Instagram, Settings → Apps and websites → Tester
    invites → Accept. Meta's docs say an app that serves only your own
@@ -975,6 +1032,12 @@ it again, or for another account:
     `INSTAGRAM_NEW_YEAR_STORY_COOLDOWN_DAYS` and
     `INSTAGRAM_NEW_YEAR_LAST_MINUTE_FROM`; `off` in both schedules stops
     it.
+11. **Insights.** Apply
+    `migrations/20270102150000_social_media_post_insights.sql`, with the
+    token from a configuration that has `instagram_manage_insights`
+    (step 4). The job runs at the next 05:20, or now with
+    `POST /instagram-content/insights/run`; `GET /instagram-content/insights`
+    shows what it stored ([Insights](#insights)).
 
 ## Admin routes
 
@@ -987,13 +1050,18 @@ it again, or for another account:
 | `GET /instagram-new-year/plan` | The New Year campaign: its slots and the next ten, cooldowns, coverage (events available, shown, left, repeats, showings by format), each day's estimated API use and the account's last 24 hours, and what a carousel and a run of stories now would show and why. Changes nothing. |
 | `POST /instagram-new-year/publish?format=post\|story&dryRun=true` | Draws a campaign carousel or run of stories and stores it to look at; posts nothing, writes no history and uses no slot. Without `dryRun`, publishes now (a carousel once a day), under the same rules. |
 | `GET /instagram-content/posts` and the routes after it | The ledger of what the API published, and a person's answers for unclear publications ([instagram-content-lifecycle.md](instagram-content-lifecycle.md#admin-routes)). |
+| `GET /instagram-content/insights?limit=` | The newest insights captures (50 by default, 200 at most): each post's metrics two days and a week after it went up ([Insights](#insights)). Reads the database only. |
+| `POST /instagram-content/insights/run` | Reads the insights that are due now, as the 05:20 run does. Reads Instagram and writes only `social_media_post_insights`. |
 
 ## Not built yet
 
 - Events at venues made in the dashboard (see above).
 - Collaborator posts with venues: not tried. Meta's overview documents
   collaborators for Facebook Login. Among the venues' own posts, collab
-  posts had 1.9 times the engagement of the rest.
+  posts had 1.9 times the engagement of the rest. Forum reports say an
+  invite made through the API stays pending without notifying the venue,
+  and that a private or age-restricted (18+) account, as many clubs are,
+  refuses it, so it was left out of the 2 January 2027 changes.
 - A location on posts: @belgradish tags one on nearly every post. The API
   takes a `location_id`, the ID of a Facebook Page with a location, which
   hasn't been looked up.

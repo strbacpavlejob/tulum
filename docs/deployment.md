@@ -225,9 +225,15 @@ default 3) caps a venue's stories and group posts a week. Monday's post is
 the weekly overview, venues and their events on list slides, unless
 `INSTAGRAM_WEEKLY_OVERVIEW=off`
 ([instagram-content-lifecycle.md](instagram-content-lifecycle.md#weekly-overview)).
+Each post's insights (reach, shares, saves, follows) are read daily at
+05:20 into `social_media_post_insights` once its migration
+(`20270102150000_social_media_post_insights.sql`) is applied and the
+token comes from a configuration with `instagram_manage_insights`; until
+then a run stops at Instagram's first refusal. `INSTAGRAM_INSIGHTS=off`
+stops it ([instagram-posts.md](instagram-posts.md#insights)).
 `INSTAGRAM_ENABLED=false` stops every scheduled Instagram job at once:
-posts, stories, the New Year campaign, reels, venue features and the
-cleanup; the admin routes still work
+posts, stories, the New Year campaign, reels, venue features, the
+insights and the cleanup; the admin routes still work
 ([instagram-content-lifecycle.md](instagram-content-lifecycle.md)).
 
 Instagram warned the account for automated behaviour on 14 December 2026,
