@@ -2,6 +2,7 @@ import { InstagramLanguage } from './instagram-copy';
 import {
   EventGroup,
   hashtagLine,
+  plainTypography,
   VenueType,
   venueTagsEnabled,
 } from './instagram-post-rules';
@@ -106,8 +107,13 @@ interface VenueFeatureCopy {
   kicker: string;
   /** Under the address on the picture. */
   callToAction: string;
+  /** The caption's first line: the venue, with no emoji in front. */
   hook: (name: string) => string;
+  /** Its kind in the words people search with, and its address. */
+  where: (groupName: string, address: string) => string;
+  /** What Tulum shows about it: no ask, no link. */
   body: string;
+  /** The caption's one ask. */
   question: string;
 }
 
@@ -115,22 +121,25 @@ const VENUE_FEATURE_COPY: Record<InstagramLanguage, VenueFeatureCopy> = {
   en: {
     kicker: 'A place to know',
     callToAction: 'Its events and who’s going, on',
-    hook: (name) => `📍 Meet ${name}`,
-    body: 'Find every event here on Tulum, see who’s going, and match with people at the same party.',
+    hook: (name) => `Meet ${name}`,
+    where: (groupName, address) => `${groupName} in Belgrade, ${address}`,
+    body: "On Tulum you'll find every event here, see who's going and meet the people at the same party.",
     question: 'Been here? Tell us what to order 👇',
   },
   sr: {
     kicker: 'Mesto koje treba da znaš',
     callToAction: 'Njihovi događaji i ko ide, na',
-    hook: (name) => `📍 Upoznaj ${name}`,
-    body: 'Svaki događaj ovde nađi na Tulumu, vidi ko ide i upoznaj ljude sa iste žurke.',
+    hook: (name) => `Upoznaj ${name}`,
+    where: (groupName, address) => `${groupName} u Beogradu, ${address}`,
+    body: 'Na Tulumu nađeš svaki događaj ovde, vidiš ko ide i upoznaš ljude sa iste žurke.',
     question: 'Bio/la si ovde? Napiši nam šta da probamo 👇',
   },
   ru: {
     kicker: 'Место, которое стоит знать',
     callToAction: 'Их события и кто идёт — на',
-    hook: (name) => `📍 Знакомьтесь: ${name}`,
-    body: 'Все события здесь — в Tulum: смотри, кто идёт, и знакомься с людьми на той же вечеринке.',
+    hook: (name) => `Знакомьтесь: ${name}`,
+    where: (groupName, address) => `${groupName} в Белграде, ${address}`,
+    body: 'В Tulum есть все события этого места: видно, кто идёт, и можно познакомиться с людьми на той же вечеринке.',
     question: 'Были здесь? Подскажите, что заказать 👇',
   },
 };
@@ -152,8 +161,9 @@ const FEATURE_HASHTAGS: Record<EventGroup, readonly string[]> = {
 
 /**
  * A feature's caption: the venue (with its @ only while mentions are on),
- * its kind and address, what Tulum shows about it, a question and five
- * hashtags. No dates: it stays up for good.
+ * its kind in the words people search with and its address, what Tulum
+ * shows about it, one ask (a question for the comments) and four hashtags.
+ * No dates: it stays up for good.
  */
 export function buildVenueFeatureCaption(
   venue: FeatureVenue,
@@ -167,11 +177,13 @@ export function buildVenueFeatureCaption(
     mention && venue.instagramHandle
       ? `${venue.name} (@${venue.instagramHandle})`
       : venue.name;
-  return [
-    copy.hook(name),
-    `${groupName} · ${venue.address}`,
-    copy.body,
-    copy.question,
-    hashtagLine(FEATURE_HASHTAGS[venue.group], date, language),
-  ].join('\n\n');
+  return plainTypography(
+    [
+      copy.hook(name),
+      copy.where(groupName, venue.address),
+      copy.body,
+      copy.question,
+      hashtagLine(FEATURE_HASHTAGS[venue.group], date, language),
+    ].join('\n\n'),
+  );
 }

@@ -172,6 +172,8 @@ describe('InstagramNewYearService', () => {
   });
 
   it('adds showings to its record, kept until a month after the campaign', async () => {
+    // The record's lifetime counts from the clock; this spec's is NOW.
+    jest.spyOn(Date, 'now').mockReturnValue(NOW.getTime());
     const { service, redis } = setup({
       ledger: [showing('a', 'feed', 'feed:new-year:x:1')],
     });

@@ -156,10 +156,12 @@ attached by Instagram, like one picked in the app.
   card over a faint blur of itself (never cropped: any shape fits), the
   title, venue, day and time, and under them, bottom centre, a capybara
   dancing to suit the venue type.
-- **Ask card** (2.5 s): the caption's first line without its emoji
-  ("SEND THIS TO THE FRIEND WHO NEVER LEAVES BEFORE 5", or a save ask on
-  its day), under the paper plane of Instagram's share button
-  (`AskScene`, `reelAsk` in `social-video-rules.ts`). Sends bring a reel to
+- **Ask card** (2.5 s): the caption's ask in six words or fewer ("Send
+  this to your crew", or "Save this for later" on the days the caption asks
+  to save), under the paper plane of Instagram's share button (`AskScene`,
+  `reelAskCard` in `social-video-rules.ts`). On-screen text is read at
+  arm's length before it is heard, so the caption's longer ask stays in the
+  caption (the instagram-agent skill's ig-reel). Sends bring a reel to
   people who don't follow the account, and the reels skill installed for
   Claude puts this ask at the end, on screen, with a beat of its own
   ([why](instagram-posts.md#what-the-social-media-skills-changed)). It
@@ -450,15 +452,19 @@ neither waits for the other.
    `publishing` for 15 minutes (the process stopped before Instagram had a
    container) is tried again; a container alone posts nothing.
 
-The caption follows the carousels' style: an ask in capitals (the weekly
-post's asks for the same events, and for tonight's video "SEND THIS TO
-WHOEVER YOU'RE GOING OUT WITH TONIGHT 🌙" or another), the title and days,
-a line per event with the venue's Instagram @-mentioned while
-`INSTAGRAM_VENUE_TAGS` is on (a reel has no slides to tag them on; off, the
-default, names the venue without the @), a question, how Tulum
-works, a library track's credit when it has one and five hashtags, chosen
-as the carousels' are: the city's, #tulumapp and three per theme. TikTok's
-manual caption keeps #beograd #belgrade #tulumapp, two per theme and #fyp.
+The caption opens with its one ask, as the video has hooked the viewer
+already: the weekly post's asks for the same events, and for tonight's
+video "Send this to whoever you're going out with tonight 🌙" or another,
+in sentence case. Then what it shows and when in the words people search
+with ("7 things to do in Belgrade this week (4-10 Jan)", "Where to go
+tonight in Belgrade (Friday 8 January)"), a line per event with the
+venue's Instagram @-mentioned while `INSTAGRAM_VENUE_TAGS` is on (a reel
+has no slides to tag them on; off, the default, names the venue without
+the @), how Tulum works (no link), a library track's credit when it has one
+and four hashtags, chosen as the carousels' are: the city's, #tulumapp and
+two per theme ([why](instagram-posts.md#what-the-social-media-skills-changed)).
+TikTok's manual caption is unchanged: #beograd #belgrade #tulumapp, two
+per theme and #fyp.
 Instagram's own tracks need no credit: the reel names them.
 
 ### TikTok videos from the dashboard

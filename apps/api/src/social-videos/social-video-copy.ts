@@ -14,11 +14,15 @@ export interface ReelCopy {
   titles: Record<VideoTheme, readonly string[]>;
   /** The outro's calls to action. */
   ctas: readonly string[];
-  /** The first line of tonight's caption: an ask in capitals to send it to
-   * someone, as the carousels open. The other themes take the weekly posts'
-   * asks for the same events (COPY's captionHooks). */
+  /** The first line of tonight's caption: its one ask, to send it to
+   * someone. The other themes take the weekly posts' asks for the same
+   * events (COPY's captionHooks). */
   tonightHooks: readonly string[];
-  question: string;
+  /** The card before the outro: the caption's ask in six words or fewer. */
+  askCard: { send: string; save: string };
+  /** Tonight's caption's second line, in the words people search with;
+   * the other themes take the weekly posts' (COPY's weekHook, groupHook). */
+  tonightLine: (day: string) => string;
   /** The TikTok caption's line on what Tulum is for. */
   tiktokLine: string;
   /** Between an event's title and its venue on TikTok, which tags none. */
@@ -74,10 +78,11 @@ export const REEL_COPY: Record<InstagramLanguage, ReelCopy> = {
       'Find events. Meet new people. Discover Tulum.',
     ],
     tonightHooks: [
-      "SEND THIS TO WHOEVER YOU'RE GOING OUT WITH TONIGHT 🌙",
-      "SEND THIS TO THE FRIEND WHO ASKS WHAT WE'RE DOING TONIGHT 👀",
+      "Send this to whoever you're going out with tonight 🌙",
+      "Send this to the friend who asks what we're doing tonight 👀",
     ],
-    question: 'Which one are you going to? 👇',
+    askCard: { send: 'Send this to your crew', save: 'Save this for later' },
+    tonightLine: (day) => `Where to go tonight in Belgrade (${day})`,
     tiktokLine:
       'Find events and meet the people going on Tulum 👉 tulum-app.com',
     tiktokSeparator: ' @ ',
@@ -130,10 +135,11 @@ export const REEL_COPY: Record<InstagramLanguage, ReelCopy> = {
       'Pronađi događaje. Upoznaj nove ljude. Otkrij Tulum.',
     ],
     tonightHooks: [
-      'POŠALJI ONOM S KIM IZLAZIŠ VEČERAS 🌙',
-      'POŠALJI ONOM KO PITA „GDE ĆEMO VEČERAS?“ 👀',
+      'Pošalji onom s kim izlaziš večeras 🌙',
+      'Pošalji onom ko pita "Gde ćemo večeras?" 👀',
     ],
-    question: 'Na koji ideš? 👇',
+    askCard: { send: 'Pošalji ovo ekipi', save: 'Sačuvaj za kasnije' },
+    tonightLine: (day) => `Gde izaći večeras u Beogradu (${day})`,
     tiktokLine:
       'Pronađi događaje na Tulumu i upoznaj ljude koji idu 👉 tulum-app.com',
     tiktokSeparator: ' 📍 ',
@@ -186,10 +192,11 @@ export const REEL_COPY: Record<InstagramLanguage, ReelCopy> = {
       'Находите события. Знакомьтесь. Откройте для себя Tulum.',
     ],
     tonightHooks: [
-      'ОТПРАВЬТЕ ТОМУ, С КЕМ ИДЁТЕ КУДА-НИБУДЬ СЕГОДНЯ 🌙',
-      'ОТПРАВЬТЕ ТОМУ, КТО СПРАШИВАЕТ «КУДА ИДЁМ СЕГОДНЯ?» 👀',
+      'Отправьте тому, с кем идёте куда-нибудь сегодня 🌙',
+      'Отправьте тому, кто спрашивает "Куда идём сегодня?" 👀',
     ],
-    question: 'Куда пойдёте? 👇',
+    askCard: { send: 'Отправьте своей компании', save: 'Сохраните на потом' },
+    tonightLine: (day) => `Куда сходить сегодня в Белграде (${day})`,
     tiktokLine:
       'Находите события в Tulum и знакомьтесь с теми, кто идёт 👉 tulum-app.com',
     tiktokSeparator: ' 📍 ',

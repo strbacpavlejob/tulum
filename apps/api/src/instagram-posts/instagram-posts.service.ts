@@ -637,6 +637,15 @@ export class InstagramPostsService {
           overview,
         };
       },
+      // The first line counts the whole week too.
+      caption: ({ events, overview }) =>
+        buildCaption(
+          'week',
+          events,
+          postWindow(now),
+          post.language,
+          events.length + (overview?.more ?? 0),
+        ),
       cover: ({ events, overview }) => ({
         ...post.cover({
           events,

@@ -27,13 +27,14 @@ import * as slides from './instagram-slides';
 import { FeatureVenue } from './instagram-venue-feature-rules';
 import { InstagramVenueFeaturesService } from './instagram-venue-features.service';
 
-// Tuesday 5 January 2027, 13:05 in Belgrade: a feature day, no campaign post.
-const TUESDAY = new Date('2027-01-05T12:05:00Z');
-// Monday 4 January: not a feature day.
-const MONDAY = new Date('2027-01-04T12:05:00Z');
+// Tuesday 19 January 2027, 13:05 in Belgrade: a feature day, after both
+// New Year campaigns (Serbian New Year's carousels run until 14 January).
+const TUESDAY = new Date('2027-01-19T12:05:00Z');
+// Monday 18 January: not a feature day.
+const MONDAY = new Date('2027-01-18T12:05:00Z');
 // Tuesday 29 December 2026: the New Year campaign posts a carousel.
 const CAMPAIGN_TUESDAY = new Date('2026-12-29T12:05:00Z');
-const RECORD_KEY = 'instagram-venue-features:published:2027-01-05';
+const RECORD_KEY = 'instagram-venue-features:published:2027-01-19';
 const ENV_KEYS = [
   'INSTAGRAM_LANGUAGE',
   'INSTAGRAM_VENUE_FEATURES_SCHEDULE',
@@ -214,7 +215,7 @@ describe('InstagramVenueFeaturesService', () => {
           mediaFormat: 'image',
           lifecycle: 'evergreen',
           expiresAt: null,
-          contentDate: '2027-01-05',
+          contentDate: '2027-01-19',
         }),
         dedupeKey: 'venue:ig:kptm',
         venue: expect.objectContaining({ id: 'kptm', followers: 900 }),
@@ -224,7 +225,7 @@ describe('InstagramVenueFeaturesService', () => {
       graph.publishImage.mock.invocationCallOrder[0],
     );
     const [, caption, altText] = graph.publishImage.mock.calls[0];
-    expect(caption).toContain('📍 Meet Venue kptm');
+    expect(caption.split('\n')[0]).toBe('Meet Venue kptm');
     expect(caption).not.toContain('@kptm');
     expect(altText).toContain('Venue kptm, Žorža Klemensoa 29g');
     expect(render.mock.calls[0][0]).toMatchObject({
@@ -375,7 +376,7 @@ describe('InstagramVenueFeaturesService', () => {
     });
 
     await expect(service.plan(TUESDAY)).resolves.toMatchObject({
-      date: '2027-01-05',
+      date: '2027-01-19',
       schedule: [0, 2, 4],
       campaignDay: false,
       configured: { instagram: true, r2: true, ledger: true },

@@ -88,12 +88,25 @@ export interface InstagramCopy {
   sameMonthRange: (firstDay: number, lastDay: string) => string;
   /** Between an event's title and its venue in a caption. */
   venueSeparator: string;
-  /** The weekly posts' captions. The first line asks to send the post to
-   * someone the reader can picture, or to save it; they take turns. */
+  /**
+   * The one ask a caption makes: to send the post to someone the reader
+   * can picture, or to save it; they take turns by day. A carousel's
+   * caption ends with it, a reel's opens with it (the reel has hooked the
+   * viewer already). In sentence case: capitals read as shouting.
+   */
   captionHooks: Record<PostKind, readonly string[]>;
+  /**
+   * A weekly post's first line, the one the feed shows: what it lists, how
+   * many and when, in the words people search Instagram with ("things to
+   * do in Belgrade"). The date range is written with a hyphen.
+   */
+  weekHook: (count: number, range: string) => string;
+  groupHook: (group: EventGroup, count: number, range: string) => string;
+  /** The covers' and lists' headings. */
   weekHeading: (range: string) => string;
   groupHeading: (group: EventGroup, emoji: string, range: string) => string;
-  question: string;
+  /** How Tulum works, in a caption: what it does, not another ask, and no
+   * link (a caption's links can't be tapped; the profile has it). */
   closingLine: string;
   newYear: NewYearCopy;
 }
@@ -113,12 +126,12 @@ export interface NewYearCopy {
   day: string;
   closing: [string, string, string, string];
   themes: Record<NewYearTheme, string>;
-  /** The captions. */
+  /** The captions: the one ask or hook they open with, and the heading. */
   eveHooks: readonly string[];
   dayHook: string;
   eveHeading: string;
   dayHeading: string;
-  question: string;
+  /** How Tulum works on the night: no ask, no link. */
   closingLine: string;
 }
 
@@ -169,42 +182,45 @@ const EN: InstagramCopy = {
   venueSeparator: ' at ',
   captionHooks: {
     week: [
-      'SEND THIS TO WHOEVER PLANS YOUR WEEKEND 🗓️',
-      'SAVE THIS FOR THE WEEK 📌',
-      "SEND THIS TO THE FRIEND WHO SAYS THERE'S NOTHING ON 👀",
+      'Send this to whoever plans your weekend 🗓️',
+      'Save this for the week 📌',
+      "Send this to the friend who says there's nothing on 👀",
     ],
     bars: [
-      'SEND THIS TO YOUR "JUST ONE DRINK" FRIEND 🍸',
-      'SAVE THE LIST 📌',
-      'SEND THIS TO WHOEVER PICKS THE BAR 🍸',
+      'Send this to your "just one drink" friend 🍸',
+      'Save the list 📌',
+      'Send this to whoever picks the bar 🍸',
     ],
     taverns: [
-      'SEND THIS TO THE FRIEND WHO KNOWS EVERY KAFANA SONG 🎻',
-      'SAVE THE LIST 📌',
-      'SEND THIS TO YOUR KAFANA CREW 🍺',
+      'Send this to the friend who knows every kafana song 🎻',
+      'Save the list 📌',
+      'Send this to your kafana crew 🍺',
     ],
     clubs: [
-      'SEND THIS TO THE FRIEND WHO NEVER LEAVES BEFORE 5 🪩',
-      'SAVE THE LIST 📌',
-      'SEND THIS TO YOUR WEEKEND CREW 🪩',
+      'Send this to the friend who never leaves before 5 🪩',
+      'Save the list 📌',
+      'Send this to your weekend crew 🪩',
     ],
     food: [
-      'SEND THIS TO WHOEVER ALWAYS PICKS THE RESTAURANT 🍽️',
-      'SAVE THE LIST 📌',
-      'SEND THIS TO YOUR NEXT DATE ❤️',
+      'Send this to whoever always picks the restaurant 🍽️',
+      'Save the list 📌',
+      'Send this to your next date ❤️',
     ],
     culture: [
-      'SEND THIS TO THE FRIEND YOU GO TO GIGS WITH 🎟️',
-      'SAVE THE LIST 📌',
-      'SEND THIS TO WHOEVER WANTS MORE LIVE MUSIC 🎶',
+      'Send this to the friend you go to gigs with 🎟️',
+      'Save the list 📌',
+      'Send this to whoever wants more live music 🎶',
     ],
   },
+  weekHook: (count, range) =>
+    `${counted('en', count, { one: 'thing', other: 'things' })} to do in Belgrade this week (${range})`,
+  groupHook: (group, count, range) =>
+    `${EN.groups[group]} in Belgrade this week: ${EN.picks(count)} (${range})`,
   weekHeading: (range) => `This week in Belgrade ✨ ${range}`,
   groupHeading: (group, emoji, range) =>
     `${EN.groups[group]} in Belgrade this week ${emoji} ${range}`,
-  question: "Made it to the last slide? Tell us which one you're going to 👇",
   closingLine:
-    'Join an event on Tulum, check in when you get there and meet the people who are there too 👉 tulum-app.com',
+    "On Tulum you can see who's going, check in when you get there and meet the people at the same party.",
   newYear: {
     eveKicker: "New Year's Eve in Belgrade",
     dayKicker: "New Year's Day in Belgrade",
@@ -225,17 +241,15 @@ const EN: InstagramCopy = {
       'last-minute': "Last-Minute New Year's Eve Plans",
     },
     eveHooks: [
-      "SAVE THIS FOR NEW YEAR'S EVE 📌",
-      'SEND THIS TO WHOEVER STILL HAS NO NYE PLANS 🥂',
-      'WHERE ARE YOU RINGING IN {year}? 🎆',
+      "Save this for New Year's Eve 📌",
+      'Send this to whoever still has no NYE plans 🥂',
+      'Where are you ringing in {year}? 🎆',
     ],
-    dayHook: "THE PARTY ISN'T OVER 🥂",
+    dayHook: "The party isn't over 🥂",
     eveHeading: "New Year's Eve in Belgrade 🎆",
     dayHeading: "New Year's Day in Belgrade 🥂",
-    question:
-      "Made it to the last slide? Tell us where you're ringing it in 👇",
     closingLine:
-      "Going out for New Year's? Join your party on Tulum, check in when you get there and meet the people celebrating with you 👉 tulum-app.com",
+      "On Tulum you can see who's at your New Year's party, check in when you get there and meet the people celebrating with you.",
   },
 };
 
@@ -276,42 +290,45 @@ const SR: InstagramCopy = {
   venueSeparator: ' 📍 ',
   captionHooks: {
     week: [
-      'POŠALJI ONOM KO PLANIRA VIKEND 🗓️',
-      'SAČUVAJ ZA OVU NEDELJU 📌',
-      'POŠALJI ONOM KO KAŽE DA NEMA NIŠTA DA SE RADI 👀',
+      'Pošalji onom ko planira vikend 🗓️',
+      'Sačuvaj za ovu nedelju 📌',
+      'Pošalji onom ko kaže da nema ništa da se radi 👀',
     ],
     bars: [
-      'POŠALJI ONOM KO UVEK IDE „SAMO NA JEDNO PIĆE“ 🍸',
-      'SAČUVAJ LISTU 📌',
-      'POŠALJI ONOM KO BIRA BAR 🍸',
+      'Pošalji onom ko uvek ide "samo na jedno piće" 🍸',
+      'Sačuvaj listu 📌',
+      'Pošalji onom ko bira bar 🍸',
     ],
     taverns: [
-      'POŠALJI ONOM KO ZNA SVE KAFANSKE PESME 🎻',
-      'SAČUVAJ LISTU 📌',
-      'POŠALJI EKIPI ZA KAFANU 🍺',
+      'Pošalji onom ko zna sve kafanske pesme 🎻',
+      'Sačuvaj listu 📌',
+      'Pošalji ekipi za kafanu 🍺',
     ],
     clubs: [
-      'POŠALJI ONOM KO NE IDE KUĆI PRE PET 🪩',
-      'SAČUVAJ LISTU 📌',
-      'POŠALJI EKIPI ZA VIKEND 🪩',
+      'Pošalji onom ko ne ide kući pre pet 🪩',
+      'Sačuvaj listu 📌',
+      'Pošalji ekipi za vikend 🪩',
     ],
     food: [
-      'POŠALJI ONOM KO UVEK BIRA RESTORAN 🍽️',
-      'SAČUVAJ LISTU 📌',
-      'POŠALJI OSOBI S KOJOM IDEŠ NA DEJT ❤️',
+      'Pošalji onom ko uvek bira restoran 🍽️',
+      'Sačuvaj listu 📌',
+      'Pošalji osobi s kojom ideš na dejt ❤️',
     ],
     culture: [
-      'POŠALJI ONOM S KIM IDEŠ NA KONCERTE 🎟️',
-      'SAČUVAJ LISTU 📌',
-      'POŠALJI ONOM KO HOĆE VIŠE MUZIKE UŽIVO 🎶',
+      'Pošalji onom s kim ideš na koncerte 🎟️',
+      'Sačuvaj listu 📌',
+      'Pošalji onom ko hoće više muzike uživo 🎶',
     ],
   },
+  weekHook: (count, range) =>
+    `Gde izaći u Beogradu ove nedelje: ${SR.picks(count)} (${range})`,
+  groupHook: (group, count, range) =>
+    `${SR.groups[group]} u Beogradu ove nedelje: ${SR.picks(count)} (${range})`,
   weekHeading: (range) => `Ove nedelje u Beogradu ✨ ${range}`,
   groupHeading: (group, emoji, range) =>
     `${SR.groups[group]} u Beogradu ove nedelje ${emoji} ${range}`,
-  question: 'Kraj liste! Napiši u komentaru gde ideš 👇',
   closingLine:
-    'Pridruži se događaju na Tulumu, potvrdi dolazak kad stigneš i upoznaj ljude koji su tu 👉 tulum-app.com',
+    'Na Tulumu vidiš ko ide, potvrdiš dolazak kad stigneš i upoznaš ljude sa iste žurke.',
   newYear: {
     eveKicker: 'Doček Nove godine u Beogradu',
     dayKicker: 'Prvi januar u Beogradu',
@@ -333,16 +350,15 @@ const SR: InstagramCopy = {
       'last-minute': 'Doček u poslednji čas',
     },
     eveHooks: [
-      'SAČUVAJ ZA DOČEK 📌',
-      'POŠALJI ONOM KO JOŠ NEMA PLAN ZA DOČEK 🥂',
-      'GDE DOČEKUJEŠ {year}? 🎆',
+      'Sačuvaj za doček 📌',
+      'Pošalji onom ko još nema plan za doček 🥂',
+      'Gde dočekuješ {year}? 🎆',
     ],
-    dayHook: 'ŽURKA SE NASTAVLJA 🥂',
+    dayHook: 'Žurka se nastavlja 🥂',
     eveHeading: 'Doček Nove godine u Beogradu 🎆',
     dayHeading: 'Prvi januar u Beogradu 🥂',
-    question: 'Kraj liste! Napiši u komentaru gde dočekuješ 👇',
     closingLine:
-      'Izlaziš za doček? Pridruži se svojoj žurci na Tulumu, potvrdi dolazak kad stigneš i upoznaj ljude koji slave s tobom 👉 tulum-app.com',
+      'Na Tulumu vidiš ko je na tvojoj žurci za doček, potvrdiš dolazak kad stigneš i upoznaš ljude koji slave s tobom.',
   },
 };
 
@@ -389,42 +405,45 @@ const RU: InstagramCopy = {
   venueSeparator: ' 📍 ',
   captionHooks: {
     week: [
-      'ОТПРАВЬТЕ ТОМУ, КТО ПЛАНИРУЕТ ВАШИ ВЫХОДНЫЕ 🗓️',
-      'СОХРАНИТЕ НА ЭТУ НЕДЕЛЮ 📌',
-      'ОТПРАВЬТЕ ТОМУ, КТО ГОВОРИТ, ЧТО ПОЙТИ НЕКУДА 👀',
+      'Отправьте тому, кто планирует ваши выходные 🗓️',
+      'Сохраните на эту неделю 📌',
+      'Отправьте тому, кто говорит, что пойти некуда 👀',
     ],
     bars: [
-      'ОТПРАВЬТЕ ТОМУ, КТО ВСЕГДА «ТОЛЬКО НА ОДИН БОКАЛ» 🍸',
-      'СОХРАНИТЕ СПИСОК 📌',
-      'ОТПРАВЬТЕ ТОМУ, КТО ВЫБИРАЕТ БАР 🍸',
+      'Отправьте тому, кто всегда "только на один бокал" 🍸',
+      'Сохраните список 📌',
+      'Отправьте тому, кто выбирает бар 🍸',
     ],
     taverns: [
-      'ОТПРАВЬТЕ ТОМУ, КТО ЗНАЕТ ВСЕ ПЕСНИ В КАФАНЕ 🎻',
-      'СОХРАНИТЕ СПИСОК 📌',
-      'ОТПРАВЬТЕ СВОЕЙ КОМПАНИИ ДЛЯ КАФАНЫ 🍺',
+      'Отправьте тому, кто знает все песни в кафане 🎻',
+      'Сохраните список 📌',
+      'Отправьте своей компании для кафаны 🍺',
     ],
     clubs: [
-      'ОТПРАВЬТЕ ТОМУ, КТО НЕ УХОДИТ ДОМОЙ РАНЬШЕ ПЯТИ 🪩',
-      'СОХРАНИТЕ СПИСОК 📌',
-      'ОТПРАВЬТЕ СВОЕЙ КОМПАНИИ НА ВЫХОДНЫЕ 🪩',
+      'Отправьте тому, кто не уходит домой раньше пяти 🪩',
+      'Сохраните список 📌',
+      'Отправьте своей компании на выходные 🪩',
     ],
     food: [
-      'ОТПРАВЬТЕ ТОМУ, КТО ВСЕГДА ВЫБИРАЕТ РЕСТОРАН 🍽️',
-      'СОХРАНИТЕ СПИСОК 📌',
-      'ОТПРАВЬТЕ ТОМУ, С КЕМ ИДЁТЕ НА СВИДАНИЕ ❤️',
+      'Отправьте тому, кто всегда выбирает ресторан 🍽️',
+      'Сохраните список 📌',
+      'Отправьте тому, с кем идёте на свидание ❤️',
     ],
     culture: [
-      'ОТПРАВЬТЕ ТОМУ, С КЕМ ХОДИТЕ НА КОНЦЕРТЫ 🎟️',
-      'СОХРАНИТЕ СПИСОК 📌',
-      'ОТПРАВЬТЕ ТОМУ, КТО ХОЧЕТ БОЛЬШЕ ЖИВОЙ МУЗЫКИ 🎶',
+      'Отправьте тому, с кем ходите на концерты 🎟️',
+      'Сохраните список 📌',
+      'Отправьте тому, кто хочет больше живой музыки 🎶',
     ],
   },
+  weekHook: (count, range) =>
+    `Куда сходить в Белграде на этой неделе: ${RU.picks(count)} (${range})`,
+  groupHook: (group, count, range) =>
+    `${RU.groups[group]} в Белграде на этой неделе: ${RU.picks(count)} (${range})`,
   weekHeading: (range) => `На этой неделе в Белграде ✨ ${range}`,
   groupHeading: (group, emoji, range) =>
     `${RU.groups[group]} в Белграде на этой неделе ${emoji} ${range}`,
-  question: 'Долистали до конца? Напишите в комментариях, куда пойдёте 👇',
   closingLine:
-    'Присоединяйтесь к событию в Tulum, отметьтесь на месте и знакомьтесь с теми, кто тоже пришёл 👉 tulum-app.com',
+    'В Tulum видно, кто идёт, можно отметиться на месте и познакомиться с теми, кто тоже пришёл.',
   newYear: {
     eveKicker: 'Новый год в Белграде',
     dayKicker: '1 января в Белграде',
@@ -446,17 +465,15 @@ const RU: InstagramCopy = {
       'last-minute': 'Новый год: в последний момент',
     },
     eveHooks: [
-      'СОХРАНИТЕ НА НОВЫЙ ГОД 📌',
-      'ОТПРАВЬТЕ ТОМУ, У КОГО ЕЩЁ НЕТ ПЛАНОВ НА НОВЫЙ ГОД 🥂',
-      'ГДЕ ВСТРЕЧАЕТЕ {year}? 🎆',
+      'Сохраните на Новый год 📌',
+      'Отправьте тому, у кого ещё нет планов на Новый год 🥂',
+      'Где встречаете {year}? 🎆',
     ],
-    dayHook: 'ПРАЗДНИК ПРОДОЛЖАЕТСЯ 🥂',
+    dayHook: 'Праздник продолжается 🥂',
     eveHeading: 'Новый год в Белграде 🎆',
     dayHeading: '1 января в Белграде 🥂',
-    question:
-      'Долистали до конца? Напишите в комментариях, где встречаете Новый год 👇',
     closingLine:
-      'Идёте встречать Новый год? Присоединяйтесь к своей вечеринке в Tulum, отметьтесь на месте и знакомьтесь с теми, кто празднует рядом 👉 tulum-app.com',
+      'В Tulum видно, кто будет на вашей новогодней вечеринке, можно отметиться на месте и познакомиться с теми, кто празднует рядом.',
   },
 };
 
@@ -484,16 +501,14 @@ const SERBIAN_NEW_YEAR: Record<InstagramLanguage, NewYearCopy> = {
       'last-minute': 'Last-Minute Serbian New Year',
     },
     eveHooks: [
-      'SAVE THIS FOR SERBIAN NEW YEAR 📌',
-      'SEND THIS TO WHOEVER WANTS TO CELEBRATE TWICE 🥂',
-      'READY TO RING IN {year} ONE MORE TIME? 🎆',
+      'Save this for Serbian New Year 📌',
+      'Send this to whoever wants to celebrate twice 🥂',
+      'Ready to ring in {year} one more time? 🎆',
     ],
     eveHeading: 'Serbian New Year in Belgrade 🎆',
     dayHeading: '14 January in Belgrade 🥂',
-    question:
-      "Made it to the last slide? Tell us where you're celebrating Serbian New Year 👇",
     closingLine:
-      'Going out for Serbian New Year? Join your party on Tulum, check in when you get there and meet the people celebrating with you 👉 tulum-app.com',
+      "On Tulum you can see who's at your Serbian New Year party, check in when you get there and meet the people celebrating with you.",
   },
   sr: {
     ...SR.newYear,
@@ -510,16 +525,14 @@ const SERBIAN_NEW_YEAR: Record<InstagramLanguage, NewYearCopy> = {
       'last-minute': 'Srpska Nova u poslednji čas',
     },
     eveHooks: [
-      'SAČUVAJ ZA SRPSKU NOVU GODINU 📌',
-      'POŠALJI ONOM KO HOĆE DA SLAVI JOŠ JEDNOM 🥂',
-      'GDE DOČEKUJEŠ SRPSKU NOVU GODINU? 🎆',
+      'Sačuvaj za Srpsku Novu godinu 📌',
+      'Pošalji onom ko hoće da slavi još jednom 🥂',
+      'Gde dočekuješ Srpsku Novu godinu? 🎆',
     ],
     eveHeading: 'Srpska Nova godina u Beogradu 🎆',
     dayHeading: '14. januar u Beogradu 🥂',
-    question:
-      'Kraj liste! Napiši u komentaru gde dočekuješ Srpsku Novu godinu 👇',
     closingLine:
-      'Izlaziš za Srpsku Novu godinu? Pridruži se svojoj žurci na Tulumu, potvrdi dolazak kad stigneš i upoznaj ljude koji slave s tobom 👉 tulum-app.com',
+      'Na Tulumu vidiš ko je na tvojoj žurci za Srpsku Novu godinu, potvrdiš dolazak kad stigneš i upoznaš ljude koji slave s tobom.',
   },
   ru: {
     ...RU.newYear,
@@ -536,16 +549,14 @@ const SERBIAN_NEW_YEAR: Record<InstagramLanguage, NewYearCopy> = {
       'last-minute': 'Старый Новый год: в последний момент',
     },
     eveHooks: [
-      'СОХРАНИТЕ НА СТАРЫЙ НОВЫЙ ГОД 📌',
-      'ОТПРАВЬТЕ ТОМУ, КТО ХОЧЕТ ОТМЕТИТЬ ЕЩЁ РАЗ 🥂',
-      'ГДЕ ВСТРЕЧАЕТЕ СТАРЫЙ НОВЫЙ ГОД? 🎆',
+      'Сохраните на Старый Новый год 📌',
+      'Отправьте тому, кто хочет отметить ещё раз 🥂',
+      'Где встречаете Старый Новый год? 🎆',
     ],
     eveHeading: 'Старый Новый год в Белграде 🎆',
     dayHeading: '14 января в Белграде 🥂',
-    question:
-      'Долистали до конца? Напишите в комментариях, где встречаете Старый Новый год 👇',
     closingLine:
-      'Идёте встречать Старый Новый год? Присоединяйтесь к своей вечеринке в Tulum, отметьтесь на месте и знакомьтесь с теми, кто празднует рядом 👉 tulum-app.com',
+      'В Tulum видно, кто будет на вашей вечеринке в Старый Новый год, можно отметиться на месте и познакомиться с теми, кто празднует рядом.',
   },
 };
 

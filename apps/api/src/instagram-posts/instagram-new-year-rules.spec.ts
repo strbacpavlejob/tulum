@@ -1,4 +1,5 @@
 import { describe, expect, it } from '@jest/globals';
+import { COPY } from './instagram-copy';
 import {
   buildNewYearCaption,
   campaignDay,
@@ -925,10 +926,10 @@ describe('Serbian New Year', () => {
       at: new Date('2027-01-10T19:00:00Z'),
     });
     expect(caption.split('\n')[1]).toBe(
-      'Serbian New Year in Belgrade 🎆 13 – 14 Jan · 3 days to go',
+      'Serbian New Year in Belgrade 🎆 13-14 Jan, 3 days to go',
     );
     expect(caption.split('\n').at(-1)).toBe(
-      '#belgrade #tulumapp #srpskanovagodina #pravoslavnanovagodina #beogradnocu',
+      '#belgrade #tulumapp #srpskanovagodina #beogradnocu',
     );
     const serbian = buildNewYearCaption(events, {
       campaign: SERBIAN,
@@ -938,7 +939,7 @@ describe('Serbian New Year', () => {
       language: 'sr',
     });
     expect(serbian.split('\n')[1]).toBe(
-      'Srpska Nova u klubu 🪩 13–14. jan · još 3 dana',
+      'Srpska Nova u klubu 🪩 13-14. jan, još 3 dana',
     );
   });
 });
@@ -967,7 +968,7 @@ describe('buildNewYearCaption', () => {
   ];
   const window = { from: EVE_START, until: NEW_YEARS_DAY_END };
 
-  it('asks for a save or send, counts down, lists the events with their time and venue (untagged: the slides tag them), and adds five hashtags', () => {
+  it('asks for a save or send, counts down, lists the events with their time and venue (untagged: the slides tag them), and adds four hashtags', () => {
     const caption = buildNewYearCaption(events, {
       campaign: CAMPAIGN,
       window,
@@ -975,16 +976,23 @@ describe('buildNewYearCaption', () => {
     });
     const lines = caption.split('\n');
 
-    expect(lines[0]).toMatch(/^[A-Z' ?0-9]+ \S+$/u);
+    // One ask, in sentence case: capitals read as shouting.
+    expect(
+      COPY.en.newYear.eveHooks.map((hook) => hook.replace('{year}', '2027')),
+    ).toContain(lines[0]);
+    expect(lines[0]).toMatch(/^[A-Z][a-z]/);
     expect(lines[1]).toBe(
-      "New Year's Eve in Belgrade 🎆 31 Dec – 1 Jan · 2 days to go",
+      "New Year's Eve in Belgrade 🎆 31 Dec - 1 Jan, 2 days to go",
     );
     expect(caption).toContain(
-      '🍸 Thu 31 Dec 13:00 · NYE Matinée at Venue mat\n🪩 Thu 31 Dec 22:00 · Doček Hot Mess at Venue night\n🍺 Thu 31 Dec · Doček u kafani at Venue untimed',
+      'Thu 31 Dec 13:00 - NYE Matinée at Venue mat\nThu 31 Dec 22:00 - Doček Hot Mess at Venue night\nThu 31 Dec - Doček u kafani at Venue untimed',
     );
-    expect(caption).toContain('tulum-app.com');
+    // No second ask (a question for the comments), and no link, which a
+    // caption can't open.
+    expect(caption).not.toContain('tulum-app.com');
+    expect(caption).not.toContain('👇');
     expect(caption.split('\n').at(-1)).toBe(
-      '#belgrade #tulumapp #novagodina #doceknovegodine #beogradnocu',
+      '#belgrade #tulumapp #novagodina #doceknovegodine',
     );
   });
 
@@ -996,7 +1004,7 @@ describe('buildNewYearCaption', () => {
       theme: 'club',
     });
     expect(caption.split('\n')[1]).toBe(
-      "New Year's Eve: Club Edition 🪩 31 Dec – 1 Jan · 26 days to go",
+      "New Year's Eve: Club Edition 🪩 31 Dec - 1 Jan, 26 days to go",
     );
   });
 
@@ -1009,14 +1017,10 @@ describe('buildNewYearCaption', () => {
       language: 'sr',
     });
     expect(serbian.split('\n')[1]).toBe(
-      'Doček u klubu 🪩 31. dec – 1. jan · još 26 dana',
+      'Doček u klubu 🪩 31. dec - 1. jan, još 26 dana',
     );
-    expect(serbian).toContain(
-      '🍸 Čet 31. dec 13:00 · NYE Matinée 📍 Venue mat',
-    );
-    expect(serbian).toContain(
-      'Kraj liste! Napiši u komentaru gde dočekuješ 👇',
-    );
+    expect(serbian).toContain('Čet 31. dec 13:00 - NYE Matinée 📍 Venue mat');
+    expect(serbian).toContain('Na Tulumu vidiš ko je na tvojoj žurci za doček');
 
     const russian = buildNewYearCaption(events.slice(0, 1), {
       campaign: CAMPAIGN,
@@ -1028,7 +1032,7 @@ describe('buildNewYearCaption', () => {
       language: 'ru',
     });
     expect(russian.split('\n').slice(0, 2)).toEqual([
-      'ПРАЗДНИК ПРОДОЛЖАЕТСЯ 🥂',
+      'Праздник продолжается 🥂',
       '1 января в Белграде 🥂 1 янв.',
     ]);
   });
@@ -1043,7 +1047,7 @@ describe('buildNewYearCaption', () => {
         }).split('\n')[0],
     );
     expect(new Set(hooks).size).toBe(3);
-    expect(hooks).toContain('WHERE ARE YOU RINGING IN 2027? 🎆');
+    expect(hooks).toContain('Where are you ringing in 2027? 🎆');
   });
 
   it("calls it tonight on the eve, and New Year's Day after it", () => {
@@ -1056,7 +1060,7 @@ describe('buildNewYearCaption', () => {
       at: new Date('2026-12-31T10:00:00Z'),
     });
     expect(eve.split('\n')[1]).toBe(
-      "New Year's Eve in Belgrade 🎆 31 Dec – 1 Jan · tonight",
+      "New Year's Eve in Belgrade 🎆 31 Dec - 1 Jan, tonight",
     );
 
     const day = buildNewYearCaption(events.slice(0, 1), {
@@ -1068,7 +1072,7 @@ describe('buildNewYearCaption', () => {
       at: new Date('2027-01-01T12:00:00Z'),
     });
     expect(day.split('\n').slice(0, 2)).toEqual([
-      "THE PARTY ISN'T OVER 🥂",
+      "The party isn't over 🥂",
       "New Year's Day in Belgrade 🥂 1 Jan",
     ]);
   });

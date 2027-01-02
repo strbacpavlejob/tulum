@@ -62,7 +62,7 @@ describe('venue feature rules', () => {
     ]);
   });
 
-  it('writes a caption without dates, naming the venue without @ unless mentions are on', () => {
+  it('writes a caption without dates: the venue, its kind in the words people search for, one ask, four hashtags', () => {
     const kptm = venue({ id: 'v1', name: 'KPTM', instagramHandle: 'kptm.bar' });
 
     const plain = buildVenueFeatureCaption(
@@ -73,20 +73,23 @@ describe('venue feature rules', () => {
       false,
     );
     expect(plain.split('\n\n')).toEqual([
-      '📍 Meet KPTM',
-      'Bars · Žorža Klemensoa 29g',
-      expect.stringContaining('on Tulum'),
-      expect.stringContaining('👇'),
-      expect.stringMatching(/^#belgrade #tulumapp #belgradebars( #\S+){2}$/),
+      // No emoji in front of the first line.
+      'Meet KPTM',
+      'Bars in Belgrade, Žorža Klemensoa 29g',
+      "On Tulum you'll find every event here, see who's going and meet the people at the same party.",
+      'Been here? Tell us what to order 👇',
+      expect.stringMatching(/^#belgrade #tulumapp #belgradebars #\S+$/),
     ]);
     expect(plain).not.toContain('@');
     expect(plain).not.toMatch(
       /\b(Mon|Tue|Wed|Thu|Fri|Sat|Sun)\b|\d{1,2}:\d{2}/,
     );
+    // Typed, not typeset: a straight apostrophe.
+    expect(plain).not.toMatch(/[\u2018\u2019]/);
 
     expect(
       buildVenueFeatureCaption(kptm, 'Barovi', '2026-12-31', 'sr', true),
-    ).toMatch(/^📍 Upoznaj KPTM \(@kptm\.bar\)/);
+    ).toMatch(/^Upoznaj KPTM \(@kptm\.bar\)\n\nBarovi u Beogradu, /);
     expect(venueFeatureMentions(undefined)).toBe(false);
     expect(venueFeatureMentions('on')).toBe(true);
   });

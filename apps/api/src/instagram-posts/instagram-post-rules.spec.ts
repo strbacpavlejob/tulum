@@ -1,7 +1,5 @@
 import { describe, expect, it } from '@jest/globals';
 import {
-  instagramEnabled,
-  venueTagsEnabled,
   buildCaption,
   DEFAULT_MAX_SLIDES,
   formatDateRange,
@@ -9,15 +7,18 @@ import {
   formatTime,
   GROUP_VENUE_TYPES,
   groupOfVenueType,
+  instagramEnabled,
   isVenueType,
   maxSlides,
   parseSchedule,
   pickEvents,
+  plainTypography,
   POST_KINDS,
   PostEvent,
   PostKind,
   postWindow,
   slideText,
+  venueTagsEnabled,
   withoutPromoted,
 } from './instagram-post-rules';
 
@@ -260,8 +261,10 @@ describe('instagramEnabled', () => {
 describe('buildCaption', () => {
   // Thursday 26 November, 18:05 in Belgrade.
   const window = postWindow(new Date('2026-11-26T17:05:00Z'));
+  const last = (caption: string, back: number) =>
+    caption.split('\n\n').at(-back);
 
-  it('asks for a send, lists the events with their venues, asks which one, says how Tulum works and adds hashtags', () => {
+  it('opens with what it lists in the words people search for, then the events, how Tulum works, one ask and four hashtags', () => {
     const caption = buildCaption(
       'bars',
       [
@@ -283,22 +286,34 @@ describe('buildCaption', () => {
     );
     expect(caption).toBe(
       [
-        'SEND THIS TO WHOEVER PICKS THE BAR 🍸',
-        'Bars in Belgrade this week 🍸 26 – 29 Nov',
+        'Bars in Belgrade this week: 2 picks (26-29 Nov)',
         '',
-        '🍸 Fri 27 Nov · Jazz Night at KPTM',
-        '🍸 Sat 28 Nov · Quiz at Bar Central',
+        'Fri 27 Nov - Jazz Night at KPTM',
+        'Sat 28 Nov - Quiz at Bar Central',
         '',
-        "Made it to the last slide? Tell us which one you're going to 👇",
+        "On Tulum you can see who's going, check in when you get there and meet the people at the same party.",
         '',
-        'Join an event on Tulum, check in when you get there and meet the people who are there too 👉 tulum-app.com',
+        'Send this to whoever picks the bar 🍸',
         '',
-        '#belgrade #tulumapp #belgradebars #gdeizaci #beogradnocu',
+        '#belgrade #tulumapp #belgradebars #gdeizaci',
       ].join('\n'),
     );
   });
 
-  it('gives the taverns their own heading, emoji and hashtags', () => {
+  it("counts the week's events on Monday's overview, which lists only some", () => {
+    const caption = buildCaption(
+      'week',
+      [event({ id: 'a' })],
+      window,
+      'en',
+      56,
+    );
+    expect(caption.split('\n')[0]).toBe(
+      '56 things to do in Belgrade this week (26-29 Nov)',
+    );
+  });
+
+  it('gives the taverns their own first line and hashtags', () => {
     const caption = buildCaption(
       'taverns',
       [
@@ -312,54 +327,91 @@ describe('buildCaption', () => {
       ],
       window,
     );
-    expect(caption).toContain('Taverns in Belgrade this week 🍺 26 – 29 Nov');
-    expect(caption).toContain('🍺 Fri 27 Nov · Tamburaši at Kafana ?');
+    expect(caption).toContain(
+      'Taverns in Belgrade this week: 1 pick (26-29 Nov)',
+    );
+    expect(caption).toContain('Fri 27 Nov - Tamburaši at Kafana ?');
     expect(caption).toContain('#tulumapp #kafana');
   });
 
-  it('opens with another ask each day', () => {
-    const openings = ['2026-11-30', '2026-12-01', '2026-12-02', '2026-12-03']
+  it('ends with another ask each day', () => {
+    const asks = ['2026-11-30', '2026-12-01', '2026-12-02', '2026-12-03']
       .map((date) => postWindow(new Date(`${date}T17:05:00Z`)))
       .map((day) => buildCaption('week', [event({ id: 'a' })], day))
-      .map((caption) => caption.split('\n')[0]);
-    expect(openings).toEqual([
-      'SEND THIS TO WHOEVER PLANS YOUR WEEKEND 🗓️',
-      'SAVE THIS FOR THE WEEK 📌',
-      "SEND THIS TO THE FRIEND WHO SAYS THERE'S NOTHING ON 👀",
-      'SEND THIS TO WHOEVER PLANS YOUR WEEKEND 🗓️',
+      .map((caption) => last(caption, 2));
+    expect(asks).toEqual([
+      'Send this to whoever plans your weekend 🗓️',
+      'Save this for the week 📌',
+      "Send this to the friend who says there's nothing on 👀",
+      'Send this to whoever plans your weekend 🗓️',
     ]);
   });
 
   it("asks each kind's readers to send it to someone they can picture", () => {
-    const opening = (kind: PostKind, date: string) =>
-      buildCaption(
-        kind,
-        [event({ id: 'a' })],
-        postWindow(new Date(`${date}T17:05:00Z`)),
-      ).split('\n')[0];
-    expect(opening('clubs', '2026-11-30')).toBe(
-      'SEND THIS TO THE FRIEND WHO NEVER LEAVES BEFORE 5 🪩',
+    const ask = (kind: PostKind, date: string) =>
+      last(
+        buildCaption(
+          kind,
+          [event({ id: 'a' })],
+          postWindow(new Date(`${date}T17:05:00Z`)),
+        ),
+        2,
+      );
+    expect(ask('clubs', '2026-11-30')).toBe(
+      'Send this to the friend who never leaves before 5 🪩',
     );
-    expect(opening('food', '2026-12-02')).toBe(
-      'SEND THIS TO YOUR NEXT DATE ❤️',
-    );
+    expect(ask('food', '2026-12-02')).toBe('Send this to your next date ❤️');
   });
 
-  it('shows the ask and the heading before "more", in every kind and language', () => {
+  it('shows its first line whole before "more", with no emoji in front, in every kind and language', () => {
+    const searched = {
+      en: /in Belgrade/,
+      sr: /u Beogradu/,
+      ru: /в Белграде/,
+    };
     for (const language of ['en', 'sr', 'ru'] as const) {
       for (const kind of POST_KINDS) {
-        for (const date of ['2026-11-30', '2026-12-01', '2026-12-02']) {
-          const caption = buildCaption(
-            kind,
-            [event({ id: 'a' })],
-            postWindow(new Date(`${date}T17:05:00Z`)),
-            language,
-          );
-          const [ask, heading] = caption.split('\n');
-          // The feed shows about 125 characters before "more".
-          expect(`${ask}\n${heading}`.length).toBeLessThanOrEqual(125);
-        }
+        const [first] = buildCaption(
+          kind,
+          [event({ id: 'a' })],
+          window,
+          language,
+        ).split('\n');
+        // The feed shows about 125 characters before "more".
+        expect(first.length).toBeLessThanOrEqual(125);
+        expect(first).not.toMatch(/^\p{Extended_Pictographic}/u);
+        expect(first).toMatch(searched[language]);
       }
+    }
+  });
+
+  it('makes one ask, in sentence case, with no question for the comments and no link', () => {
+    for (const language of ['en', 'sr', 'ru'] as const) {
+      for (const kind of POST_KINDS) {
+        const caption = buildCaption(
+          kind,
+          [event({ id: 'a' })],
+          window,
+          language,
+        );
+        expect(caption).not.toContain('tulum-app.com');
+        expect(caption).not.toContain('👇');
+        // Three words in capitals in a row read as shouting.
+        expect(caption).not.toMatch(/(?:\b\p{Lu}{2,}\b\s+){2}\b\p{Lu}{2,}\b/u);
+      }
+    }
+  });
+
+  it('lists the events without an emoji in front of each', () => {
+    const caption = buildCaption(
+      'week',
+      [event({ id: 'a' }), event({ id: 'b', group: 'clubs' })],
+      window,
+    );
+    const lines = caption.split('\n\n')[1].split('\n');
+    expect(lines).toHaveLength(2);
+    for (const line of lines) {
+      expect(line).toMatch(/^\p{L}/u);
     }
   });
 
@@ -375,7 +427,7 @@ describe('buildCaption', () => {
     }
   });
 
-  it("keeps the kind's own tag and moves the others along each Monday", () => {
+  it("keeps the kind's own tag and moves the other along each Monday", () => {
     const tags = ['2026-11-30', '2026-12-06', '2026-12-07', '2026-12-14'].map(
       (date) =>
         buildCaption(
@@ -388,17 +440,17 @@ describe('buildCaption', () => {
           .at(-1),
     );
     expect(tags).toEqual([
-      '#beograd #tulumapp #belgradebars #beogradnocu #belgradenightlife',
-      '#beograd #tulumapp #belgradebars #beogradnocu #belgradenightlife',
-      '#beograd #tulumapp #belgradebars #belgradenightlife #gdeizaci',
-      '#beograd #tulumapp #belgradebars #gdeizaci #beogradnocu',
+      '#beograd #tulumapp #belgradebars #beogradnocu',
+      '#beograd #tulumapp #belgradebars #beogradnocu',
+      '#beograd #tulumapp #belgradebars #belgradenightlife',
+      '#beograd #tulumapp #belgradebars #gdeizaci',
     ]);
   });
 
-  it('has at most 5 hashtags, the most Instagram allows, in every post', () => {
+  it('has four hashtags in every post, under the five Instagram allows', () => {
     for (const kind of POST_KINDS) {
       const caption = buildCaption(kind, [event({ id: 'a' })], window);
-      expect(caption.match(/#\S+/g)).toHaveLength(5);
+      expect(caption.match(/#\S+/g)).toHaveLength(4);
     }
   });
 
@@ -431,28 +483,26 @@ describe('buildCaption', () => {
     ];
     expect(buildCaption('bars', events, window, 'sr')).toBe(
       [
-        'POŠALJI ONOM KO BIRA BAR 🍸',
-        'Barovi u Beogradu ove nedelje 🍸 26–29. nov',
+        'Barovi u Beogradu ove nedelje: 1 događaj (26-29. nov)',
         '',
-        '🍸 Pet 27. nov · Jazz Night 📍 KPTM',
+        'Pet 27. nov - Jazz Night 📍 KPTM',
         '',
-        'Kraj liste! Napiši u komentaru gde ideš 👇',
+        'Na Tulumu vidiš ko ide, potvrdiš dolazak kad stigneš i upoznaš ljude sa iste žurke.',
         '',
-        'Pridruži se događaju na Tulumu, potvrdi dolazak kad stigneš i upoznaj ljude koji su tu 👉 tulum-app.com',
+        'Pošalji onom ko bira bar 🍸',
         '',
-        '#beograd #tulumapp #belgradebars #gdeizaci #beogradnocu',
+        '#beograd #tulumapp #belgradebars #gdeizaci',
       ].join('\n'),
     );
     const russian = buildCaption('week', events, window, 'ru');
-    expect(russian.split('\n').slice(0, 4)).toEqual([
-      'ОТПРАВЬТЕ ТОМУ, КТО ГОВОРИТ, ЧТО ПОЙТИ НЕКУДА 👀',
-      'На этой неделе в Белграде ✨ 26–29 нояб.',
+    expect(russian.split('\n').slice(0, 3)).toEqual([
+      'Куда сходить в Белграде на этой неделе: 1 событие (26-29 нояб.)',
       '',
-      '🍸 Пт, 27 нояб. · Jazz Night 📍 KPTM',
+      'Пт, 27 нояб. - Jazz Night 📍 KPTM',
     ]);
   });
 
-  it("keeps within Instagram's 2,200 characters and 5 hashtags, with no tags", () => {
+  it("keeps within Instagram's 2,200 characters, keeping its ask, with no tags", () => {
     const events = Array.from({ length: 30 }, (_, i) =>
       event({
         id: `e${i}`,
@@ -463,8 +513,18 @@ describe('buildCaption', () => {
     const caption = buildCaption('week', events, window);
     expect(caption.length).toBeLessThanOrEqual(2_200);
     expect((caption.match(/@/g) ?? []).length).toBe(0);
-    expect((caption.match(/#/g) ?? []).length).toBeLessThanOrEqual(5);
-    expect(caption).toContain('tulum-app.com');
+    expect((caption.match(/#/g) ?? []).length).toBe(4);
+    expect(last(caption, 2)).toBe(
+      "Send this to the friend who says there's nothing on 👀",
+    );
+  });
+});
+
+describe('plainTypography', () => {
+  it('writes what a phone keyboard types', () => {
+    expect(
+      plainTypography('Who’s “in” – 4 – 10 Jan, 28 Dec – 3 Jan, „da“ «да» …'),
+    ).toBe('Who\'s "in" - 4-10 Jan, 28 Dec - 3 Jan, "da" "да" ...');
   });
 });
 

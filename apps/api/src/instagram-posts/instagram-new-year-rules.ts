@@ -924,10 +924,11 @@ const NEW_YEAR_HASHTAGS: Record<NewYearOccasion, string[]> = {
 };
 
 /**
- * A campaign post's caption: like a weekly post's (an ask, the heading, a
- * line per event with its venue tagged, a question for the comments, how
- * Tulum works and five hashtags), with its theme, the countdown and each event's
- * time.
+ * A campaign post's caption: its one ask (or on New Year's Day its hook),
+ * the heading, a line per event with its venue and time, how Tulum works on
+ * the night, and four hashtags, with its theme and the countdown. Unlike a
+ * weekly post's it opens with the ask; the seasonal rework (phase 7 of
+ * docs/instagram-content-lifecycle.md) gives it a hook first too.
  */
 export function buildNewYearCaption(
   events: readonly PostEvent[],
@@ -955,12 +956,11 @@ export function buildNewYearCaption(
   if (isNewYearsDay(window.from, campaign)) {
     opening = `${copy.dayHook}\n${titled ?? copy.dayHeading} ${range}`;
   } else {
-    // An ask in capitals, as on the weekly posts; they take turns by the
-    // hour the post goes out.
+    // The campaign's asks take turns by the hour the post goes out.
     const hook = copy.eveHooks[
       Math.floor(at.getTime() / HOUR_MS) % copy.eveHooks.length
     ].replace('{year}', String(campaign.year + 1));
-    opening = `${hook}\n${titled ?? copy.eveHeading} ${range}${countdown ? ` · ${countdown.toLowerCase()}` : ''}`;
+    opening = `${hook}\n${titled ?? copy.eveHeading} ${range}${countdown ? `, ${countdown.toLowerCase()}` : ''}`;
   }
   const hashtags = hashtagLine(
     NEW_YEAR_HASHTAGS[campaign.occasion],
@@ -970,7 +970,7 @@ export function buildNewYearCaption(
   return captionWithEvents(
     opening,
     events,
-    [copy.question, copy.closingLine, hashtags],
+    [copy.closingLine, hashtags],
     language,
     (event) => dayAndTime(event, language),
   );
