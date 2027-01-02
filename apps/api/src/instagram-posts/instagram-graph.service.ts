@@ -253,6 +253,37 @@ export class InstagramGraphService {
   }
 
   /**
+   * Publishes one picture to the feed: its container, with the caption and
+   * alt text, then media_publish.
+   */
+  async publishImage(
+    imageUrl: string,
+    caption: string,
+    altText: string,
+  ): Promise<PublishResult> {
+    const token = await this.currentToken();
+    if (!token) {
+      return { status: 'failed', error: 'INSTAGRAM_ACCESS_TOKEN is not set' };
+    }
+    let accountId: string;
+    let containerId: string;
+    try {
+      accountId = await this.account(token);
+      containerId = await this.createTaggedContainer(
+        accountId,
+        { image_url: imageUrl, caption },
+        [],
+        token,
+        altText,
+      );
+      await this.waitUntilReady(containerId, token);
+    } catch (error) {
+      return { status: 'failed', error: describe(error) };
+    }
+    return this.publishContainer(accountId, containerId, token);
+  }
+
+  /**
    * Publishes a story: a container for its picture, then media_publish.
    * Instagram's API can't add stickers (a link, a poll), so the picture
    * carries the call to action; the venue is mentioned when it is one the
@@ -541,6 +572,40 @@ export class InstagramGraphService {
     return { ...found, username: item.username ?? null };
   }
 
+  /** Whether INSTAGRAM_DELETE_ACCESS_TOKEN is set. */
+  canDelete(): boolean {
+    return deleteToken() !== null;
+  }
+
+  /**
+   * Deletes a post (a whole carousel, a story or a reel) with
+   * INSTAGRAM_DELETE_ACCESS_TOKEN: Meta documents DELETE /<media-id> only
+   * for Instagram API with Facebook Login, with a Facebook user token that
+   * has instagram_manage_contents. Never tried again here; the cleanup
+   * decides. Throws InstagramApiError.
+   */
+  async deleteMedia(mediaId: string): Promise<void> {
+    const token = deleteToken();
+    if (!token) {
+      throw new InstagramApiError(
+        'INSTAGRAM_DELETE_ACCESS_TOKEN is not set',
+        true,
+      );
+    }
+    const answer = await request(() =>
+      axios.delete<{ success?: boolean }>(graphUrl(`/${mediaId}`, token), {
+        params: { access_token: token },
+        timeout: REQUEST_TIMEOUT_MS,
+      }),
+    );
+    if (answer.success !== true) {
+      throw new InstagramApiError(
+        'Instagram answered the deletion without success',
+        false,
+      );
+    }
+  }
+
   /** The account's own ID and username. A read. */
   async accountProfile(): Promise<{ id: string; username: string | null }> {
     const token = await this.requireToken();
@@ -804,6 +869,12 @@ function graphUrl(path: string, token: string): string {
 
 function configuredToken(): string | null {
   return process.env.INSTAGRAM_ACCESS_TOKEN?.trim() || null;
+}
+
+/* The Facebook Login user token that may delete posts, kept apart from the
+ * publishing token (docs/instagram-content-lifecycle.md). */
+function deleteToken(): string | null {
+  return process.env.INSTAGRAM_DELETE_ACCESS_TOKEN?.trim() || null;
 }
 
 function accountMedia(item: MediaItem): AccountMedia | null {

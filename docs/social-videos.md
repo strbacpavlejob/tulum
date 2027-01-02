@@ -134,6 +134,12 @@ attached by Instagram, like one picked in the app.
   have their own history: a reel may show an event a story or carousel
   showed. Reels and TikTok videos keep apart too: a TikTok video may show
   what a reel showed, and reels don't count TikTok videos.
+- **Venue limit (reels only):** a reel leaves out venues that had
+  `INSTAGRAM_VENUE_WEEKLY_LIMIT` (3) stories, group posts and reels that
+  week, and a reel that is up records its events in the posts' promotion
+  history (channel `reel`), so they count toward that limit
+  ([instagram-content-lifecycle.md](instagram-content-lifecycle.md#reels)).
+  TikTok videos pick as before.
 
 ## The video
 
@@ -554,6 +560,7 @@ made on the dashboard.
 | `SOCIAL_VIDEO_ENABLED` | `true` | Runs the daily reel; `false` stops it |
 | `SOCIAL_VIDEO_DRY_RUN` | `false` | Renders the day's video to `temp/previews/` only: no rows, no platform calls |
 | `SOCIAL_VIDEO_INSTAGRAM_ENABLED` | `true` | Publishes the daily video as a reel |
+| `INSTAGRAM_ENABLED` | `true` | `false` stops the scheduled renders and reels with every other Instagram job; the hourly sweep still deletes files |
 | `SOCIAL_VIDEO_REQUIRE_APPROVAL` | `false` | A reel waits for an admin's approval |
 | `SOCIAL_VIDEO_INSTAGRAM_MUSIC` | `true` | Reels get a track from Instagram's library |
 | `SOCIAL_VIDEO_INSTAGRAM_MUSIC_SEARCHES` | see [music](#music) | JSON: a style's searches, e.g. `{"tavern":["narodna"]}` |

@@ -41,7 +41,10 @@ function row(
 
 function setup(
   events: unknown[],
-  { followersColumn = true }: { followersColumn?: boolean } = {},
+  {
+    followersColumn = true,
+    venues = [],
+  }: { followersColumn?: boolean; venues?: unknown[] } = {},
 ) {
   const calls: Call[] = [];
   const fetch = (input: string | URL | Request, init?: RequestInit) => {
@@ -55,11 +58,16 @@ function setup(
     const method = init?.method ?? 'GET';
     const table = url.pathname.split('/').pop() ?? '';
     calls.push({ method, table, params: url.searchParams });
-    const reply = method === 'GET' && table === 'events' ? events : [];
+    const reply =
+      method === 'GET' && table === 'events'
+        ? events
+        : method === 'GET' && table === 'venues'
+          ? venues
+          : [];
     // As PostgREST answers before the followers' migration.
     const missing =
       !followersColumn &&
-      table === 'events' &&
+      (table === 'events' || table === 'venues') &&
       url.searchParams.get('select')?.includes('instagram_followers');
     return Promise.resolve(
       new Response(
@@ -91,6 +99,65 @@ function setup(
 }
 
 describe('InstagramPostsDataService', () => {
+  describe('fetchFeatureVenues', () => {
+    const venue = (id: string, overrides: Record<string, unknown> = {}) => ({
+      id,
+      name: `Venue ${id}`,
+      address: 'Žorža Klemensoa 29g',
+      venue_type: 'bar',
+      picture_url: `https://img.tulum-app.com/venues/${id}.webp`,
+      venue_contacts: {
+        instagram_handle: '@KPTM.bar',
+        instagram_followers: 900,
+      },
+      ...overrides,
+    });
+
+    it('asks for imported venues with a picture and an address, and keeps the usable ones', async () => {
+      const { service, calls } = setup([], {
+        venues: [
+          venue('ok'),
+          venue('no-name', { name: '  ' }),
+          venue('no-type', { venue_type: 'hotel' }),
+          venue('no-address', { address: null }),
+        ],
+      });
+
+      await expect(service.fetchFeatureVenues()).resolves.toEqual([
+        {
+          id: 'ok',
+          name: 'Venue ok',
+          address: 'Žorža Klemensoa 29g',
+          venueType: 'bar',
+          group: 'bars',
+          pictureUrl: 'https://img.tulum-app.com/venues/ok.webp',
+          instagramHandle: 'kptm.bar',
+          followers: 900,
+        },
+      ]);
+      const params = calls[0].params;
+      expect(calls[0].table).toBe('venues');
+      expect(params.get('scraper')).toBe('not.is.null');
+      expect(params.get('picture_url')).toBe('not.is.null');
+      expect(params.get('address')).toBe('not.is.null');
+    });
+
+    it("reads them without followers until the followers' migration is applied", async () => {
+      const { service, calls } = setup([], {
+        followersColumn: false,
+        venues: [venue('ok', { venue_contacts: { instagram_handle: 'kptm' } })],
+      });
+
+      await expect(service.fetchFeatureVenues()).resolves.toEqual([
+        expect.objectContaining({ id: 'ok', followers: 0 }),
+      ]);
+      expect(calls).toHaveLength(2);
+      expect(calls[1].params.get('select')).not.toContain(
+        'instagram_followers',
+      );
+    });
+  });
+
   it("asks for active events at imported venues in the post's window", async () => {
     const { service, calls } = setup([]);
 

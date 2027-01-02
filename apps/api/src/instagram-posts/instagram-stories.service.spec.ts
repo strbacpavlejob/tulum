@@ -38,10 +38,11 @@ import {
 import * as slides from './instagram-slides';
 import {
   Publication,
-  PublicationFormat,
+  ClaimChannel,
   PublicationHistoryMissingError,
   PublicationHistoryService,
 } from './publication-history.service';
+import { WeekPromotion } from './instagram-promotion-rules';
 
 // Friday 27 November: 10:00 in Belgrade is 09:00 UTC.
 const AT_10 = new Date('2026-11-27T09:00:00Z');
@@ -60,6 +61,7 @@ const ENV_KEYS = [
   'INSTAGRAM_PUBLISH_DELAY_MINUTES',
   'INSTAGRAM_DAILY_LIMIT',
   'INSTAGRAM_VENUE_TAGS',
+  'INSTAGRAM_VENUE_WEEKLY_LIMIT',
 ];
 
 function event(
@@ -97,6 +99,8 @@ interface Setup {
   events?: PostEvent[];
   promoted?: Publication[];
   recent?: Publication[];
+  /** The week's promotions, for the venue limit. */
+  weekPromotions?: WeekPromotion[];
   publishResults?: PublishResult[];
   missingPictures?: string[];
   /** Events another run claims first. */
@@ -117,6 +121,7 @@ function setup({
   events = EVENTS,
   promoted = [],
   recent = [],
+  weekPromotions = [],
   publishResults = [],
   missingPictures = [],
   takenByOthers = [],
@@ -164,10 +169,10 @@ function setup({
   // The table: an event's claim, by event id.
   const rows = new Map<
     string,
-    { format: PublicationFormat; status: string; runKey: string }
+    { channel: ClaimChannel; status: string; runKey: string }
   >();
   for (const id of takenByOthers) {
-    rows.set(id, { format: 'feed', status: 'publishing', runKey: 'other' });
+    rows.set(id, { channel: 'story', status: 'publishing', runKey: 'other' });
   }
   const missing = () => Promise.reject(new PublicationHistoryMissingError());
   const history = {
@@ -178,17 +183,21 @@ function setup({
     storiesSince: jest.fn(() =>
       historyMissing ? missing() : Promise.resolve(recent),
     ),
+    weekPromotions: jest.fn((now: Date) => {
+      void now;
+      return historyMissing ? missing() : Promise.resolve(weekPromotions);
+    }),
     hasRun: jest.fn((prefix: string) =>
       Promise.resolve(
         [...rows.values()].some((row) => row.runKey.startsWith(prefix)),
       ),
     ),
     claim: jest.fn(
-      (ids: readonly string[], format: PublicationFormat, runKey: string) => {
+      (ids: readonly string[], channel: ClaimChannel, runKey: string) => {
         const claimed = new Set<string>();
         for (const id of ids) {
           if (rows.has(id)) continue;
-          rows.set(id, { format, status: 'publishing', runKey });
+          rows.set(id, { channel, status: 'publishing', runKey });
           claimed.add(id);
         }
         return Promise.resolve(claimed);
@@ -515,6 +524,49 @@ describe('InstagramStoriesService', () => {
     await expect(service.publishDueStories(minutes(-5))).resolves.toBeNull();
     await expect(service.publishDueStories(minutes(45))).resolves.toBeNull();
     expect(data.fetchEvents).not.toHaveBeenCalled();
+  });
+
+  it("shows the week's post's and a group post's events, but not a story's twice", async () => {
+    const { service } = setup({
+      promoted: [
+        { ...promotedEvent('bar', 'Event bar'), channel: 'overview' },
+        { ...promotedEvent('club', 'Event club'), channel: 'feed' },
+        promotedEvent('gig', 'Event gig'),
+      ],
+    });
+
+    const run = await service.publishDueStories(AT_10);
+
+    expect(run?.eligible).toBe(3);
+    expect(run?.stories.map((s) => s.eventId)).not.toContain('gig');
+  });
+
+  it("takes tonight's events before tomorrow's", async () => {
+    const { service } = setup();
+
+    const run = await service.publishDueStories(AT_10);
+
+    // bar and club are tonight's (club at 23:00), gig and dinner tomorrow's:
+    // the stories are in date order, and tonight's come first.
+    expect(run?.stories.slice(0, 2).map((s) => s.eventId)).toEqual([
+      'bar',
+      'club',
+    ]);
+  });
+
+  it('leaves out venues at their weekly limit, but not for the New Year campaign', async () => {
+    const weekPromotions: WeekPromotion[] = [1, 2, 3].map((n) => ({
+      venueId: 'venue-bar',
+      channel: 'feed',
+      runKey: `feed:2026-11-2${n}:bars:x`,
+    }));
+    const { service, history } = setup({ weekPromotions });
+
+    const run = await service.publishDueStories(AT_10);
+
+    expect(run?.eligible).toBe(3);
+    expect(run?.stories.map((s) => s.eventId)).not.toContain('bar');
+    expect(history.weekPromotions).toHaveBeenCalledWith(AT_10);
   });
 
   it('leaves out promoted events and events whose title is a promoted one', async () => {
@@ -1205,6 +1257,7 @@ function promotedEvent(eventId: string, title: string): Publication {
     title,
     venueId: `venue-${eventId}`,
     format: 'story',
+    channel: 'story',
     status: 'published',
     runKey: 'story:2026-11-26T18:00:abc',
     createdAt: '2026-11-26T17:01:00Z',

@@ -17,8 +17,10 @@ All of them stay within [how much the account publishes](#how-much-the-account-p
 which Instagram's warning of 14 December 2026 set.
 
 They share a [publishing history](#publishing-history) in the database,
-so the weekly posts and the daily stories promote an event once: in a story
-or in a post. The campaign may show an event again after a cooldown. The
+so an event is promoted once in each channel (a story, its group's post,
+the week's post), and a venue at most three times a week
+([Promotion history](instagram-content-lifecycle.md#promotion-history)).
+The campaign may show an event again after a cooldown. The
 code is in `apps/api/src/instagram-posts/`.
 
 Every post, story and reel the API publishes also gets a row in a ledger,
@@ -54,13 +56,18 @@ That morning the jobs were paused on Railway (`INSTAGRAM_POSTS_SCHEDULE`,
 `INSTAGRAM_STORIES_SCHEDULE`, `INSTAGRAM_NEW_YEAR_POSTS` and
 `INSTAGRAM_NEW_YEAR_STORIES` set to `off`, `SOCIAL_VIDEO_ENABLED` to
 `false`). Delete those variables to start again, once the lighter
-defaults below are deployed (before that, the old ones would run). From
-then on:
+defaults below are deployed (before that, the old ones would run). Since
+phase 2 of the [content lifecycle](instagram-content-lifecycle.md#cleanup),
+`INSTAGRAM_ENABLED=false` alone stops every scheduled Instagram job, and
+removing it starts them again with their own schedules. From then on:
 
 - **About one feed post a day:** a weekly carousel, or on the campaign's
   days its carousel instead ([the weekly post steps aside](#schedule)).
 - **3 or 4 stories a day:** the daily stories once at 17:00, of 1 or 2
   events, and during the campaign 2 more at 19:00.
+- **A venue feature three times a week**, on Tuesday, Thursday and
+  Sunday at about 13:00, and only while the day's limit leaves room for
+  everything else ([venue features](instagram-content-lifecycle.md#venue-features)).
 - **Reels three times a week**, on Monday, Wednesday and Friday
   ([social-videos.md](social-videos.md#settings)).
 - **No venue tags unless switched on:** since 18 December 2026,
@@ -98,7 +105,7 @@ for its venue.
 
 | Day (Belgrade) | Post                                          | Venue types            |
 | -------------- | --------------------------------------------- | ---------------------- |
-| Monday         | This week in Belgrade: every group, in turns  | all below              |
+| Monday         | This week in Belgrade: the [weekly overview](instagram-content-lifecycle.md#weekly-overview), every venue by followers | all below              |
 | Tuesday        | Concerts & culture                            | `event_venue`          |
 | Wednesday      | Restaurants & cafés                           | `restaurant`, `cafe`   |
 | Thursday       | Bars                                          | `bar`                  |
@@ -138,10 +145,14 @@ for its venue.
   Club Tulum, Tulum Swipe Club), and development and production share the
   database. When real venues sign up in the dashboard, test venues need a
   marker before their events can be posted.
-- Events a story or an earlier post promoted are left out, and so are other
-  events with their title ([publishing history](#publishing-history)). So
-  Tuesday's culture post doesn't repeat the culture events of Monday's week
-  post, and a post doesn't repeat what the morning's stories showed.
+- Events an earlier post of the same channel promoted are left out, and so
+  are other events with their title ([publishing history](#publishing-history)).
+  Monday's week post is the overview, the groups' posts are another
+  channel, and the stories a third: Tuesday's culture post may show culture
+  events Monday's post or a story showed, but two group posts never show
+  the same event. The groups' posts also leave out venues at their weekly
+  limit (`INSTAGRAM_VENUE_WEEKLY_LIMIT`, default 3); the week's post
+  doesn't ([Promotion history](instagram-content-lifecycle.md#promotion-history)).
 - Events at venues with more Instagram followers come first
   ([Venue followers](#venue-followers)), then events more guests are going
   to; among equals, events on days the post has fewer events on, so that a
@@ -158,6 +169,10 @@ for its venue.
 
 ### Slides
 
+- Monday's post is the weekly overview: a cover, list slides of venues and
+  their events, and a closing slide with the week's other events
+  ([Weekly overview](instagram-content-lifecycle.md#weekly-overview)). With
+  `INSTAGRAM_WEEKLY_OVERVIEW=off` it is a post like the groups', below.
 - 1080×1350 JPEGs (4:5), sRGB, 150–300 KB each.
 - [Satori](https://github.com/vercel/satori) lays a slide out and turns its
   text into shapes, and sharp draws it, so Railway needs no fonts installed.
@@ -405,17 +420,21 @@ Looked at on 27 November 2026 through Apify:
   the posts' make an event fit to promote: an imported venue of one of the
   six venue types, a picture in R2, a title with text once emoji are left
   out. The schema has no other validation flag.
-- **Not promoted yet:** an event in the history, from a story or a post, is
-  left out, and so is another event with its title. With nothing left the
-  slot is skipped: stories never repeat an event.
+- **Not in a story yet:** an event a story showed is left out, and so is
+  another event with its title; one in a post can still have its story. So
+  are the events of venues at their weekly limit (`INSTAGRAM_VENUE_WEEKLY_LIMIT`,
+  default 3: [Promotion history](instagram-content-lifecycle.md#promotion-history)).
+  With nothing left the slot is skipped: stories never repeat an event.
 - **How many:** one or two, at random each run (`INSTAGRAM_STORIES_EVENTS`:
   `1-2`, or one number such as `3`; at most 10). It was two or three until
   14 December 2026.
-- **Picked by followers, then at random, for variety:** never two events
-  at one venue or with one title; each pick from a group (bars, taverns,
-  clubs, food, culture) the run hasn't shown yet when there is one, and at
-  a venue the last day's stories didn't show when there is one. Among
-  those, a pick takes the events of the venues with the most Instagram
+- **Picked by night, then followers, then at random, for variety:** never
+  two events at one venue or with one title; each pick from a group (bars,
+  taverns, clubs, food, culture) the run hasn't shown yet when there is one,
+  and at a venue the last day's stories didn't show when there is one.
+  Among those, a pick takes tonight's events before tomorrow's (an event
+  before 05:00 belongs to the night before), then the events of the venues
+  with the most Instagram
   followers ([Venue followers](#venue-followers)), then a group at random,
   then a venue in it, then one of its events, so the bars, which have most
   of the events, don't fill the stories, and a venue with ten events has
@@ -798,15 +817,20 @@ counts as none.
 `social_media_publications`
 (`migrations/20261126213507_social_media_publications.sql`) has a row per
 event a story or a post promoted: the event, the platform (`instagram`), the
-format (`story` or `feed`), the run (`story:<slot>:<run>` or
-`feed:<date>:<kind>:<run>`), the status, and once published the media id,
-link and time.
+format (`story` or `feed`), the channel (`story`, `feed` for a group's post,
+`overview` for the week's post) and the week, the run (`story:<slot>:<run>`
+or `feed:<date>:<kind>:<run>`), the status, and once published the media
+id, link and time.
 
-- **Once per event.** Its unique key (event, platform) lets an event be
-  promoted once on Instagram, in a story or in a post, whichever comes
-  first. Runs claim their events by inserting rows that skip events already
-  there, so two runs can't take the same event, whichever job they belong
-  to. The New Year campaign's runs claim the same way, but only to record
+- **Once per channel.** Its unique key (event, platform, channel, week)
+  lets an event be promoted once in each channel and week; the posts and
+  stories leave out an event their channel promoted in any week
+  ([Promotion history](instagram-content-lifecycle.md#promotion-history),
+  from `migrations/20261230203512_social_media_publications_channels.sql`;
+  before it the key was (event, platform): once on Instagram, in any
+  channel). Runs claim their events by inserting rows that skip events
+  already there, so two runs can't take the same event in a channel,
+  whichever job they belong to. The New Year campaign's runs claim the same way, but only to record
   an event's first showing: they show an event again after its cooldown,
   and keep those showings in Redis
   ([Showing events again](#showing-events-again)).

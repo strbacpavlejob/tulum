@@ -1,7 +1,7 @@
 import { Injectable, Logger } from '@nestjs/common';
 import { Cron } from '@nestjs/schedule';
 import { calendarDateInZone } from '../scrape/shared/scraper.helpers';
-import { POST_TIME_ZONE } from './instagram-post-rules';
+import { instagramEnabled, POST_TIME_ZONE } from './instagram-post-rules';
 import { InstagramPostsService } from './instagram-posts.service';
 import { publishDelay } from './instagram-publish-delay';
 
@@ -21,6 +21,7 @@ export class InstagramPostsCronService {
     timeZone: POST_TIME_ZONE,
   })
   async publishScheduledPost(): Promise<void> {
+    if (!instagramEnabled(process.env.INSTAGRAM_ENABLED)) return;
     try {
       const date = calendarDateInZone(new Date(), POST_TIME_ZONE);
       const minutes = publishDelay('weekly-post')(date);

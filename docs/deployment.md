@@ -207,7 +207,27 @@ token never expires; a token that stops working is reported in the logs.
 Everything published gets a row in the ledger (its migration above), whose
 expiries `INSTAGRAM_WEEKLY_EXPIRES_AT` (06:00) and
 `INSTAGRAM_SEASONAL_GRACE_HOURS` (6) set, and an hourly job settles the
-publications without a clear outcome; it only reads Instagram
+publications without a clear outcome; it only reads Instagram. Taking
+expired posts down is off until `INSTAGRAM_CLEANUP_ENABLED=true`, and then
+only lists them for a person until `INSTAGRAM_CLEANUP_METHOD=api` (with
+`INSTAGRAM_DELETE_ACCESS_TOKEN`, a Facebook Login user token; optional
+`INSTAGRAM_CLEANUP_INTERVAL_MINUTES`, `_MAX_PER_RUN`, `_MAX_ATTEMPTS`).
+Venue features (one evergreen post per venue, three a week by default,
+`INSTAGRAM_VENUE_FEATURES_SCHEDULE`, `off` to stop) need the ledger's
+migration and go out only then; apply the followers' migration and data
+fix first for the most-followed venues to come first.
+The promotion history's channels
+(`20261230203512_social_media_publications_channels.sql`) go after the API
+that knows them is deployed, never before: the API before it claims with
+the key the migration removes. Until it is applied an event is promoted
+once in any channel, as before. `INSTAGRAM_VENUE_WEEKLY_LIMIT` (1 to 20,
+default 3) caps a venue's stories and group posts a week. Monday's post is
+the weekly overview, venues and their events on list slides, unless
+`INSTAGRAM_WEEKLY_OVERVIEW=off`
+([instagram-content-lifecycle.md](instagram-content-lifecycle.md#weekly-overview)).
+`INSTAGRAM_ENABLED=false` stops every scheduled Instagram job at once:
+posts, stories, the New Year campaign, reels, venue features and the
+cleanup; the admin routes still work
 ([instagram-content-lifecycle.md](instagram-content-lifecycle.md)).
 
 Instagram warned the account for automated behaviour on 14 December 2026,

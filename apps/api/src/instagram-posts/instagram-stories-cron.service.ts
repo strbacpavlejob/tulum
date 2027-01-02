@@ -1,6 +1,6 @@
 import { Injectable, Logger } from '@nestjs/common';
 import { Cron } from '@nestjs/schedule';
-import { POST_TIME_ZONE } from './instagram-post-rules';
+import { instagramEnabled, POST_TIME_ZONE } from './instagram-post-rules';
 import { InstagramStoriesService } from './instagram-stories.service';
 
 @Injectable()
@@ -21,6 +21,7 @@ export class InstagramStoriesCronService {
     timeZone: POST_TIME_ZONE,
   })
   async publishDueStories(): Promise<void> {
+    if (!instagramEnabled(process.env.INSTAGRAM_ENABLED)) return;
     try {
       await this.instagramStoriesService.publishDueStories();
     } catch (error) {

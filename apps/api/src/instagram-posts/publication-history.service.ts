@@ -1,11 +1,21 @@
 import { Injectable } from '@nestjs/common';
 import { isMissingTableOrColumn } from '../common/missing-schema';
 import { SupabaseService } from '../supabase/supabase.service';
+import {
+  PromotionChannel,
+  WeekPromotion,
+  weekStart,
+  weekWindow,
+} from './instagram-promotion-rules';
 
 /*
  * The history of what Tulum's Instagram promoted, shared by the Stories and
- * the weekly posts: an event is promoted once, in a story or in a post
- * (migrations/20261126213507_social_media_publications.sql).
+ * the weekly posts: an event is promoted once in each channel, a story, a
+ * group's post or the week's overview
+ * (migrations/20261126213507_social_media_publications.sql and
+ * 20261230203512_social_media_publications_channels.sql). Until the second
+ * is applied the table has no channel or week, and an event is promoted
+ * once, as before.
  */
 
 const TABLE = 'social_media_publications';
@@ -25,12 +35,18 @@ export type PublicationFormat = 'story' | 'feed';
 
 export type PublicationStatus = 'publishing' | 'published' | 'unknown';
 
+/** The channels a run claims events in so far; phase 6 adds the reels. */
+export type ClaimChannel = Exclude<PromotionChannel, 'reel'>;
+
 /** An event a story or post shows, is about to show, or may have shown. */
 export interface Publication {
   eventId: string;
   title: string;
   venueId: string;
-  format: PublicationFormat;
+  /** A reel's rows are 'reel' (recordReel). */
+  format: PublicationFormat | 'reel';
+  /** Null before the channels' migration: the event is out of every channel. */
+  channel: PromotionChannel | null;
   status: PublicationStatus;
   runKey: string;
   createdAt: string;
@@ -47,15 +63,28 @@ export class PublicationHistoryMissingError extends Error {
 
 interface PublicationRow {
   event_id: string;
-  format: PublicationFormat;
+  format: PublicationFormat | 'reel';
+  channel?: PromotionChannel;
   status: PublicationStatus;
   run_key: string;
   created_at: string;
   events: { title: string; venue_id: string } | null;
 }
 
-const PUBLICATION_COLUMNS =
+const LEGACY_COLUMNS =
   'event_id, format, status, run_key, created_at, events!inner(title, venue_id)';
+
+const PUBLICATION_COLUMNS = `channel, ${LEGACY_COLUMNS}`;
+
+/* The unique key a claim relies on, with the channels and before them. */
+const CLAIM_KEY = 'event_id,platform,channel,week_start';
+const LEGACY_CLAIM_KEY = 'event_id,platform';
+
+/* PostgREST's and Postgres's answers for a column that isn't there: the
+ * channels' migration isn't applied. */
+function isMissingColumn(error: { code?: string } | null): boolean {
+  return ['PGRST204', '42703'].includes(error?.code ?? '');
+}
 
 @Injectable()
 export class PublicationHistoryService {
@@ -69,28 +98,69 @@ export class PublicationHistoryService {
     return this.supabaseService.getClient();
   }
 
-  /** The promoted events that start from `from` until `until`. */
+  /**
+   * The promoted events that start from `from` until `until`, in every
+   * channel: promotedIn (instagram-promotion-rules.ts) keeps a channel's.
+   */
   async promotedEvents(from: Date, until: Date): Promise<Publication[]> {
-    const { data, error } = await this.db
-      .from(TABLE)
-      .select(PUBLICATION_COLUMNS)
-      .eq('platform', PLATFORM)
-      .gte('events.start_date_time', from.toISOString())
-      .lt('events.start_date_time', until.toISOString());
-    if (error) throw historyError(error, 'read the promoted events');
-    return toPublications(data);
+    return this.readPublications('read the promoted events', (columns) =>
+      this.db
+        .from(TABLE)
+        .select(columns)
+        .eq('platform', PLATFORM)
+        .gte('events.start_date_time', from.toISOString())
+        .lt('events.start_date_time', until.toISOString()),
+    );
   }
 
   /** The stories made since `since`, newest first. */
   async storiesSince(since: Date): Promise<Publication[]> {
-    const { data, error } = await this.db
-      .from(TABLE)
-      .select(PUBLICATION_COLUMNS)
-      .eq('platform', PLATFORM)
-      .eq('format', 'story')
-      .gte('created_at', since.toISOString())
-      .order('created_at', { ascending: false });
-    if (error) throw historyError(error, 'read the recent stories');
+    return this.readPublications('read the recent stories', (columns) =>
+      this.db
+        .from(TABLE)
+        .select(columns)
+        .eq('platform', PLATFORM)
+        .eq('format', 'story')
+        .gte('created_at', since.toISOString())
+        .order('created_at', { ascending: false }),
+    );
+  }
+
+  /**
+   * The promotions made in the week `now` is in, Monday to Sunday in
+   * Belgrade, each with its event's venue: what the weekly venue limit
+   * counts (venuePromotionCounts).
+   */
+  async weekPromotions(now = new Date()): Promise<WeekPromotion[]> {
+    const week = weekWindow(now);
+    const rows = await this.readPublications(
+      "read the week's promotions",
+      (columns) =>
+        this.db
+          .from(TABLE)
+          .select(columns)
+          .eq('platform', PLATFORM)
+          .gte('created_at', week.from.toISOString())
+          .lt('created_at', week.until.toISOString()),
+    );
+    return rows.map((row) => ({
+      venueId: row.venueId,
+      channel: row.channel,
+      runKey: row.runKey,
+    }));
+  }
+
+  /* Reads rows with their channel, or without it before its migration. */
+  private async readPublications(
+    what: string,
+    query: (columns: string) => PromiseLike<{
+      data: unknown;
+      error: { code?: string; message: string } | null;
+    }>,
+  ): Promise<Publication[]> {
+    let { data, error } = await query(PUBLICATION_COLUMNS);
+    if (isMissingColumn(error)) ({ data, error } = await query(LEGACY_COLUMNS));
+    if (error) throw historyError(error, what);
     return toPublications(data);
   }
 
@@ -110,33 +180,83 @@ export class PublicationHistoryService {
   }
 
   /**
-   * Claims events for a run that is about to publish them, and returns the
-   * ones it got: an event another run has claimed or promoted is left out.
-   * The table's unique key makes the claim atomic.
+   * Claims events in a channel for a run that is about to publish them, and
+   * returns the ones it got: an event another run has claimed or promoted
+   * in the channel this week is left out (before the channels' migration,
+   * in any channel, ever). The table's unique key makes the claim atomic.
    */
   async claim(
     eventIds: readonly string[],
-    format: PublicationFormat,
+    channel: ClaimChannel,
     runKey: string,
+    now = new Date(),
   ): Promise<Set<string>> {
     if (eventIds.length === 0) return new Set();
-    const { data, error } = await this.db
-      .from(TABLE)
-      .upsert(
-        eventIds.map((eventId) => ({
-          event_id: eventId,
-          platform: PLATFORM,
-          format,
-          status: 'publishing',
-          run_key: runKey,
-        })),
-        { onConflict: 'event_id,platform', ignoreDuplicates: true },
-      )
-      .select('event_id');
+    const format: PublicationFormat = channel === 'story' ? 'story' : 'feed';
+    const upsert = (withChannel: boolean) =>
+      this.db
+        .from(TABLE)
+        .upsert(
+          eventIds.map((eventId) => ({
+            event_id: eventId,
+            platform: PLATFORM,
+            format,
+            ...(withChannel ? { channel, week_start: weekStart(now) } : {}),
+            status: 'publishing',
+            run_key: runKey,
+          })),
+          {
+            onConflict: withChannel ? CLAIM_KEY : LEGACY_CLAIM_KEY,
+            ignoreDuplicates: true,
+          },
+        )
+        .select('event_id');
+    let { data, error } = await upsert(true);
+    if (isMissingColumn(error)) ({ data, error } = await upsert(false));
     if (error) throw historyError(error, 'claim the events');
     return new Set(
       ((data ?? []) as { event_id: string }[]).map((row) => row.event_id),
     );
+  }
+
+  /**
+   * Records the events of a reel that is up, or may be (media null), in the
+   * reel channel: reels claim nothing before they publish (their own
+   * history, social_media_videos, keeps a reel from repeating an event), so
+   * their rows are written once Instagram has answered. An event already in
+   * a reel this week is left as it is. Before the channels' migration there
+   * is no reel channel, and nothing is written.
+   */
+  async recordReel(
+    eventIds: readonly string[],
+    runKey: string,
+    media: { mediaId: string; permalink: string | null } | null,
+    now = new Date(),
+  ): Promise<void> {
+    if (eventIds.length === 0) return;
+    await this.withRetries(async () => {
+      const { error } = await this.db.from(TABLE).upsert(
+        eventIds.map((eventId) => ({
+          event_id: eventId,
+          platform: PLATFORM,
+          format: 'reel',
+          channel: 'reel',
+          week_start: weekStart(now),
+          run_key: runKey,
+          ...(media
+            ? {
+                status: 'published',
+                media_id: media.mediaId,
+                permalink: media.permalink,
+                published_at: now.toISOString(),
+              }
+            : { status: 'unknown' }),
+        })),
+        { onConflict: CLAIM_KEY, ignoreDuplicates: true },
+      );
+      if (isMissingColumn(error)) return;
+      if (error) throw historyError(error, "record the reel's events");
+    });
   }
 
   /** Instagram confirmed the post: the run's events are promoted. */
@@ -228,6 +348,7 @@ function toPublications(data: unknown): Publication[] {
               title: row.events.title,
               venueId: row.events.venue_id,
               format: row.format,
+              channel: row.channel ?? null,
               status: row.status,
               runKey: row.run_key,
               createdAt: row.created_at,

@@ -9,7 +9,11 @@
  */
 
 /** What a run publishes, from most to least important. */
-export type PublishingPriority = 'feed' | 'campaign-story' | 'daily-story';
+export type PublishingPriority =
+  | 'feed'
+  | 'campaign-story'
+  | 'daily-story'
+  | 'evergreen';
 
 /* What a run leaves of the limit for more important content: a story run
  * leaves room for the day's carousel and reel. */
@@ -17,6 +21,9 @@ export const PUBLISHING_RESERVE: Record<PublishingPriority, number> = {
   feed: 0,
   'campaign-story': 1,
   'daily-story': 2,
+  // A venue feature can wait a day: it leaves room for the day's carousel,
+  // its stories and a reel.
+  evergreen: 4,
 };
 
 /**

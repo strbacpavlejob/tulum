@@ -34,7 +34,10 @@ import { EventsCrudService } from './events/events-crud.service';
 import { EventsFeedService } from './events/events-feed.service';
 import { EventsController } from './events/events.controller';
 import { InstagramScraperController } from './instagram/instagram-scraper.controller';
+import { InstagramContentCleanupService } from './instagram-posts/instagram-content-cleanup.service';
 import { InstagramContentController } from './instagram-posts/instagram-content.controller';
+import { InstagramVenueFeaturesController } from './instagram-posts/instagram-venue-features.controller';
+import { InstagramVenueFeaturesService } from './instagram-posts/instagram-venue-features.service';
 import { InstagramContentLedgerService } from './instagram-posts/instagram-content-ledger.service';
 import { InstagramContentRecoveryService } from './instagram-posts/instagram-content-recovery.service';
 import { InstagramPostsController } from './instagram-posts/instagram-posts.controller';
@@ -207,6 +210,16 @@ const instagramContentRecoveryService = {
   confirmMedia: resolved({}),
   markNotPublished: resolved({}),
 };
+const instagramVenueFeaturesService = {
+  plan: resolved({}),
+  publish: resolved({}),
+};
+const instagramContentCleanupService = {
+  plan: resolved({}),
+  markRemoved: resolved({}),
+  keep: resolved({}),
+  deleteOne: resolved({}),
+};
 
 const socialVideosService = {
   plan: resolved({}),
@@ -264,6 +277,7 @@ describe('Route authorization (BUG-004)', () => {
         InstagramStoriesController,
         InstagramNewYearController,
         InstagramContentController,
+        InstagramVenueFeaturesController,
         SocialVideosController,
         StickerScansController,
       ],
@@ -309,6 +323,14 @@ describe('Route authorization (BUG-004)', () => {
         {
           provide: InstagramContentRecoveryService,
           useValue: instagramContentRecoveryService,
+        },
+        {
+          provide: InstagramContentCleanupService,
+          useValue: instagramContentCleanupService,
+        },
+        {
+          provide: InstagramVenueFeaturesService,
+          useValue: instagramVenueFeaturesService,
         },
         { provide: SocialVideosService, useValue: socialVideosService },
         { provide: StickerScansService, useValue: stickerScansService },
@@ -750,6 +772,16 @@ describe('Route authorization (BUG-004)', () => {
         `/instagram-content/posts/${EVENT_ID}/media?mediaId=18121314686157336`,
       ],
       ['post', `/instagram-content/posts/${EVENT_ID}/not-published`],
+      ['get', '/instagram-content/cleanup/plan'],
+      ['get', '/instagram-venue-features/plan'],
+      ['post', '/instagram-venue-features/publish?dryRun=true'],
+      ['get', '/instagram-content/posts?removal=manual'],
+      ['post', `/instagram-content/posts/${EVENT_ID}/removed`],
+      ['post', `/instagram-content/posts/${EVENT_ID}/keep`],
+      [
+        'post',
+        `/instagram-content/posts/${EVENT_ID}/delete?confirm=18121314686157336`,
+      ],
       // Reels and TikTok videos
       ['get', '/social-videos/plan'],
       ['get', '/social-videos'],

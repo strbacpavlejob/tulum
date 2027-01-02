@@ -263,8 +263,10 @@ export function hasStoryTitle(event: Pick<PostEvent, 'title'>): boolean {
  * come first. Among equals (every venue, while no followers are known) a
  * pick takes a group at random, then a venue in it, then one of its events,
  * so that the bars, which have most of the events, don't fill the Stories.
- * `picked` are the run's earlier picks; only the new ones are returned, in
- * date order.
+ * With soonestFirst (the daily stories) the soonest night's events come
+ * before the followers: tonight's before tomorrow's, which get their story
+ * tomorrow. `picked` are the run's earlier picks; only the new ones are
+ * returned, in date order.
  */
 export function pickStoryEvents(
   events: readonly PostEvent[],
@@ -273,10 +275,12 @@ export function pickStoryEvents(
     picked = [],
     recentVenueIds = new Set<string>(),
     random = Math.random,
+    soonestFirst = false,
   }: {
     picked?: readonly PostEvent[];
     recentVenueIds?: ReadonlySet<string>;
     random?: () => number;
+    soonestFirst?: boolean;
   } = {},
 ): PostEvent[] {
   const chosen = [...picked];
@@ -302,8 +306,11 @@ export function pickStoryEvents(
     ].find((candidates) => candidates.length > 0);
     if (!tier) break;
 
-    const most = Math.max(...tier.map((event) => event.venueFollowers ?? 0));
-    const top = tier.filter((event) => (event.venueFollowers ?? 0) === most);
+    const soonest = soonestFirst
+      ? tier.filter((event) => storyNight(event) === firstNight(tier))
+      : tier;
+    const most = Math.max(...soonest.map((event) => event.venueFollowers ?? 0));
+    const top = soonest.filter((event) => (event.venueFollowers ?? 0) === most);
     const group = randomOf(
       GROUP_ORDER.filter((g) => top.some((event) => event.group === g)),
       random,
@@ -322,6 +329,20 @@ export function pickStoryEvents(
     pool = pool.filter((event) => event !== next);
   }
   return picks.sort(byStart);
+}
+
+/* The night an event belongs to, Belgrade time: one that starts before
+ * NIGHT_ENDS_HOUR belongs to the night before (a club night that opens at
+ * 1:00). */
+function storyNight(event: Pick<PostEvent, 'startsAt'>): string {
+  return calendarDateInZone(
+    new Date(Date.parse(event.startsAt) - NIGHT_ENDS_HOUR * HOUR_MS),
+    POST_TIME_ZONE,
+  );
+}
+
+function firstNight(events: readonly PostEvent[]): string {
+  return events.map(storyNight).sort()[0];
 }
 
 function randomOf<T>(items: readonly T[], random: () => number): T {

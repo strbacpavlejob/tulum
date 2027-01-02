@@ -5,6 +5,7 @@ import {
   NotFoundException,
   ServiceUnavailableException,
 } from '@nestjs/common';
+import { InstagramContentCleanupService } from './instagram-content-cleanup.service';
 import { InstagramContentController } from './instagram-content.controller';
 import {
   ContentLedgerMissingError,
@@ -20,9 +21,13 @@ const ID = 'f5f8b2e0-bfcf-4a77-90b7-e7631f38a101';
 
 function setup() {
   const ledger = {
-    list: jest.fn<(status?: string, limit?: number) => Promise<LedgerPost[]>>(
-      () => Promise.resolve([]),
-    ),
+    list: jest.fn<
+      (
+        status?: string,
+        limit?: number,
+        removal?: string,
+      ) => Promise<LedgerPost[]>
+    >(() => Promise.resolve([])),
   };
   const recovery = {
     confirmMedia: jest.fn<(id: string, mediaId: string) => Promise<LedgerPost>>(
@@ -32,11 +37,17 @@ function setup() {
       Promise.resolve({} as LedgerPost),
     ),
   };
+  const cleanup = {
+    deleteOne: jest.fn<(id: string, confirm: string) => Promise<LedgerPost>>(
+      () => Promise.resolve({} as LedgerPost),
+    ),
+  };
   const controller = new InstagramContentController(
     ledger as unknown as InstagramContentLedgerService,
     recovery as unknown as InstagramContentRecoveryService,
+    cleanup as unknown as InstagramContentCleanupService,
   );
-  return { controller, ledger, recovery };
+  return { controller, ledger, recovery, cleanup };
 }
 
 describe('InstagramContentController', () => {
@@ -45,11 +56,16 @@ describe('InstagramContentController', () => {
 
     await controller.list();
     await controller.list('unknown', '200');
+    await controller.list(undefined, undefined, 'manual');
 
     expect(ledger.list.mock.calls).toEqual([
-      [undefined, 50],
-      ['unknown', 200],
+      [undefined, 50, undefined],
+      ['unknown', 200, undefined],
+      [undefined, 50, 'manual'],
     ]);
+    await expect(
+      controller.list(undefined, undefined, 'gone'),
+    ).rejects.toBeInstanceOf(BadRequestException);
     await expect(controller.list('gone')).rejects.toBeInstanceOf(
       BadRequestException,
     );
@@ -67,6 +83,14 @@ describe('InstagramContentController', () => {
     expect(() => controller.confirmMedia(ID)).toThrow(BadRequestException);
     await controller.confirmMedia(ID, '18121314686157336');
     expect(recovery.confirmMedia).toHaveBeenCalledWith(ID, '18121314686157336');
+  });
+
+  it('deletes one post only with its media ID repeated', async () => {
+    const { controller, cleanup } = setup();
+
+    expect(() => controller.deleteOne(ID)).toThrow(BadRequestException);
+    await controller.deleteOne(ID, '18121314686157336');
+    expect(cleanup.deleteOne).toHaveBeenCalledWith(ID, '18121314686157336');
   });
 
   it("answers the ledger's refusals with their HTTP statuses", async () => {

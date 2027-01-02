@@ -84,6 +84,20 @@ import {
 } from './instagram-slides';
 import { retryAt } from './instagram-story-rules';
 import {
+  OverviewPlan,
+  planOverview,
+  weeklyOverviewEnabled,
+} from './instagram-overview-rules';
+import {
+  belowVenueLimit,
+  postChannel,
+  promotedIn,
+  venuePromotionCounts,
+  venueWeeklyLimit,
+  WeekPromotion,
+} from './instagram-promotion-rules';
+import {
+  ClaimChannel,
   PublicationHistoryMissingError,
   PublicationHistoryService,
 } from './publication-history.service';
@@ -155,6 +169,8 @@ export interface InstagramPostPlan {
   configured: { instagram: boolean; r2: boolean };
   events: PlannedEvent[];
   caption: string | null;
+  /** Monday's overview: its list slides and venues, and the week's other events. */
+  overview?: { slides: number; venues: number; more: number };
   /** Today's post of this kind, when one went out or is going out. */
   record: PostRecord | null;
 }
@@ -213,6 +229,8 @@ interface PostSelection {
   /** Events left out: shown today, or too recently (the campaign's). */
   held: { shownToday: number; coolingDown: number };
   unshown: number;
+  /** Monday's overview: its venues on their slides, and the week's other events. */
+  overview?: OverviewPlan;
 }
 
 /* A post's events in the history the posts share with the Stories, while
@@ -242,6 +260,15 @@ interface CarouselPost {
   recordKey: string;
   /** Its runs' key in the history and folder in R2, before a run's id. */
   runKey: string;
+  /** Where its events count as promoted (instagram-promotion-rules.ts). */
+  channel: ClaimChannel;
+  /** Whether it leaves out venues at their weekly limit: the groups' posts. */
+  venueLimit: boolean;
+  /**
+   * Monday's overview: its events are listed by venue on text slides, so
+   * they need no picture (instagram-overview-rules.ts).
+   */
+  overview?: true;
   folder: string;
   /** What it is in the ledger: its lifecycle and expiry. */
   content: ContentSpec;
@@ -277,6 +304,9 @@ const NEW_YEAR_MIN_POST_EVENTS = 2;
 /* A post with this many events or more has the list slide before its
  * closing one: the summary the skills say people save and screenshot. */
 const MIN_RECAP_EVENTS = 3;
+
+/* An overview event's picture: its slides show none. */
+const NO_PICTURE = Buffer.alloc(0);
 
 /* A run's claim on the day's post. If the process dies while publishing, the
  * claim runs out before the next hourly run, which tries again. */
@@ -354,15 +384,7 @@ export class InstagramPostsService {
     const schedule = this.schedule();
     const planned = kind ?? schedule.byWeekday.get(window.weekday) ?? null;
     const post = planned ? this.weeklyPost(planned, now) : null;
-    const selection = post
-      ? post.pick(
-          await this.candidates(
-            post.window,
-            post.reserved,
-            Boolean(post.newYear),
-          ),
-        )
-      : null;
+    const selection = post ? post.pick(await this.candidates(post, now)) : null;
 
     return {
       date: window.date,
@@ -382,6 +404,15 @@ export class InstagramPostsService {
         post && selection && selection.events.length >= post.minEvents
           ? post.caption(selection)
           : null,
+      ...(selection?.overview
+        ? {
+            overview: {
+              slides: selection.overview.slides.length,
+              venues: selection.overview.slides.flat().length,
+              more: selection.overview.more,
+            },
+          }
+        : {}),
       record: post
         ? await this.redisService.get<PostRecord>(post.recordKey)
         : null,
@@ -513,7 +544,7 @@ export class InstagramPostsService {
     try {
       const promotions = await this.newYear.promotions(newYearCampaign(now));
       const post = this.newYearPost(now, slot ?? next, promotions, schedule);
-      const candidates = await this.candidates(post.window, null, true);
+      const candidates = await this.candidates(post, now);
       const selection = post.pick(candidates);
       return {
         ...plan,
@@ -536,6 +567,18 @@ export class InstagramPostsService {
   /* A weekly post of kind: the rest of the week's events, the week's slides
    * and caption. */
   private weeklyPost(kind: PostKind, now: Date): CarouselPost {
+    if (
+      kind === 'week' &&
+      weeklyOverviewEnabled(process.env.INSTAGRAM_WEEKLY_OVERVIEW)
+    ) {
+      return this.overviewPost(now);
+    }
+    return this.weeklyPostOf(kind, now);
+  }
+
+  /* A weekly post of kind with an event a slide: the groups' posts, and
+   * Monday's while the overview is off. */
+  private weeklyPostOf(kind: PostKind, now: Date): CarouselPost {
     const window = postWindow(now);
     const language = instagramLanguage();
     return {
@@ -544,6 +587,9 @@ export class InstagramPostsService {
       name: `${kind} post for ${window.date}`,
       recordKey: `${RECORD_KEY_PREFIX}:${window.date}:${kind}`,
       runKey: `feed:${window.date}:${kind}`,
+      channel: postChannel(kind),
+      // Monday's overview shows the whole week and doesn't count.
+      venueLimit: postChannel(kind) === 'feed',
       folder: `${window.date}-${kind}`,
       content: weeklyPostContent(kind, window.date),
       window,
@@ -567,6 +613,41 @@ export class InstagramPostsService {
         groups: groupsOf(events),
       }),
       closing: { type: 'closing' },
+    };
+  }
+
+  /* Monday's overview: the rest of the week's events by venue, the
+   * most-followed first, on list slides; a closing slide counts the events
+   * they had no room for. The cover and the closing slide take two of
+   * INSTAGRAM_POSTS_MAX_SLIDES. Its events need no picture. */
+  private overviewPost(now: Date): CarouselPost {
+    const post = this.weeklyPostOf('week', now);
+    const listSlides = maxSlides(process.env.INSTAGRAM_POSTS_MAX_SLIDES) - 2;
+    return {
+      ...post,
+      overview: true,
+      pick: (candidates) => {
+        const overview = planOverview(candidates, listSlides);
+        return {
+          events: overview.shown,
+          theme: null,
+          repeats: 0,
+          held: { shownToday: 0, coolingDown: 0 },
+          unshown: candidates.length,
+          overview,
+        };
+      },
+      cover: ({ events, overview }) => ({
+        ...post.cover({
+          events,
+          theme: null,
+          repeats: 0,
+          held: { shownToday: 0, coolingDown: 0 },
+          unshown: 0,
+        }),
+        // The whole week's events, the ones the app lists too.
+        eventCount: events.length + (overview?.more ?? 0),
+      }),
     };
   }
 
@@ -608,6 +689,9 @@ export class InstagramPostsService {
       name: `New Year post for ${slot?.key ?? date}`,
       recordKey: `${RECORD_KEY_PREFIX}:${slot?.key ?? date}:new-year`,
       runKey: `feed:new-year:${name}`,
+      // The campaign keeps its own rules (instagram-new-year-rules.ts).
+      channel: 'feed',
+      venueLimit: false,
       folder: `new-year-${name.replace(':', '')}`,
       content: newYearContent('carousel', campaign, date),
       window,
@@ -744,7 +828,7 @@ export class InstagramPostsService {
       }
     }
 
-    let { picked, selection } = await this.pickWithPictures(post);
+    let { picked, selection } = await this.pickWithPictures(post, now);
     run.events = picked.map(({ event }) => plannedEvent(event));
     if (post.newYear) {
       Object.assign(run, {
@@ -818,7 +902,9 @@ export class InstagramPostsService {
     try {
       historyClaim = await this.claimEvents(
         picked.map(({ event }) => event.id),
+        post.channel,
         runKey,
+        now,
       );
     } catch (error) {
       // Without the claim, a story could show the same events meanwhile.
@@ -828,9 +914,12 @@ export class InstagramPostsService {
     }
     // The campaign shows events again: its claims only record first
     // showings, and its runs hold the lock against each other.
+    // Only Monday's run, under its record in Redis, claims in the overview's
+    // channel, so it gets all its events.
     if (
       historyClaim &&
       !post.newYear &&
+      !post.overview &&
       historyClaim.eventIds.length < picked.length
     ) {
       // A story claimed some of them since they were picked.
@@ -913,10 +1002,12 @@ export class InstagramPostsService {
    * table, which the posts can do without. */
   private async claimEvents(
     eventIds: string[],
+    channel: ClaimChannel,
     runKey: string,
+    now: Date,
   ): Promise<HistoryClaim | null> {
     try {
-      const claimed = await this.history.claim(eventIds, 'feed', runKey);
+      const claimed = await this.history.claim(eventIds, channel, runKey, now);
       return { runKey, eventIds: eventIds.filter((id) => claimed.has(id)) };
     } catch (error) {
       if (error instanceof PublicationHistoryMissingError) return null;
@@ -1002,24 +1093,36 @@ export class InstagramPostsService {
     return { ...run, outcome: 'failed', error: result.error };
   }
 
-  /* The window's events with a picture stored in R2, less the reserved
-   * ones and, unless the post may show events again, those a story or an
-   * earlier post promoted. */
+  /* The post's window's events with a picture stored in R2, less the
+   * reserved ones and, unless the post may show events again (the
+   * campaign's), those its channel promoted and those at venues at their
+   * weekly limit. */
   private async candidates(
-    window: EventWindow,
-    reserved: EventWindow | null,
-    keepPromoted: boolean,
+    post: CarouselPost,
+    now: Date,
   ): Promise<PostEvent[]> {
-    const [events, promoted] = await Promise.all([
+    const { window, reserved } = post;
+    const keepPromoted = Boolean(post.newYear);
+    const [events, promoted, week] = await Promise.all([
       this.data.fetchEvents(window.from, window.until),
       keepPromoted ? Promise.resolve([]) : this.promoted(window),
+      post.venueLimit ? this.weekPromotions(now) : Promise.resolve([]),
     ]);
-    return withoutPromoted(
+    const eligible = withoutPromoted(
       withoutReserved(events, reserved).filter(
-        (event) => this.r2Service.extractKeyFromUrl(event.pictureUrl) !== null,
+        (event) =>
+          post.overview ||
+          this.r2Service.extractKeyFromUrl(event.pictureUrl) !== null,
       ),
-      promoted,
+      promotedIn(promoted, post.channel),
     );
+    return post.venueLimit
+      ? belowVenueLimit(
+          eligible,
+          venuePromotionCounts(week),
+          venueWeeklyLimit(process.env.INSTAGRAM_VENUE_WEEKLY_LIMIT),
+        )
+      : eligible;
   }
 
   /* The window's promoted events. Until the history's migration is applied
@@ -1034,16 +1137,34 @@ export class InstagramPostsService {
     }
   }
 
+  /* The week's promotions, for the venue limit; none without the history. */
+  private async weekPromotions(now: Date): Promise<WeekPromotion[]> {
+    try {
+      return await this.history.weekPromotions(now);
+    } catch (error) {
+      if (!(error instanceof PublicationHistoryMissingError)) throw error;
+      return [];
+    }
+  }
+
   /* The post's events with their pictures. An event whose picture won't
    * download is swapped for the next pick. */
   private async pickWithPictures(
     post: CarouselPost,
+    now: Date,
   ): Promise<{ picked: EventWithPicture[]; selection: PostSelection }> {
-    let candidates = await this.candidates(
-      post.window,
-      post.reserved,
-      Boolean(post.newYear),
-    );
+    let candidates = await this.candidates(post, now);
+    if (post.overview) {
+      // Its list slides show no pictures.
+      const selection = post.pick(candidates);
+      return {
+        picked: selection.events.map((event) => ({
+          event,
+          picture: NO_PICTURE,
+        })),
+        selection,
+      };
+    }
     for (let round = 1; ; round++) {
       const selection = post.pick(candidates);
       const downloads = await Promise.all(
@@ -1152,6 +1273,23 @@ function slidesOf(
 ): SlideToStore[] {
   const cover = post.cover(selection);
   const events = picked.map(({ event }) => event);
+  if (selection.overview) {
+    const { slides, more } = selection.overview;
+    const heading = coverHeading(cover, post.language);
+    return [
+      { slide: cover, venueHandle: null },
+      ...slides.map(
+        (venues): SlideToStore => ({
+          slide: { type: 'venue-list', heading, venues },
+          venueHandle: null,
+        }),
+      ),
+      {
+        slide: more > 0 ? { type: 'overview-closing', more } : post.closing,
+        venueHandle: null,
+      },
+    ];
+  }
   return [
     { slide: cover, venueHandle: null },
     ...picked.map(

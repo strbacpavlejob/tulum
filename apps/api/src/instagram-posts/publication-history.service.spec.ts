@@ -29,6 +29,24 @@ const FROM = new Date('2026-11-27T10:00:00.000Z');
 const UNTIL = new Date('2026-11-29T09:00:00.000Z');
 const RUN_KEY = 'story:2026-11-27T10:00:mih3k2';
 
+/* Before 20261230203512_social_media_publications_channels.sql: a read
+ * naming the column, and a write sending it. */
+const MISSING_COLUMN: Reply = {
+  status: 400,
+  body: {
+    code: '42703',
+    message: 'column social_media_publications.channel does not exist',
+  },
+};
+const MISSING_COLUMN_WRITE: Reply = {
+  status: 400,
+  body: {
+    code: 'PGRST204',
+    message:
+      "Could not find the 'channel' column of 'social_media_publications' in the schema cache",
+  },
+};
+
 const MISSING_TABLE: Reply = {
   status: 404,
   body: {
@@ -83,6 +101,7 @@ function setup(replies: Reply[] = []) {
 const ROW = {
   event_id: 'e1',
   format: 'story',
+  channel: 'story',
   status: 'published',
   run_key: RUN_KEY,
   created_at: '2026-11-27T09:01:00+00:00',
@@ -99,6 +118,7 @@ describe('PublicationHistoryService', () => {
         title: 'Jazz night',
         venueId: 'v1',
         format: 'story',
+        channel: 'story',
         status: 'published',
         runKey: RUN_KEY,
         createdAt: '2026-11-27T09:01:00+00:00',
@@ -109,6 +129,7 @@ describe('PublicationHistoryService', () => {
       method: 'GET',
       table: 'social_media_publications',
     });
+    expect(params.get('select')).toContain('channel');
     expect(params.get('select')).toContain('events!inner(title,venue_id)');
     expect(params.get('platform')).toBe('eq.instagram');
     expect(params.getAll('events.start_date_time')).toEqual([
@@ -145,36 +166,138 @@ describe('PublicationHistoryService', () => {
     );
   });
 
-  it('claims events with one insert that skips those claimed before', async () => {
+  it('reads a row from before the channels as out of every channel', async () => {
+    const legacy: Partial<typeof ROW> = { ...ROW };
+    delete legacy.channel;
+    const { service, calls } = setup([MISSING_COLUMN, { body: [legacy] }]);
+
+    const [row] = await service.promotedEvents(FROM, UNTIL);
+
+    expect(row.channel).toBeNull();
+    expect(calls[1].params.get('select')).not.toContain('channel');
+  });
+
+  it("reads the week's promotions with their venues, Monday to Monday in Belgrade", async () => {
+    const { service, calls } = setup([{ body: [ROW] }]);
+
+    // Sunday 3 January 2027, 23:30 in Belgrade: still the week of 28 December.
+    await expect(
+      service.weekPromotions(new Date('2027-01-03T22:30:00Z')),
+    ).resolves.toEqual([{ venueId: 'v1', channel: 'story', runKey: RUN_KEY }]);
+    expect(calls[0].params.getAll('created_at')).toEqual([
+      'gte.2026-12-27T23:00:00.000Z',
+      'lt.2027-01-03T23:00:00.000Z',
+    ]);
+  });
+
+  it('claims events in a channel and week with one insert that skips those claimed before', async () => {
     const { service, calls } = setup([
       { status: 201, body: [{ event_id: 'e1' }] },
     ]);
 
-    const claimed = await service.claim(['e1', 'e2'], 'story', RUN_KEY);
+    const claimed = await service.claim(
+      ['e1', 'e2'],
+      'story',
+      RUN_KEY,
+      new Date('2026-11-27T09:00:00Z'),
+    );
 
-    // e2 was claimed or promoted already.
+    // e2 had a story this week already.
     expect(claimed).toEqual(new Set(['e1']));
     const { method, params, headers, body } = calls[0];
     expect(method).toBe('POST');
-    expect(params.get('on_conflict')).toBe('event_id,platform');
+    expect(params.get('on_conflict')).toBe(
+      'event_id,platform,channel,week_start',
+    );
     expect(headers.get('Prefer')).toContain('resolution=ignore-duplicates');
     expect(headers.get('Prefer')).toContain('return=representation');
-    expect(body).toEqual([
+    const row = (eventId: string) => ({
+      event_id: eventId,
+      platform: 'instagram',
+      format: 'story',
+      channel: 'story',
+      week_start: '2026-11-23',
+      status: 'publishing',
+      run_key: RUN_KEY,
+    });
+    expect(body).toEqual([row('e1'), row('e2')]);
+  });
+
+  it("claims the overview's events as feed posts", async () => {
+    const { service, calls } = setup([{ status: 201, body: [] }]);
+
+    await service.claim(['e1'], 'overview', 'feed:2026-11-30:week:x');
+
+    expect(calls[0].body).toEqual([
+      expect.objectContaining({ format: 'feed', channel: 'overview' }),
+    ]);
+  });
+
+  it('claims once per event, as before, until the channels are there', async () => {
+    const { service, calls } = setup([
+      MISSING_COLUMN_WRITE,
+      { status: 201, body: [{ event_id: 'e1' }] },
+    ]);
+
+    await expect(service.claim(['e1'], 'feed', RUN_KEY)).resolves.toEqual(
+      new Set(['e1']),
+    );
+    expect(calls).toHaveLength(2);
+    expect(calls[1].params.get('on_conflict')).toBe('event_id,platform');
+    expect(calls[1].body).toEqual([
       {
         event_id: 'e1',
         platform: 'instagram',
-        format: 'story',
-        status: 'publishing',
-        run_key: RUN_KEY,
-      },
-      {
-        event_id: 'e2',
-        platform: 'instagram',
-        format: 'story',
+        format: 'feed',
         status: 'publishing',
         run_key: RUN_KEY,
       },
     ]);
+  });
+
+  it("records a reel's events once it is up, or without its media when it may be", async () => {
+    const { service, calls } = setup([{ status: 201 }, { status: 201 }]);
+    const now = new Date('2026-12-01T11:12:00Z');
+
+    await service.recordReel(
+      ['e1'],
+      'video:2026-12-01:instagram:1',
+      { mediaId: '1790', permalink: 'https://www.instagram.com/reel/x/' },
+      now,
+    );
+    await service.recordReel(['e2'], 'video:2026-12-01:instagram:2', null, now);
+
+    expect(calls[0].params.get('on_conflict')).toBe(
+      'event_id,platform,channel,week_start',
+    );
+    expect(calls[0].body).toEqual([
+      {
+        event_id: 'e1',
+        platform: 'instagram',
+        format: 'reel',
+        channel: 'reel',
+        week_start: '2026-11-30',
+        run_key: 'video:2026-12-01:instagram:1',
+        status: 'published',
+        media_id: '1790',
+        permalink: 'https://www.instagram.com/reel/x/',
+        published_at: '2026-12-01T11:12:00.000Z',
+      },
+    ]);
+    expect(calls[1].body).toEqual([
+      expect.objectContaining({ event_id: 'e2', status: 'unknown' }),
+    ]);
+    expect(calls[1].body).toEqual([
+      expect.not.objectContaining({ media_id: expect.anything() }),
+    ]);
+  });
+
+  it('records no reel before the channels are there', async () => {
+    const { service, calls } = setup([MISSING_COLUMN_WRITE]);
+
+    await service.recordReel(['e1'], 'video:x:instagram:1', null);
+
+    expect(calls).toHaveLength(1);
   });
 
   it("marks only the run's own claims published, with the media", async () => {

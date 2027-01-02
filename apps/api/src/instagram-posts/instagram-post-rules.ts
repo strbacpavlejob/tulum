@@ -314,6 +314,11 @@ export function byStart(a: PostEvent, b: PostEvent): number {
 export interface PromotedEvent {
   eventId: string;
   title: string;
+  /**
+   * Where it was promoted (instagram-promotion-rules.ts); null for a row
+   * from before the channels, which keeps the event out of every channel.
+   */
+  channel?: 'story' | 'feed' | 'overview' | 'reel' | null;
 }
 
 /**
@@ -429,6 +434,17 @@ export const MAX_MENTIONS = 20;
  * on 14 December 2026, after it had tagged some 20 venues a day. With it on,
  * a story still mentions only the venues INSTAGRAM_STORY_MENTIONS lists.
  */
+/**
+ * Reads INSTAGRAM_ENABLED, the switch for every scheduled Instagram job
+ * (posts, stories, the New Year campaign, reels, cleanup): on unless it
+ * says false, 0, no or off. The admin routes work either way.
+ */
+export function instagramEnabled(value: string | undefined): boolean {
+  return !['false', '0', 'no', 'off'].includes(
+    (value ?? '').trim().toLowerCase(),
+  );
+}
+
 export function venueTagsEnabled(value: string | undefined): boolean {
   return ['on', 'true', '1', 'yes'].includes(
     (value ?? '').trim().toLowerCase(),

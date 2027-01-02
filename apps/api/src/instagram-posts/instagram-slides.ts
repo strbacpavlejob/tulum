@@ -27,6 +27,8 @@ import {
   slideText,
   VenueType,
 } from './instagram-post-rules';
+import type { OverviewVenue } from './instagram-overview-rules';
+import type { FeatureVenue } from './instagram-venue-feature-rules';
 
 /*
  * Draws a weekly post's slides as 1080×1350 JPEGs (4:5, the tallest shape
@@ -85,7 +87,16 @@ export type Slide =
       heading: string;
       events: PostEvent[];
     }
+  | {
+      /** The weekly overview's list: a few venues, each with its events. */
+      type: 'venue-list';
+      /** What the cover says: coverHeading(). */
+      heading: string;
+      venues: OverviewVenue[];
+    }
   | { type: 'closing' }
+  /** The weekly overview's closing slide: the events it had no room for. */
+  | { type: 'overview-closing'; more: number }
   | { type: 'new-year-closing' };
 
 export type CoverSlide = Extract<Slide, { type: 'cover' | 'new-year-cover' }>;
@@ -245,8 +256,18 @@ export async function renderSlide(
     case 'recap':
       tree = recapSlide(slide, page, loaded);
       break;
+    case 'venue-list':
+      tree = venueListSlide(slide, page, loaded);
+      break;
     case 'closing':
       tree = closingSlide(page, loaded);
+      break;
+    case 'overview-closing':
+      tree = closingSlide(
+        page,
+        loaded,
+        COPY[language].overviewMore(slide.more),
+      );
       break;
     case 'new-year-closing':
       tree = newYearClosingSlide(page, loaded);
@@ -313,14 +334,185 @@ export function slideAltText(
     case 'recap':
       text = `${copy.recap.join(' ')}. ${slide.heading}: ${slide.events.map(described).join('; ')}`;
       break;
+    case 'venue-list':
+      text = `${slide.heading}: ${slide.venues
+        .map(
+          (venue) =>
+            `${slideText(venue.venueName)}: ${venue.events
+              .map(
+                (event) =>
+                  `${slideText(event.title)}, ${formatDay(event.startsAt, language)} ${formatTime(event.startsAt)}`,
+              )
+              .join(', ')}`,
+        )
+        .join('; ')}`;
+      break;
     case 'closing':
       text = `${copy.closing.join(' ')} ${WEBSITE}`;
+      break;
+    case 'overview-closing':
+      text = `${copy.overviewMore(slide.more).join(' ')} ${WEBSITE}`;
       break;
     case 'new-year-closing':
       text = `${copy.newYear.closing.join(' ')} ${WEBSITE}`;
       break;
   }
   return slideText(text).slice(0, MAX_ALT_TEXT_LENGTH);
+}
+
+/** What a venue feature's picture shows. */
+export interface VenueFeatureImage {
+  venue: Pick<FeatureVenue, 'name' | 'address' | 'venueType' | 'group'>;
+  /** The venue's profile picture. */
+  picture: Buffer;
+  /** "A place to know", over the name. */
+  kicker: string;
+  /** Under the address: where its events are. */
+  callToAction: string;
+}
+
+/* A venue's profile picture, round, as big as the picture allows. */
+const AVATAR_SIZE = 460;
+
+/**
+ * Draws a venue feature as a 1080×1350 JPEG: the venue's profile picture,
+ * round, over a blur of it, with its type's capybara, its name and address,
+ * and where to find its events. No dates: the post stays up for good.
+ */
+export async function renderVenueFeature(
+  feature: VenueFeatureImage,
+  language: InstagramLanguage = 'en',
+): Promise<Buffer> {
+  const loaded = await loadAssets('standard', language);
+  const avatar = await sharp(feature.picture)
+    .resize(AVATAR_SIZE, AVATAR_SIZE, { fit: 'cover', kernel: 'lanczos3' })
+    .jpeg({ quality: 92 })
+    .toBuffer();
+  const { backdrop } = await eventPicture(feature.picture, SLIDE_SIZE);
+  return draw(
+    venueFeatureSlide(feature, dataUri('image/jpeg', avatar), backdrop, loaded),
+    SLIDE_SIZE,
+    loaded,
+  );
+}
+
+/** A venue feature's alt text: what the picture says. */
+export function venueFeatureAltText(feature: VenueFeatureImage): string {
+  return slideText(
+    `${feature.kicker}: ${feature.venue.name}, ${feature.venue.address}. ${feature.callToAction} ${WEBSITE}`,
+  ).slice(0, MAX_ALT_TEXT_LENGTH);
+}
+
+function venueFeatureSlide(
+  { venue, kicker, callToAction }: VenueFeatureImage,
+  avatar: string,
+  backdrop: string,
+  { mascots, logo, language }: SlideAssets,
+): SlideNode {
+  const name = slideText(venue.name);
+  return frame(
+    NIGHT,
+    [
+      image(backdrop, {
+        position: 'absolute',
+        left: 0,
+        top: 0,
+        width: SLIDE_WIDTH,
+        height: SLIDE_HEIGHT,
+      }),
+      box({
+        position: 'absolute',
+        left: 0,
+        top: 0,
+        width: SLIDE_WIDTH,
+        height: SLIDE_HEIGHT,
+        backgroundImage:
+          'linear-gradient(180deg, rgba(20, 10, 48, 0.6) 0%, rgba(20, 10, 48, 0.75) 45%, rgba(20, 10, 48, 0.95) 75%, rgba(20, 10, 48, 0.98) 100%)',
+      }),
+      glow(240, 150, 600, 'rgba(139, 92, 246, 0.4)'),
+      image(mascots[venue.venueType], {
+        position: 'absolute',
+        right: -60,
+        bottom: -20,
+        width: 420,
+        height: 350,
+      }),
+    ],
+    box(
+      {
+        display: 'flex',
+        alignItems: 'center',
+        justifyContent: 'space-between',
+        width: '100%',
+      },
+      brand(logo),
+      chip(
+        venue.group,
+        COPY[language].groupsShort[venue.group],
+        30,
+        '10px 24px',
+      ),
+    ),
+    box(
+      {
+        display: 'flex',
+        alignSelf: 'center',
+        marginTop: 44,
+        fontSize: 36,
+        fontWeight: 800,
+        color: LILAC,
+      },
+      slideText(kicker),
+    ),
+    image(avatar, {
+      alignSelf: 'center',
+      marginTop: 26,
+      width: AVATAR_SIZE,
+      height: AVATAR_SIZE,
+      borderRadius: AVATAR_SIZE / 2,
+      border: `12px solid ${WHITE}`,
+      boxShadow: '0 24px 60px rgba(0, 0, 0, 0.55)',
+    }),
+    box(
+      {
+        display: 'block',
+        marginTop: 40,
+        maxWidth: 700,
+        fontSize: name.length > 24 ? 64 : 84,
+        fontWeight: 900,
+        lineHeight: 1.05,
+        lineClamp: 2,
+      },
+      name,
+    ),
+    infoRow('pin', slideText(venue.address), { marginTop: 22, maxWidth: 640 }),
+    box(
+      {
+        display: 'flex',
+        flexDirection: 'column',
+        alignItems: 'flex-start',
+        gap: 14,
+        marginTop: 26,
+        maxWidth: 600,
+        fontSize: 32,
+        fontWeight: 800,
+        color: LILAC,
+      },
+      slideText(callToAction),
+      box(
+        {
+          display: 'flex',
+          padding: '12px 28px',
+          borderRadius: 999,
+          backgroundColor: BRAND,
+          color: WHITE,
+          fontSize: 36,
+          fontWeight: 900,
+        },
+        WEBSITE,
+      ),
+    ),
+  );
 }
 
 /** Draws a story as a JPEG. */
@@ -806,9 +998,116 @@ function recapLine(
   );
 }
 
+/*
+ * The weekly overview's list slide: under the cover's heading, each venue
+ * with its group's icon and name, and a line per event with its day, time
+ * and title. A venue's events past MAX_EVENTS_PER_VENUE get a "+2 more"
+ * line. The sizes match the room instagram-overview-rules.ts gives a venue
+ * (VENUE_ROOM) and an event (EVENT_ROOM).
+ */
+function venueListSlide(
+  slide: Extract<Slide, { type: 'venue-list' }>,
+  page: SlidePage,
+  { logo, language }: SlideAssets,
+): SlideNode {
+  const copy = COPY[language];
+  const line = (style: Style, text: string) =>
+    box(
+      {
+        display: 'block',
+        maxWidth: CONTENT_WIDTH - 86,
+        lineClamp: 1,
+        ...style,
+      },
+      text,
+    );
+  return frame(
+    NIGHT_BACKGROUND,
+    [
+      glow(-220, 160, 700, 'rgba(139, 92, 246, 0.45)'),
+      glow(600, 820, 640, 'rgba(236, 72, 153, 0.3)'),
+    ],
+    header(page, logo),
+    box(
+      {
+        display: 'block',
+        marginTop: 40,
+        maxWidth: CONTENT_WIDTH,
+        fontSize: Math.max(30, fittedSize(slide.heading, 42)),
+        fontWeight: 900,
+        color: LILAC,
+        lineClamp: 1,
+      },
+      slide.heading,
+    ),
+    box(
+      { display: 'flex', flexDirection: 'column', gap: 30, marginTop: 36 },
+      ...slide.venues.map((venue) => {
+        const colors = GROUP_COLORS[venue.group];
+        return box(
+          { display: 'flex', gap: 26 },
+          box(
+            {
+              display: 'flex',
+              alignItems: 'center',
+              justifyContent: 'center',
+              flexShrink: 0,
+              width: 60,
+              height: 60,
+              borderRadius: 30,
+              backgroundColor: colors.background,
+              boxShadow: `0 0 24px ${colors.background}88`,
+            },
+            icon(venue.group, colors.text, 32),
+          ),
+          box(
+            { display: 'flex', flexDirection: 'column', gap: 6 },
+            line(
+              { fontSize: 42, fontWeight: 900, lineHeight: 1.3 },
+              slideText(venue.venueName),
+            ),
+            ...venue.events.map((event) =>
+              box(
+                { display: 'flex', gap: 14, fontSize: 31, lineHeight: 1.3 },
+                box(
+                  {
+                    display: 'block',
+                    flexShrink: 0,
+                    fontWeight: 800,
+                    color: LILAC,
+                  },
+                  dayAndTime(event, language),
+                ),
+                line(
+                  { fontWeight: 700, flexShrink: 1 },
+                  slideText(event.title),
+                ),
+              ),
+            ),
+            ...(venue.hidden > 0
+              ? [
+                  line(
+                    {
+                      fontSize: 26,
+                      fontWeight: 800,
+                      color: LILAC,
+                      lineHeight: 1.3,
+                    },
+                    copy.moreAtVenue(venue.hidden),
+                  ),
+                ]
+              : []),
+          ),
+        );
+      }),
+    ),
+  );
+}
+
 function closingSlide(
   page: SlidePage,
   { mascots, logo, language }: SlideAssets,
+  lines: readonly [string, string, string, string] = COPY[language].closing,
 ): SlideNode {
   return frame(
     NIGHT_BACKGROUND,
@@ -824,7 +1123,7 @@ function closingSlide(
       }),
     ],
     header(page, logo),
-    closingLines(COPY[language].closing, VIOLET_HIGHLIGHT),
+    closingLines(lines, VIOLET_HIGHLIGHT),
     box({ flexGrow: 1 }),
     box(
       { display: 'flex', alignSelf: 'center' },

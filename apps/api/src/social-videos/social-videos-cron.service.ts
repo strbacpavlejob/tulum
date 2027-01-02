@@ -1,6 +1,9 @@
 import { Injectable, Logger } from '@nestjs/common';
 import { Cron } from '@nestjs/schedule';
-import { POST_TIME_ZONE } from '../instagram-posts/instagram-post-rules';
+import {
+  instagramEnabled,
+  POST_TIME_ZONE,
+} from '../instagram-posts/instagram-post-rules';
 import { SocialVideosService } from './social-videos.service';
 
 @Injectable()
@@ -15,6 +18,9 @@ export class SocialVideosCronService {
   // SOCIAL_VIDEO_ENABLED off it touches nothing.
   @Cron('*/10 * * * *', { name: 'social-videos', timeZone: POST_TIME_ZONE })
   async tick(): Promise<void> {
+    // INSTAGRAM_ENABLED off stops the renders and reels with every other
+    // Instagram job; the sweep still deletes files.
+    if (!instagramEnabled(process.env.INSTAGRAM_ENABLED)) return;
     try {
       await this.socialVideosService.tick();
     } catch (error) {

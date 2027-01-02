@@ -11,12 +11,12 @@ Built in phases, one pull request each:
 
 | Phase | What | State |
 | ----- | ---- | ----- |
-| 1 | The ledger, lifecycles and expiries, recovery of unclear publications, the snapshot of older posts | this document |
-| 2 | Cleanup job: a manual removal list by default, API deletion behind a flag that is off, dry run, `INSTAGRAM_ENABLED` for every Instagram job | next |
-| 3 | Evergreen venue features, three a week | after the followers' migration |
-| 5 | Promotion history per channel and week, 3 promotions per venue a week | |
-| 4 | The weekly overview, grouped by venue, 10 slides | needs phase 5 |
-| 6 | Seasonal and brand reels in the ledger (reels stay off in production) | |
+| 1 | The ledger, lifecycles and expiries, recovery of unclear publications, the snapshot of older posts | PR #73 |
+| 2 | Cleanup job: a manual removal list by default, API deletion behind a flag that is off, dry run, `INSTAGRAM_ENABLED` for every Instagram job | [Cleanup](#cleanup) |
+| 3 | Evergreen venue features, three a week | [Venue features](#venue-features) |
+| 5 | Promotion history per channel and week, 3 promotions per venue a week | [Promotion history](#promotion-history) |
+| 4 | The weekly overview, grouped by venue, 10 slides | [Weekly overview](#weekly-overview) |
+| 6 | Reels: their lifecycle through the cleanup, their events in the promotion history and the venue limit (reels stay off in production) | [Reels](#reels) |
 | 7 | Seasonal campaigns in general | after 15 January 2027 |
 | 8 | Remaining tests and rollout | |
 
@@ -141,6 +141,213 @@ newest video whose caption began the same way was taken). Otherwise the
 reel's publication is `published` without a media ID, and its ledger row
 `unknown` with the reels that could be it.
 
+## Cleanup
+
+`instagram-content-cleanup.service.ts` takes expired posts down. It is
+**off** until `INSTAGRAM_CLEANUP_ENABLED=true`, and with it on it only
+lists posts for a person until `INSTAGRAM_CLEANUP_METHOD=api`.
+
+- **When:** a 5-minute tick runs it once each
+  `INSTAGRAM_CLEANUP_INTERVAL_MINUTES` (60, 5 to 1440), marked in Redis
+  (`instagram-content:cleanup-run`), which also keeps two runs apart;
+  while Redis doesn't answer it doesn't run. `INSTAGRAM_ENABLED=false`
+  stops it with the other Instagram jobs.
+- **What:** up to `INSTAGRAM_CLEANUP_MAX_PER_RUN` (3, 1 to 10) posts that
+  are `scheduled` and past `expires_at`, oldest expiry first. Only weekly,
+  seasonal and daily posts that are up can be scheduled (the ledger's
+  checks); evergreen posts, stories and posts outside the ledger never get
+  here.
+- **The manual list (`manual`), the default:** each due post goes on it
+  with the reason. A person archives it in the Instagram app (open the
+  post, ⋯, Archive: it keeps its likes and insights, and comes back from
+  Your activity → Archived) or deletes it there, then records it with
+  `POST /instagram-content/posts/:id/removed`. `GET /instagram-content/posts?removal=manual`
+  is the list.
+- **Deleting through the API (`api`)** happens only when everything holds:
+  `INSTAGRAM_DELETE_ACCESS_TOKEN` is set
+  ([below](#deleting-through-instagrams-api)); the media ID came from
+  Instagram's answer or a person (a `recovered` one goes on the list); the
+  post was published on the current account (`INSTAGRAM_USER_ID`); and
+  just before the deletion Instagram shows the post to Tulum's token with
+  @tulum_app's username. Otherwise the post goes on the list, with why.
+- **Claims:** a run claims a post (`removing`, with a token) before it
+  deletes it, so two runs can't both take it. A claim older than 15
+  minutes lost its run: whether the deletion went through is unclear, so
+  the post goes on the list for a person to check.
+- **Instagram's answers:**
+  - deleted: `removed`, by `api`;
+  - "doesn't exist or can't be loaded" (code 100): the list. The same error
+    comes for a post the token can't read, so it never counts as removed
+    by itself;
+  - "Media Type Not Supported" (2207073), or another refusal: the list;
+  - a rate limit (4, 17, 32, 613), a server error or no answer: tried
+    again after 30 minutes, then 60, 120, … at most a day, up to
+    `INSTAGRAM_CLEANUP_MAX_ATTEMPTS` (5) tries, then the list;
+  - the delete token expired or lacks a permission (190, 10, 200,
+    2207005/6): the run stops, and the post is tried again later like a
+    rate limit.
+- **Dry run:** `GET /instagram-content/cleanup/plan` shows the settings
+  and what a run now would do with each due post. It changes nothing.
+- **By hand:** `POST /instagram-content/posts/:id/keep` keeps a post up
+  for good; `POST /instagram-content/posts/:id/delete?confirm=<media id>`
+  deletes one post through the API now, whether or not the cleanup is on,
+  for the first test.
+
+## Venue features
+
+`instagram-venue-features.service.ts` publishes one venue per post, as a
+single 1080×1350 picture that stays up for good (`evergreen`).
+
+- **When:** on the days of `INSTAGRAM_VENUE_FEATURES_SCHEDULE` (`tue,thu,sun`
+  by default, three a week; `off` stops them), at 13:05 Belgrade plus the
+  day's delay (0 to 20 minutes), retried hourly until 16:05; once a day
+  (Redis `instagram-venue-features:published:<date>`). Not on the New Year
+  campaign's carousel days. `INSTAGRAM_ENABLED=false` stops it too.
+- **The budget:** it gives way to everything else. It goes out only while
+  the day's limit (`INSTAGRAM_DAILY_LIMIT`, 10) leaves 5 or more, so a
+  carousel, two stories and a reel still fit; otherwise the next hourly
+  run, or the next feature day, tries again.
+- **Which venue:** imported venues (with a scraper) with a name, an
+  address, a picture and a type a post shows, never featured before, the
+  most Instagram followers first (once the followers' migration is applied;
+  until then by name). A venue whose picture won't download, or is smaller
+  than 150 px, is passed over and logged.
+- **Once ever:** the ledger's `dedupe_key` holds the venue's Instagram
+  handle (`venue:ig:<handle>`, else its row), and a second row with the
+  same key is refused while the first is up or may be. So without the
+  ledger nothing goes out: the plan route says `ledger: false`, and runs
+  answer `not-configured`. The key outlives the venue's row.
+- **The picture:** the venue's profile picture, round, over a blur of it,
+  the Tulum logo, the venue type's chip and capybara, "A place to know"
+  over its name, its address by a pin, and tulum-app.com. No dates. No
+  photos the venue didn't publish as its profile picture are used.
+- **The caption:** "📍 Meet <venue>", its kind and address, how Tulum shows
+  its events and who's going, a question and five hashtags (the city's,
+  #tulumapp and three by its group). The venue is @-mentioned only while
+  `INSTAGRAM_VENUE_FEATURE_MENTIONS` is on (off by default).
+  Collaborator posts aren't sent: Meta documents them for Facebook Login
+  only.
+- **Look first:** `GET /instagram-venue-features/plan` shows the days,
+  whether today is a campaign day, what is set up, how many venues were
+  featured and the next ten; `POST /instagram-venue-features/publish?dryRun=true`
+  draws the next one and returns its link, posting nothing.
+- **Venue names** are the ones the scrapers keep, which are sometimes an
+  Instagram profile's long name ("speakeasy bar on the 2nd floor of a
+  strange building"); look at the plan's next ten before turning it on.
+
+## Weekly overview
+
+Monday's post lists the rest of the week by venue
+(`instagram-overview-rules.ts`), in place of the picks an event a slide it
+showed before. It is a `weekly` post, so it comes down the Monday after,
+at 06:00, like the groups' posts, and its events are `overview`
+promotions ([Promotion history](#promotion-history)).
+
+- **Slides:** the week's cover, then list slides, then a closing slide:
+  "Otkrij još 42 događaja ove nedelje na Tulumu" ("Discover 42 more events
+  this week on Tulum"), the number counted when it publishes. When every
+  event fits, the usual closing slide instead. The cover counts the whole
+  week's events.
+- **The list:** each venue with its group's icon and name, then its events
+  in date order with their day and time, at most three (then "+ još 2").
+  The same title twice at a venue counts once. A venue is never split
+  across slides; one that doesn't fit goes whole onto the next slide.
+- **Order:** the venues with the most Instagram followers first, then those
+  with more events that week, then the soonest. Without the followers'
+  migration every venue has none, and busier venues come first.
+- **Events:** those of the rest of the week (Monday 18:05 to Sunday) at the
+  posts' venues, less the New Year campaign's reserved days. Unlike the
+  other posts, they need no picture in R2: the list shows none. The
+  overview is never limited by the venues' weekly limit and doesn't count
+  toward it.
+- **Size:** `INSTAGRAM_POSTS_MAX_SLIDES` (10 by default) less the cover and
+  the closing slide: eight list slides, about 50 events. 20 only once a
+  20-slide post has gone through, after you approve a test post; the
+  variable stays at 10 until then.
+- **Venues aren't tagged** on the list slides, and the caption lists the
+  shown events by date, as the other posts' captions do, up to Instagram's
+  2,200 characters.
+- **Back to the old post:** `INSTAGRAM_WEEKLY_OVERVIEW=off`.
+- **Copy:** the Serbian closing line is yours; the English and Russian
+  ones (and "+ još N" / "+N more" / "ещё N") need approval.
+
+## Reels
+
+The daily reels (`SOCIAL_VIDEO_SCHEDULE`, off in production) follow the
+same lifecycle as the posts; nothing here publishes one or turns them on.
+
+- **Lifecycle:** the week's and the groups' reels are `weekly`, the night's
+  (`tonight`) `daily` ([Lifecycles](#lifecycles)). The ledger gets a reel's
+  row once it is up, with Instagram's media ID, or once a reel with an
+  unclear result is found by matching (then a person confirms it before any
+  API removal). The cleanup takes them down like the posts, by the same
+  rules and methods.
+- **Seasonal and brand reels:** the API makes neither. The New Year
+  campaign has no reels, and brand reels (the capybara ones) are uploaded by
+  hand: they have no ledger row, so nothing ever takes them down. A
+  campaign's reels would be `seasonal`, a brand reel made by the API
+  `evergreen`, once such reels exist.
+- **Promotion history:** a reel's events get `reel` rows once it is up
+  (`published`, with its media) or once it may be (`unknown`, when its
+  result was unclear and no single reel matched). Reels claim nothing before
+  they publish: their own history (`social_media_videos`) already keeps a
+  reel from repeating an event. A failed write is logged
+  (`social-videos.promotion-not-recorded`) and the reel is left as it is.
+  Before the channels' migration nothing is written.
+- **Venue limit:** a reel leaves out venues at `INSTAGRAM_VENUE_WEEKLY_LIMIT`,
+  and its events count toward their venues' limit.
+- **TikTok unchanged:** TikTok videos come from the same generator, but
+  pick as before, aren't limited, and write no promotion rows; the manual
+  TikTok workflow is as it was.
+
+## Promotion history
+
+Which events were promoted, and where, is kept apart from the ledger in
+`social_media_publications`
+([instagram-posts.md](instagram-posts.md#publishing-history)). Migration
+`20261230203512_social_media_publications_channels.sql` adds a channel and
+a week to each row (`instagram-promotion-rules.ts`):
+
+| Channel | What | Counts toward the venue limit |
+| ------- | ---- | ----------------------------- |
+| `story` | The daily Stories | Yes |
+| `feed` | A group's weekly post (Tuesday's culture, ...) | Yes |
+| `overview` | Monday's week post, the weekly overview from phase 4 | No |
+| `reel` | The daily reels ([Reels](#reels)) | Yes |
+
+The New Year campaign's stories and carousels are `story` and `feed` rows
+but count toward nothing: the campaign shows events again and keeps its own
+rules.
+
+- **Once per channel.** An event is promoted once in each channel, so an
+  event in Monday's overview can still have its story and be in its group's
+  post. Another event with a promoted event's title stays out of that
+  channel too. The database's unique key is (event, platform, channel,
+  week), the week being the Monday, Belgrade time, of the week the
+  promotion was made in; the API is stricter and leaves out an event its
+  channel promoted in any week. A run whose result was unclear (`unknown`)
+  still keeps its events out, and nothing is retried.
+- **3 promotions per venue a week.** The Stories and the groups' posts
+  leave out the venues that already had `INSTAGRAM_VENUE_WEEKLY_LIMIT`
+  promotions (1 to 20, default 3) that week, Monday to Sunday in Belgrade:
+  stories and group posts together, whatever their status. The overview and
+  the campaign don't count and aren't limited. A run adds at most one
+  promotion per venue (never two of a venue's events in one post or story
+  run), so a venue can't go over the limit; two runs at the same moment
+  could, by one. Venue features (phase 3) are about the venue, not its
+  events, and aren't counted.
+- **Stories: the soonest first.** A story run takes tonight's events before
+  tomorrow's (an event before 05:00 belongs to the night before), then the
+  most-followed venues, then a group and a venue at random, as before.
+- **Reels** write their events once the reel is up and leave out venues at
+  their limit; TikTok videos do neither ([Reels](#reels)).
+- **Before the migration** the API claims and reads rows as it did:
+  without a channel, an event is promoted once, in any channel, and the
+  venue limit tells the week's post apart by its run key
+  (`feed:<date>:week:`). Deploy the API first, then apply the migration:
+  the API before this one claims with the old key, which the migration
+  removes, so its stories and posts would fail.
+
 ## Admin routes
 
 | Route | What it does |
@@ -148,6 +355,13 @@ reel's publication is `published` without a media ID, and its ledger row
 | `GET /instagram-content/posts?status=&limit=` | The ledger, newest first (50 rows; 1 to 200). `status=unknown` lists the publications waiting for a person, with the container's status and the posts that could be theirs. Changes nothing. |
 | `POST /instagram-content/posts/:id/media?mediaId=` | A person names the post a publication made, or replaces a recovered one. Instagram must show the post to Tulum's token with @tulum_app's username, of the publication's kind, made after it started, and no other row may have it. It is then `confirmed`. |
 | `POST /instagram-content/posts/:id/not-published` | A person checked the account: an `unknown` or unfinished publication put nothing on it. It becomes `failed`. |
+| `GET /instagram-content/posts?removal=manual` | The manual list (also `scheduled`, `removed`, `kept`, …). Changes nothing. |
+| `GET /instagram-venue-features/plan` | The venue features' days, setup and the next ten venues. Changes nothing. |
+| `POST /instagram-venue-features/publish?dryRun=true` | Draws the next venue feature and stores it to look at; without `dryRun`, publishes it now, once a day. |
+| `GET /instagram-content/cleanup/plan` | The cleanup's dry run: its settings and what a run now would do with each due post. Changes nothing. |
+| `POST /instagram-content/posts/:id/removed` | A person archived or deleted the post in the app. Touches nothing on Instagram. |
+| `POST /instagram-content/posts/:id/keep` | A person keeps the post up: no run takes it down. |
+| `POST /instagram-content/posts/:id/delete?confirm=<media id>` | Deletes one weekly, seasonal or daily post through Instagram's API now, with its media ID repeated. Permanent. |
 
 ## Logs
 
@@ -155,7 +369,10 @@ One line per happening, `instagram-content.<name> {json}`:
 `ledger-missing` (once per process), `ledger-not-written` (with
 Instagram's answer, to put the row right by hand), `invalid-lifecycle`,
 `row-not-settled` (the recovery had settled it first), `recovery-run`,
-`recovery-failed`, `media-confirmed` and `marked-not-published`.
+`recovery-failed`, `media-confirmed`, `marked-not-published`,
+`cleanup-run` (each post's outcome, and why a run stopped),
+`cleanup-setting` (a value left at its default), `deleted-by-hand` and
+`removal-by-hand`.
 
 ## Posts from before the ledger
 
@@ -205,9 +422,9 @@ December and 10 reels (2 to 12 December).
 
 ## Deleting through Instagram's API
 
-Not built yet: phase 2 adds it behind a flag that stays off, after a
-manual removal list. Until a test deletion of a post you choose has
-worked, cleanup only lists posts to archive by hand.
+Built behind two switches that are off: `INSTAGRAM_CLEANUP_ENABLED` and
+`INSTAGRAM_CLEANUP_METHOD=api` ([Cleanup](#cleanup)). Until a test
+deletion of a post you choose has worked, keep the method `manual`.
 
 **Why Tulum's token can't delete.** `DELETE /<media-id>` is documented
 only for Instagram API with Facebook Login: a Facebook *user* access
@@ -255,12 +472,19 @@ accounts, and the token must never reach chat, files or the repo):
    `GET oauth/access_token?grant_type=fb_exchange_token`, needs the app
    secret.) A long-lived token lasts about 60 days and has to be made again
    before then.
-7. **Keep it for phase 2.** Once phase 2 is merged and deployed, set it
-   yourself as `INSTAGRAM_DELETE_ACCESS_TOKEN` on Railway's `tulum-api`
-   service. `INSTAGRAM_ACCESS_TOKEN` stays as it is for publishing.
-   Nothing reads the new variable before then.
-8. **One test deletion** of a post you name, through phase 2's single-post
-   route, before `INSTAGRAM_CLEANUP_METHOD=api` is ever set.
+7. **Set it on Railway** yourself, as `INSTAGRAM_DELETE_ACCESS_TOKEN` on
+   the `tulum-api` service. `INSTAGRAM_ACCESS_TOKEN` stays as it is for
+   publishing. Only deletions read the new variable.
+8. **One test deletion** of a post you name: an expired weekly post from
+   `GET /instagram-content/posts?removal=manual`, through
+   `POST /instagram-content/posts/:id/delete?confirm=<its media id>`. Check
+   on the account that it is gone, and that the row says `removed` by
+   `api`.
+9. **Only then** set `INSTAGRAM_CLEANUP_METHOD=api`, if you want runs to
+   delete by themselves. Make the token again before its 60 days are up:
+   once it expires, each run stops at its first deletion and logs
+   `instagram-content.cleanup-run` with "make a new
+   INSTAGRAM_DELETE_ACCESS_TOKEN".
 
 This Page and token would also allow collaborator posts and a location on
 posts, which Meta documents for Facebook Login only

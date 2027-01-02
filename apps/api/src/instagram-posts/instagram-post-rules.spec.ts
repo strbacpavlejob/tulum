@@ -1,5 +1,6 @@
 import { describe, expect, it } from '@jest/globals';
 import {
+  instagramEnabled,
   venueTagsEnabled,
   buildCaption,
   DEFAULT_MAX_SLIDES,
@@ -241,6 +242,17 @@ describe('venueTagsEnabled', () => {
     }
     for (const value of [undefined, '', 'off', 'false', '0', 'maybe']) {
       expect(venueTagsEnabled(value)).toBe(false);
+    }
+  });
+});
+
+describe('instagramEnabled', () => {
+  it('runs the Instagram jobs unless INSTAGRAM_ENABLED says off', () => {
+    for (const value of [undefined, '', 'true', 'on', 'yes', 'maybe']) {
+      expect(instagramEnabled(value)).toBe(true);
+    }
+    for (const value of ['false', ' OFF ', '0', 'no']) {
+      expect(instagramEnabled(value)).toBe(false);
     }
   });
 });
