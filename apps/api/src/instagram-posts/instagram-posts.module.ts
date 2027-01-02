@@ -50,11 +50,13 @@ import { PublicationHistoryService } from './publication-history.service';
     InstagramVenueFeaturesCronService,
   ],
   // The short videos (social-videos) publish reels with the same client,
-  // pick from the same events and record their reels in the same ledger.
+  // pick from the same events, record their reels in the same ledger and
+  // their events in the same promotion history.
   exports: [
     InstagramGraphService,
     InstagramPostsDataService,
     InstagramContentLedgerService,
+    PublicationHistoryService,
   ],
 })
 export class InstagramPostsModule {}

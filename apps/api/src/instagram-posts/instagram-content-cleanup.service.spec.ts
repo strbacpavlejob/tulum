@@ -260,6 +260,47 @@ describe('InstagramContentCleanupService', () => {
       expect(graph.deleteMedia).not.toHaveBeenCalled();
     });
 
+    it("takes the night's reel down the morning after, and keeps a week's reel until Monday", async () => {
+      process.env.INSTAGRAM_CLEANUP_METHOD = 'api';
+      const reel = {
+        contentType: 'reel' as const,
+        mediaFormat: 'reel' as const,
+        containerId: 'container-1',
+        mediaId: '18000000000000001',
+        permalink: 'https://www.instagram.com/reel/abc/',
+      };
+      const { service, rows, graph } = setup({
+        rows: [
+          post({
+            ...reel,
+            id: 'tonight',
+            kind: 'tonight',
+            lifecycle: 'daily',
+            contentDate: '2027-01-02',
+            runKey: 'video:2027-01-02:instagram:1',
+            expiresAt: '2027-01-03T11:00:00.000Z',
+          }),
+          post({
+            ...reel,
+            id: 'week',
+            kind: 'week',
+            contentDate: '2027-01-04',
+            mediaId: '18000000000000002',
+            runKey: 'video:2027-01-04:instagram:1',
+            expiresAt: '2027-01-11T05:00:00.000Z',
+          }),
+        ],
+      });
+
+      const run = await service.run(NOW);
+
+      expect(run.outcomes).toEqual([
+        expect.objectContaining({ id: 'tonight', outcome: 'removed' }),
+      ]);
+      expect(graph.deleteMedia).toHaveBeenCalledWith('18000000000000001');
+      expect(rows[1].removalStatus).toBe('scheduled');
+    });
+
     it('puts a post published on another account on the list', async () => {
       process.env.INSTAGRAM_CLEANUP_METHOD = 'api';
       const { service, rows, graph } = setup({

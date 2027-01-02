@@ -134,6 +134,12 @@ attached by Instagram, like one picked in the app.
   have their own history: a reel may show an event a story or carousel
   showed. Reels and TikTok videos keep apart too: a TikTok video may show
   what a reel showed, and reels don't count TikTok videos.
+- **Venue limit (reels only):** a reel leaves out venues that had
+  `INSTAGRAM_VENUE_WEEKLY_LIMIT` (3) stories, group posts and reels that
+  week, and a reel that is up records its events in the posts' promotion
+  history (channel `reel`), so they count toward that limit
+  ([instagram-content-lifecycle.md](instagram-content-lifecycle.md#reels)).
+  TikTok videos pick as before.
 
 ## The video
 

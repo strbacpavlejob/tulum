@@ -10,6 +10,16 @@ import {
 } from '../instagram-posts/instagram-post-rules';
 import { MIN_LEAD_MINUTES } from '../instagram-posts/instagram-story-rules';
 import { InstagramPostsDataService } from '../instagram-posts/instagram-posts-data.service';
+import {
+  belowVenueLimit,
+  venuePromotionCounts,
+  venueWeeklyLimit,
+  WeekPromotion,
+} from '../instagram-posts/instagram-promotion-rules';
+import {
+  PublicationHistoryMissingError,
+  PublicationHistoryService,
+} from '../instagram-posts/publication-history.service';
 import { R2Service } from '../r2/r2.service';
 import {
   addCalendarDays,
@@ -157,9 +167,15 @@ export class SocialVideoGeneratorService {
     private readonly renderer: VideoRendererService,
     private readonly r2Service: R2Service,
     private readonly instagramMusic: InstagramMusicService,
+    private readonly promotions: PublicationHistoryService,
   ) {}
 
-  /** The events a video for `date` could show now, before it picks. */
+  /**
+   * The events a video for `date` could show now, before it picks. A reel
+   * leaves out the venues at their weekly limit
+   * (INSTAGRAM_VENUE_WEEKLY_LIMIT, instagram-promotion-rules.ts); a TikTok
+   * video picks as it always has.
+   */
   async candidates(
     theme: VideoTheme,
     date: string,
@@ -167,6 +183,7 @@ export class SocialVideoGeneratorService {
     history: VideoRecord[],
     videoId: string | null = null,
     now = new Date(),
+    platform: MusicPlatform = 'instagram',
   ): Promise<{ window: VideoWindow; events: PostEvent[] }> {
     const scheduled = videoWindow(theme, date, config.publishAt);
     // A video made after its time goes out at once: its events start an
@@ -180,9 +197,16 @@ export class SocialVideoGeneratorService {
         ),
       ),
     };
-    const events = await this.data.fetchEvents(window.from, window.until);
-    const stored = events.filter(
-      (event) => this.r2Service.extractKeyFromUrl(event.pictureUrl) !== null,
+    const [events, week] = await Promise.all([
+      this.data.fetchEvents(window.from, window.until),
+      platform === 'instagram' ? this.weekPromotions(now) : Promise.resolve([]),
+    ]);
+    const stored = belowVenueLimit(
+      events.filter(
+        (event) => this.r2Service.extractKeyFromUrl(event.pictureUrl) !== null,
+      ),
+      venuePromotionCounts(week),
+      venueWeeklyLimit(process.env.INSTAGRAM_VENUE_WEEKLY_LIMIT),
     );
     const shown: ShownVideo[] = history
       .filter(
@@ -203,6 +227,17 @@ export class SocialVideoGeneratorService {
     };
   }
 
+  /* The week's promotions, for the venue limit; none without the history
+   * (the reels went out without it before). */
+  private async weekPromotions(now: Date): Promise<WeekPromotion[]> {
+    try {
+      return await this.promotions.weekPromotions(now);
+    } catch (error) {
+      if (!(error instanceof PublicationHistoryMissingError)) throw error;
+      return [];
+    }
+  }
+
   async generate(input: GenerateInput): Promise<GenerateResult> {
     const { theme, date, config, history, dryRun } = input;
     // The reels speak the posts' language, and so do their TikTok copies.
@@ -218,6 +253,7 @@ export class SocialVideoGeneratorService {
         history,
         input.videoId,
         input.now,
+        input.platform,
       );
       const recentVenueIds = new Set(
         history

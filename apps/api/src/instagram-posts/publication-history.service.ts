@@ -43,7 +43,8 @@ export interface Publication {
   eventId: string;
   title: string;
   venueId: string;
-  format: PublicationFormat;
+  /** A reel's rows are 'reel' (recordReel). */
+  format: PublicationFormat | 'reel';
   /** Null before the channels' migration: the event is out of every channel. */
   channel: PromotionChannel | null;
   status: PublicationStatus;
@@ -62,7 +63,7 @@ export class PublicationHistoryMissingError extends Error {
 
 interface PublicationRow {
   event_id: string;
-  format: PublicationFormat;
+  format: PublicationFormat | 'reel';
   channel?: PromotionChannel;
   status: PublicationStatus;
   run_key: string;
@@ -216,6 +217,46 @@ export class PublicationHistoryService {
     return new Set(
       ((data ?? []) as { event_id: string }[]).map((row) => row.event_id),
     );
+  }
+
+  /**
+   * Records the events of a reel that is up, or may be (media null), in the
+   * reel channel: reels claim nothing before they publish (their own
+   * history, social_media_videos, keeps a reel from repeating an event), so
+   * their rows are written once Instagram has answered. An event already in
+   * a reel this week is left as it is. Before the channels' migration there
+   * is no reel channel, and nothing is written.
+   */
+  async recordReel(
+    eventIds: readonly string[],
+    runKey: string,
+    media: { mediaId: string; permalink: string | null } | null,
+    now = new Date(),
+  ): Promise<void> {
+    if (eventIds.length === 0) return;
+    await this.withRetries(async () => {
+      const { error } = await this.db.from(TABLE).upsert(
+        eventIds.map((eventId) => ({
+          event_id: eventId,
+          platform: PLATFORM,
+          format: 'reel',
+          channel: 'reel',
+          week_start: weekStart(now),
+          run_key: runKey,
+          ...(media
+            ? {
+                status: 'published',
+                media_id: media.mediaId,
+                permalink: media.permalink,
+                published_at: now.toISOString(),
+              }
+            : { status: 'unknown' }),
+        })),
+        { onConflict: CLAIM_KEY, ignoreDuplicates: true },
+      );
+      if (isMissingColumn(error)) return;
+      if (error) throw historyError(error, "record the reel's events");
+    });
   }
 
   /** Instagram confirmed the post: the run's events are promoted. */

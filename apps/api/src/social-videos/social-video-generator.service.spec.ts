@@ -13,6 +13,8 @@ import {
   slideText,
 } from '../instagram-posts/instagram-post-rules';
 import { InstagramPostsDataService } from '../instagram-posts/instagram-posts-data.service';
+import type { WeekPromotion } from '../instagram-posts/instagram-promotion-rules';
+import { PublicationHistoryService } from '../instagram-posts/publication-history.service';
 import { R2Service } from '../r2/r2.service';
 import type { InstagramMusicPick } from './instagram-music';
 import { InstagramMusicService } from './instagram-music.service';
@@ -103,6 +105,8 @@ interface Options {
   /** What Instagram's music answers; it doesn't, by default. */
   instagramMusic?: { pick: InstagramMusicPick } | { error: string };
   platform?: MusicPlatform;
+  /** The week's promotions in the history the posts share, for the venue limit. */
+  weekPromotions?: WeekPromotion[];
 }
 
 function setup(options: Options = {}) {
@@ -202,6 +206,9 @@ function setup(options: Options = {}) {
     renderer,
     r2,
     instagramMusic as unknown as InstagramMusicService,
+    {
+      weekPromotions: () => Promise.resolve(options.weekPromotions ?? []),
+    } as unknown as PublicationHistoryService,
   );
   Object.assign(generator, { random: () => 0 });
   const { config } = socialVideoConfig(options.env ?? {});
@@ -221,6 +228,27 @@ function setup(options: Options = {}) {
 }
 
 describe('SocialVideoGeneratorService', () => {
+  it('leaves venues at their weekly limit out of a reel, but not out of a TikTok video', async () => {
+    const weekPromotions: WeekPromotion[] = [1, 2, 3].map((n) => ({
+      venueId: 'venue-a',
+      channel: 'story',
+      runKey: `story:2026-11-3${n % 2}T17:00:${n}`,
+    }));
+
+    const reel = await setup({ weekPromotions }).generate();
+    const tiktok = await setup({
+      weekPromotions,
+      platform: 'tiktok',
+    }).generate();
+
+    expect(
+      reel.outcome === 'rendered' && reel.video.events.map((e) => e.id),
+    ).toEqual(['b', 'c', 'd']);
+    expect(
+      tiktok.outcome === 'rendered' && tiktok.video.events.map((e) => e.id),
+    ).toEqual(['a', 'b', 'c', 'd']);
+  });
+
   it('renders the picked events and stores the video in the temporary folder', async () => {
     const { generate, props, uploads, data } = setup();
 

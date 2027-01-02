@@ -255,6 +255,51 @@ describe('PublicationHistoryService', () => {
     ]);
   });
 
+  it("records a reel's events once it is up, or without its media when it may be", async () => {
+    const { service, calls } = setup([{ status: 201 }, { status: 201 }]);
+    const now = new Date('2026-12-01T11:12:00Z');
+
+    await service.recordReel(
+      ['e1'],
+      'video:2026-12-01:instagram:1',
+      { mediaId: '1790', permalink: 'https://www.instagram.com/reel/x/' },
+      now,
+    );
+    await service.recordReel(['e2'], 'video:2026-12-01:instagram:2', null, now);
+
+    expect(calls[0].params.get('on_conflict')).toBe(
+      'event_id,platform,channel,week_start',
+    );
+    expect(calls[0].body).toEqual([
+      {
+        event_id: 'e1',
+        platform: 'instagram',
+        format: 'reel',
+        channel: 'reel',
+        week_start: '2026-11-30',
+        run_key: 'video:2026-12-01:instagram:1',
+        status: 'published',
+        media_id: '1790',
+        permalink: 'https://www.instagram.com/reel/x/',
+        published_at: '2026-12-01T11:12:00.000Z',
+      },
+    ]);
+    expect(calls[1].body).toEqual([
+      expect.objectContaining({ event_id: 'e2', status: 'unknown' }),
+    ]);
+    expect(calls[1].body).toEqual([
+      expect.not.objectContaining({ media_id: expect.anything() }),
+    ]);
+  });
+
+  it('records no reel before the channels are there', async () => {
+    const { service, calls } = setup([MISSING_COLUMN_WRITE]);
+
+    await service.recordReel(['e1'], 'video:x:instagram:1', null);
+
+    expect(calls).toHaveLength(1);
+  });
+
   it("marks only the run's own claims published, with the media", async () => {
     const { service, calls } = setup();
 

@@ -233,13 +233,20 @@ export class InstagramNewYearService {
         campaign.from,
         campaign.until,
       );
-      return rows.map((row) => ({
-        eventId: row.eventId,
-        title: row.title,
-        format: row.format,
-        at: row.createdAt,
-        runKey: row.runKey,
-      }));
+      // The campaign has no reels; a reel's events are shown in its turn.
+      return rows.flatMap((row) =>
+        row.format === 'reel'
+          ? []
+          : [
+              {
+                eventId: row.eventId,
+                title: row.title,
+                format: row.format,
+                at: row.createdAt,
+                runKey: row.runKey,
+              },
+            ],
+      );
     } catch (error) {
       if (error instanceof PublicationHistoryMissingError) return [];
       throw error;
