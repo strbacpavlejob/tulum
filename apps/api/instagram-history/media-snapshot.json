@@ -1,7 +1,8 @@
 {
   "about": "Media the API published on Instagram before social_media_posts existed, kept from the publishing history before its rows go with their events. Taken by src/instagram-posts/instagram-media-snapshot.ts; never edited by hand. These posts are only ever archived by hand (README.md here); nothing deletes them automatically.",
   "snapshots": [
-    "2026-12-30"
+    "2026-12-30",
+    "2027-01-02"
   ],
   "media": [
     {
@@ -380,6 +381,19 @@
       "eventRows": 5,
       "source": "social_media_publications",
       "firstSeen": "2026-12-30"
+    },
+    {
+      "mediaId": "18088561820541087",
+      "permalink": "https://www.instagram.com/p/DhlYbn3CYrk/",
+      "contentType": "campaign_post",
+      "kind": "new-year 2026-12-30T20:00",
+      "runKey": "feed:new-year:2026-12-30T20:00:myailgcy",
+      "publishedAt": "2026-12-30T19:16:21.345Z",
+      "lifecycle": "seasonal",
+      "expiresAt": "2027-01-02T05:00:00.000Z",
+      "eventRows": 5,
+      "source": "social_media_publications",
+      "firstSeen": "2027-01-02"
     }
   ]
 }
