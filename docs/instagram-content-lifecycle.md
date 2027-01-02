@@ -16,7 +16,7 @@ Built in phases, one pull request each:
 | 3 | Evergreen venue features, three a week | [Venue features](#venue-features) |
 | 5 | Promotion history per channel and week, 3 promotions per venue a week | [Promotion history](#promotion-history) |
 | 4 | The weekly overview, grouped by venue, 10 slides | [Weekly overview](#weekly-overview) |
-| 6 | Seasonal and brand reels in the ledger (reels stay off in production) | |
+| 6 | Reels: their lifecycle through the cleanup, their events in the promotion history and the venue limit (reels stay off in production) | [Reels](#reels) |
 | 7 | Seasonal campaigns in general | after 15 January 2027 |
 | 8 | Remaining tests and rollout | |
 
@@ -271,6 +271,35 @@ promotions ([Promotion history](#promotion-history)).
 - **Copy:** the Serbian closing line is yours; the English and Russian
   ones (and "+ još N" / "+N more" / "ещё N") need approval.
 
+## Reels
+
+The daily reels (`SOCIAL_VIDEO_SCHEDULE`, off in production) follow the
+same lifecycle as the posts; nothing here publishes one or turns them on.
+
+- **Lifecycle:** the week's and the groups' reels are `weekly`, the night's
+  (`tonight`) `daily` ([Lifecycles](#lifecycles)). The ledger gets a reel's
+  row once it is up, with Instagram's media ID, or once a reel with an
+  unclear result is found by matching (then a person confirms it before any
+  API removal). The cleanup takes them down like the posts, by the same
+  rules and methods.
+- **Seasonal and brand reels:** the API makes neither. The New Year
+  campaign has no reels, and brand reels (the capybara ones) are uploaded by
+  hand: they have no ledger row, so nothing ever takes them down. A
+  campaign's reels would be `seasonal`, a brand reel made by the API
+  `evergreen`, once such reels exist.
+- **Promotion history:** a reel's events get `reel` rows once it is up
+  (`published`, with its media) or once it may be (`unknown`, when its
+  result was unclear and no single reel matched). Reels claim nothing before
+  they publish: their own history (`social_media_videos`) already keeps a
+  reel from repeating an event. A failed write is logged
+  (`social-videos.promotion-not-recorded`) and the reel is left as it is.
+  Before the channels' migration nothing is written.
+- **Venue limit:** a reel leaves out venues at `INSTAGRAM_VENUE_WEEKLY_LIMIT`,
+  and its events count toward their venues' limit.
+- **TikTok unchanged:** TikTok videos come from the same generator, but
+  pick as before, aren't limited, and write no promotion rows; the manual
+  TikTok workflow is as it was.
+
 ## Promotion history
 
 Which events were promoted, and where, is kept apart from the ledger in
@@ -284,7 +313,7 @@ a week to each row (`instagram-promotion-rules.ts`):
 | `story` | The daily Stories | Yes |
 | `feed` | A group's weekly post (Tuesday's culture, ...) | Yes |
 | `overview` | Monday's week post, the weekly overview from phase 4 | No |
-| `reel` | Reels, from phase 6 | Yes, from phase 6 |
+| `reel` | The daily reels ([Reels](#reels)) | Yes |
 
 The New Year campaign's stories and carousels are `story` and `feed` rows
 but count toward nothing: the campaign shows events again and keeps its own
@@ -310,9 +339,8 @@ rules.
 - **Stories: the soonest first.** A story run takes tonight's events before
   tomorrow's (an event before 05:00 belongs to the night before), then the
   most-followed venues, then a group and a venue at random, as before.
-- **Reels** keep their own history (`social_media_videos`) and don't read
-  or write these rows yet. Their generator also makes the TikTok videos,
-  which stay as they are; phase 6 brings the reels in.
+- **Reels** write their events once the reel is up and leave out venues at
+  their limit; TikTok videos do neither ([Reels](#reels)).
 - **Before the migration** the API claims and reads rows as it did:
   without a channel, an event is promoted once, in any channel, and the
   venue limit tells the week's post apart by its run key

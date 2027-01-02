@@ -26,6 +26,7 @@ import {
   InstagramGraphService,
   PublishResult,
 } from '../instagram-posts/instagram-graph.service';
+import { PublicationHistoryService } from '../instagram-posts/publication-history.service';
 import { R2Service, StoredObjectInfo } from '../r2/r2.service';
 import { RedisService } from '../redis/redis.service';
 import { InstagramMusicService } from './instagram-music.service';
@@ -336,6 +337,16 @@ interface Fakes {
       (publication: LedgerPublication, outcome: LedgerOutcome) => Promise<void>
     >;
   };
+  promotions: {
+    recordReel: jest.Mock<
+      (
+        eventIds: readonly string[],
+        runKey: string,
+        media: { mediaId: string; permalink: string | null } | null,
+        now?: Date,
+      ) => Promise<void>
+    >;
+  };
   r2: {
     deleted: string[];
     objects: StoredObjectInfo[];
@@ -433,11 +444,22 @@ function setup({
       (publication: LedgerPublication, outcome: LedgerOutcome) => Promise<void>
     >(() => Promise.resolve()),
   };
+  const promotions = {
+    recordReel: jest.fn<
+      (
+        eventIds: readonly string[],
+        runKey: string,
+        media: { mediaId: string; permalink: string | null } | null,
+        now?: Date,
+      ) => Promise<void>
+    >(() => Promise.resolve()),
+  };
   const publisher = new SocialVideoPublisherService(
     historyService,
     graphService,
     r2Service,
     ledger as unknown as InstagramContentLedgerService,
+    promotions as unknown as PublicationHistoryService,
   );
   Object.assign(publisher, { sleep: () => Promise.resolve() });
   const cleanup = new SocialVideoCleanupService(historyService, r2Service);
@@ -464,7 +486,17 @@ function setup({
     r2Service,
     graphService,
   );
-  return { history, generate, graph, ledger, r2, redis, service, cleanup };
+  return {
+    history,
+    generate,
+    graph,
+    ledger,
+    promotions,
+    r2,
+    redis,
+    service,
+    cleanup,
+  };
 }
 
 /* Waits for the preview or TikTok video rendering in the background. */
@@ -808,6 +840,47 @@ describe('SocialVideosService', () => {
         source: 'publish_response',
         containerId: 'container-1',
       });
+    });
+
+    it("records a published reel's events in the promotion history, and keeps going if that fails", async () => {
+      const { service, history, ledger, promotions } = setup();
+      promotions.recordReel.mockRejectedValueOnce(
+        new Error('Supabase is down'),
+      );
+      await service.tick(at('09:10'));
+
+      await service.tick(at('12:10'));
+
+      expect(promotions.recordReel).toHaveBeenCalledWith(
+        ['e1'],
+        ledger.record.mock.calls[0][0].runKey,
+        { mediaId: 'media-1', permalink: expect.any(String) },
+        at('12:10'),
+      );
+      expect(history.publication('instagram')?.status).toBe('published');
+    });
+
+    it('records the events of a reel that may be up without its media', async () => {
+      const { service, graph, promotions } = setup({
+        statuses: ['FINISHED', 'PUBLISHED'],
+      });
+      graph.publishReadyContainer.mockResolvedValueOnce({
+        status: 'unknown',
+        error: 'timeout of 30000ms exceeded',
+      });
+      graph.recentMedia.mockResolvedValue([]);
+      await service.tick(at('09:10'));
+      await service.tick(at('12:10'));
+      expect(promotions.recordReel).not.toHaveBeenCalled();
+
+      await service.tick(at('12:20'));
+
+      expect(promotions.recordReel).toHaveBeenCalledWith(
+        ['e1'],
+        expect.stringMatching(/:instagram:1$/),
+        null,
+        at('12:20'),
+      );
     });
 
     it('reconciles an unclear media_publish from the container instead of posting again', async () => {

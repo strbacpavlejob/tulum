@@ -15,6 +15,7 @@ import {
   mediaCandidates,
   uniqueMatch,
 } from '../instagram-posts/instagram-media-match';
+import { PublicationHistoryService } from '../instagram-posts/publication-history.service';
 import { R2Service } from '../r2/r2.service';
 import { SocialVideoConfig } from './social-video-config';
 import {
@@ -81,6 +82,7 @@ export class SocialVideoPublisherService {
     private readonly graph: InstagramGraphService,
     private readonly r2Service: R2Service,
     private readonly ledger: InstagramContentLedgerService,
+    private readonly promotions: PublicationHistoryService,
   ) {}
 
   /** Takes a publication one step further, if one is due. */
@@ -366,6 +368,10 @@ export class SocialVideoPublisherService {
         accountId: result.accountId,
         containerId: result.containerId ?? containerId,
       });
+      await this.recordPromotion(video, publication, now, {
+        mediaId: result.mediaId,
+        permalink: result.permalink,
+      });
       return this.step(
         publication,
         'published',
@@ -517,6 +523,8 @@ export class SocialVideoPublisherService {
             recovery: { ...recovery, note: unfound },
           },
     );
+    // Up, or maybe up: either way its events count as in a reel.
+    await this.recordPromotion(video, publication, now, found ?? null);
     return this.step(
       { ...publication, status: from },
       'published',
@@ -653,6 +661,30 @@ export class SocialVideoPublisherService {
       to,
       note,
     };
+  }
+
+  /* Records the reel's events in the promotion history the posts and the
+   * Stories share (channel reel), so that they count toward their venues'
+   * weekly limit. The reel is out by now, so a failure is only logged. */
+  private async recordPromotion(
+    video: VideoRecord,
+    publication: PublicationRecord,
+    now: Date,
+    media: { mediaId: string; permalink: string | null } | null,
+  ): Promise<void> {
+    try {
+      await this.promotions.recordReel(
+        video.events.map((event) => event.id),
+        ledgerReel(video, publication).runKey,
+        media,
+        now,
+      );
+    } catch (error) {
+      this.log('warn', 'promotion-not-recorded', {
+        videoId: video.id,
+        error: error instanceof Error ? error.message : String(error),
+      });
+    }
   }
 
   private log(
